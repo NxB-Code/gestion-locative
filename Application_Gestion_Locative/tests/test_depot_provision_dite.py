@@ -3,6 +3,7 @@ import html
 import json
 import re
 import sqlite3
+import time
 
 import pytest
 
@@ -350,6 +351,32 @@ def test_2_le_motif_propose_puis_complete_ne_compte_pas_la_provision_deux_fois(m
 
     assert _plat(motif_a_imprimer(rest, 16000)) == imprime
     assert motif_a_imprimer(rest, 0) == motif
+
+@pytest.mark.parametrize('texte, attendu', [
+    ('', False), ('   ', False), ('provision', False), (' provision', False), (', provision', False), (' (provision)', False),
+    (' — provision', True), ('– provision', True), (' ; provision', True), ('. Provision', True), (' - provision', True), (' —', True),
+    ('\nprovision', True), ('\r\nprovision', True), (' \n\t\n provision', True), ('\n', True), ('\xa0—\u202fprovision', True),
+    (' — dont 160', False), (' ; soit 160', False), ('. Y compris 160', False), (' —\n\n DONT 160', False), ('\ndont 160', False),
+    ('\n \n soit 160', False), ('\tdont 160', False),
+    (' — dontes', True), ('\nsoitant', True), ('\n— dont 160', True), (' — — dont 160', True)])
+def test_2_ce_qui_est_ajoute_a_la_suite_du_motif(texte, attendu):
+    from db.depot_garantie import suite_du_motif
+
+    assert suite_du_motif(texte) is attendu
+
+@pytest.mark.parametrize('fin, attendu', [('dont 160', False), ('provision', True)])
+def test_2_un_motif_de_lignes_vides_se_lit_sans_lenteur(fin, attendu):
+    """Documentation retirée de la version publique."""
+    from db.depot_garantie import motif_a_imprimer, suite_du_motif
+    suite = '\n' * 200_000 + fin
+    motif = AUTO + suite
+    debut = time.monotonic()
+
+    assert suite_du_motif(suite) is attendu
+    imprime = motif_a_imprimer({'retenue_loyers': 36000, 'motif_deductions': motif}, 16000)
+
+    assert time.monotonic() - debut < 10
+    assert _plat(imprime) == (f'Loyers et charges dus : 200,00 € — {fin}' if attendu else _plat(motif))
 
 def test_2_le_motif_propose_par_l_ecran_puis_complete(app_test, db_test, moteur_pdf):  # noqa: F811
     """Documentation retirée de la version publique."""

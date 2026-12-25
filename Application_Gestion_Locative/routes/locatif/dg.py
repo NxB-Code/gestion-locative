@@ -31,8 +31,8 @@ from db.depot_garantie import (
     _calc_date_limite_dg, _qualifier_solde_dg_a_echeance,
     article_22_s_applique, calculer_majoration_dg, etat_des_lieux_non_conforme, mention_hors_loi_89, MajorationDGIncalculable,
     preparer_attestation_restitution, lignes_de_retenue, LIBELLES_DECOMPTE, LIBELLES_LETTRE,
-    SUITE_DU_MOTIF, case_des_loyers, complement_compte, dit_la_provision, motif_a_imprimer, noter_la_provision,
-    plafond_de_provision, provision_a_dire, provision_a_imprimer, provision_admise, raison_hors_article_22,
+    case_des_loyers, complement_compte, dit_la_provision, motif_a_imprimer, noter_la_provision,
+    plafond_de_provision, provision_a_dire, provision_a_imprimer, provision_admise, raison_hors_article_22, suite_du_motif,
 )
 
 def _calculer_penalite_lettre(id_locataire, rest, loc):
@@ -498,7 +498,7 @@ def _motif_suivi(motif, id_locataire, detail):
             illisible = True
     debut = max((texte for texte in ecrits - {''} if motif.strip().startswith(texte)), key=len, default='')
     suite = motif.strip()[len(debut):]
-    if not debut or (suite and not (SUITE_DU_MOTIF.match(suite) and dit_la_provision(suite))):
+    if not debut or (suite and not (suite_du_motif(suite) and dit_la_provision(suite))):
         if illisible and motif.strip():
             flash("La retenue d'avant était illisible : relisez le motif, la lettre le reprend tel quel.", 'warning')
         return motif

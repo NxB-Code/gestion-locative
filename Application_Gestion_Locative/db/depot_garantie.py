@@ -524,8 +524,8 @@ def _date_apres_aujourdhui(texte, aujourdhui=None):
 
 LIBELLE_PROVISION = 'Provision sur charges, en attendant les comptes de la copropriété'
 _ESPACES = str.maketrans({'\xa0': ' ', '\u202f': ' '})
-
-SUITE_DU_MOTIF = re.compile(r'\s*[—–;.\n-](?!\s*(?:dont|y compris|soit)\b)', re.IGNORECASE)
+_SEPARATEURS = ('—', '–', ';', '.', '-')
+_DETAIL_DE_LA_SOMME = re.compile(r'(?:dont|y compris|soit)\b', re.IGNORECASE)
 LIBELLES_DECOMPTE = {
     'total': 'Déductions', 'ecart': 'Autres déductions',
     'retenue_loyers': 'Retenue — loyers et charges dus',
@@ -552,6 +552,13 @@ LIBELLES_BILAN_PDF = {
     'retenue_nettoyage': 'Retenue nettoyage', 'retenue_autres': 'Retenue autres',
 }
 
+def suite_du_motif(texte):
+    """Documentation retirée de la version publique."""
+    suite = texte.lstrip()
+    if '\n' in texte[:len(texte) - len(suite)] and not _DETAIL_DE_LA_SOMME.match(suite):
+        return True
+    return suite.startswith(_SEPARATEURS) and not _DETAIL_DE_LA_SOMME.match(suite[1:].lstrip())
+
 def motif_a_imprimer(rest, provision):
     """Documentation retirée de la version publique."""
     motif = ((rest or {}).get('motif_deductions') or '').strip()
@@ -564,7 +571,7 @@ def motif_a_imprimer(rest, provision):
     lu = re.match(
         rf"(Loyers et charges dus|Loyers impayés) : {re.escape(montant_fr(loyers).translate(_ESPACES))}"
         r"( \(dont régularisation des charges de \d{4} : -?[\d ]+,\d\d €\))?", motif.translate(_ESPACES))
-    if not lu or not SUITE_DU_MOTIF.match(motif[lu.end():]):
+    if not lu or not suite_du_motif(motif[lu.end():]):
         return motif
     parties = [f"{lu[1]} : {montant_fr(loyers - provision)}" if loyers > provision else '', motif[lu.end():].lstrip(' \r\n—–-,;.')]
     return ' — '.join(p for p in parties if p)

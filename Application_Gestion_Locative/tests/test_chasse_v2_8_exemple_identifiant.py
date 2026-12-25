@@ -12,7 +12,7 @@ def test_l_exemple_affiche_passe_la_validation(db_test, app_test):
     assert exemple and identifiant_valide(exemple), exemple
 
 @pytest.mark.parametrize('valider, champs, debut', [
-    (valider_bien, {'id_bien': 'A-Aquila'}, "L'identifiant du bien "),
+    (valider_bien, {'id_bien': 'A-Forêt'}, "L'identifiant du bien "),
     (valider_locataire, {'id_locataire': 'LOC MARTIN'}, "L'identifiant "),
 ], ids=['bien', 'locataire'])
 def test_le_refus_dit_la_regle_et_un_exemple_accepte(valider, champs, debut):
