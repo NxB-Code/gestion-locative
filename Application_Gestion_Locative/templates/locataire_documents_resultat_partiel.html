@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Fiche enregistrée, pièces à vérifier{% endblock %}
+{% block content %}
+<div class="alert alert-warning" role="alert">
+  <h1 class="h5">Fiche enregistrée, pièces à vérifier</h1>
+  <p>{{ message }}</p>
+  <a class="btn btn-outline-primary" href="{{ verification_url }}">Consulter la fiche et ses documents</a>
+</div>
+{% endblock %}

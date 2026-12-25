@@ -1,0 +1,305 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'modification' %}Modifier un versement{% else %}Nouveau versement gestionnaire{% endif %}{% endblock %}
+{% block page_title %}{% if mode == 'modification' %}Modifier le versement gestionnaire{% else %}Enregistrer un versement gestionnaire{% endif %}{% endblock %}
+{% block content %}
+
+<div class="card ux-formulaire">
+  <div class="card-header">
+    <i class="bi bi-bank me-2 text-primary"></i>
+    {% if mode == 'modification' %}
+      Modifier le versement <code>{{ id_versement }}</code>
+    {% else %}
+      Nouveau versement reçu du gestionnaire
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data" data-nav-formulaire="versement_gestionnaire_form-{{ request.path }}" data-carte-formulaire="versement_gestionnaire_form-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+      <div class="row g-3">
+
+        
+        {% if carte_interne and vc02_cibles.get('id_bien') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_bien') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label class="form-label fw-semibold">Bien géré <span class="text-danger">*</span></label>
+          <select class="form-select" name="id_bien" id="id_bien" required>
+            <option value="">— Sélectionner un bien —</option>
+            {% for b in biens %}
+            <option value="{{ b.id_bien }}"
+                    {% if (form.get('id_bien') or '') == b.id_bien %}selected{% endif %}>
+              {{ b.adresse_complete }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not biens %}
+          <div class="form-text text-warning">
+            Aucun bien en gestion déléguée. Activez d'abord l'option "Gestion déléguée" sur la fiche bien.
+          </div>
+          {% endif %}
+        </div>
+{% if carte_interne and vc02_cibles.get('id_bien') %}</details>{% endif %}
+
+        
+        {% if carte_interne and vc02_cibles.get('id_locataire') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_locataire') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label class="form-label fw-semibold">Locataire <small class="text-muted">(optionnel)</small></label>
+          <select class="form-select" name="id_locataire">
+            <option value="">— Aucun —</option>
+            {% for l in locataires %}
+            <option value="{{ l.id_locataire }}"
+                    {% if (form.get('id_locataire') or '') == l.id_locataire %}selected{% endif %}>
+              {{ l.identite_complete }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+{% if carte_interne and vc02_cibles.get('id_locataire') %}</details>{% endif %}
+
+        
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date de versement <span class="text-danger">*</span></label>
+          <input type="date" class="form-control" name="date_versement" required
+                 min="{{ plancher_date() }}"
+                 value="{{ form.get('date_versement', '') }}">
+          <div class="form-text">À partir du {{ plancher_libelle() }}.</div>
+        </div>
+
+        
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Période du <small class="text-muted">(optionnel)</small></label>
+          <input type="date" class="form-control" name="periode_debut"
+                 value="{{ form.get('periode_debut', '') }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">au <small class="text-muted">(optionnel)</small></label>
+          <input type="date" class="form-control" name="periode_fin"
+                 value="{{ form.get('periode_fin', '') }}">
+        </div>
+
+        <hr class="col-12 my-1">
+
+        
+        
+        
+        
+        
+        
+        
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Loyer brut encaissé ou garanti, hors charges (€)</label>
+          <input type="number" class="form-control" name="loyer_brut_encaisse" id="loyer_brut_encaisse"
+                 step="0.01" min="0"
+                 value="{{ request.form.get('loyer_brut_encaisse', '') if request.method == 'POST' and 'loyer_brut_encaisse' in request.form else ((form['loyer_brut_encaisse']|int / 100)|round(2) if 'loyer_brut_encaisse' in form else '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Honoraires gestionnaire (€)</label>
+          <input type="number" class="form-control" name="honoraires_gestionnaire" id="honoraires_gestionnaire"
+                 step="0.01" min="0"
+                 value="{{ request.form.get('honoraires_gestionnaire', '') if request.method == 'POST' and 'honoraires_gestionnaire' in request.form else ((form['honoraires_gestionnaire']|int / 100)|round(2) if 'honoraires_gestionnaire' in form else '') }}">
+          
+          
+          
+          <div class="form-text fst-italic" id="suggestion_honoraires" style="display:none"></div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Autres retenues (€)</label>
+          <input type="number" class="form-control" name="autres_retenues" id="autres_retenues"
+                 step="0.01" min="0"
+                 value="{{ request.form.get('autres_retenues', '') if request.method == 'POST' and 'autres_retenues' in request.form else ((form['autres_retenues']|int / 100)|round(2) if 'autres_retenues' in form else '') }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Montant net reçu (€)</label>
+          <input type="number" class="form-control" name="montant_net_recu" id="montant_net_recu"
+                 step="0.01" min="0"
+                 value="{{ request.form.get('montant_net_recu', '') if request.method == 'POST' and 'montant_net_recu' in request.form else ((form['montant_net_recu']|int / 100)|round(2) if 'montant_net_recu' in form else '') }}">
+        </div>
+
+        
+        <div class="col-12" id="bloc_alerte_ecart" style="display:none">
+          <div class="alert alert-warning py-2 mb-0">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            <span id="texte_ecart_direct"></span>
+            <div class="mt-2">
+              <label class="form-label small fw-semibold mb-1" for="motif_ecart">
+                Motif de l'écart
+                <span class="text-danger" id="motif_ecart_asterisque" style="display:none">*</span>
+                <small class="text-muted" id="motif_ecart_hint">(si applicable, optionnel)</small>
+              </label>
+              <input type="text" class="form-control form-control-sm" name="motif_ecart" id="motif_ecart"
+                     maxlength="500" placeholder="Ex. régularisation ponctuelle, taxe foncière prélevée..."
+                     value="{{ form.get('motif_ecart', '') }}">
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Gestionnaire <span class="text-danger">*</span></label>
+          <select class="form-select" name="id_gestionnaire" id="id_gestionnaire" required>
+            <option value="">— Sélectionner un gestionnaire —</option>
+            {% for g in gestionnaires %}
+            <option value="{{ g.id_gestionnaire }}"
+                    data-taux="{{ g.taux_honoraires_pct or 0 }}"
+                    data-forfait-centimes="{{ g.forfait_honoraires_centimes or 0 }}"
+                    {% if (form.get('id_gestionnaire') or '') == g.id_gestionnaire %}selected{% endif %}>
+              {{ g.nom }}{% if g.forme_juridique %} ({{ g.forme_juridique }}){% endif %}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not gestionnaires %}
+          <div class="form-text text-warning">
+            Aucun gestionnaire actif. <a href="{{ url_for('gestionnaires.gestionnaires_ajouter') }}">Ajouter un gestionnaire</a>.
+          </div>
+          {% endif %}
+        </div>
+
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">CR de gestion (PDF) <small class="text-muted">(optionnel)</small></label>
+          {% if form.get('pdf_cr_nom_affiche') %}
+          <div class="mb-1">
+            <small class="text-muted">Fichier actuel : <strong>{{ form.get('pdf_cr_nom_affiche') }}</strong></small>
+          </div>
+          {% endif %}
+          <input type="file" class="form-control" name="pdf_cr" accept=".pdf">
+        </div>
+
+        
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Notes complémentaires</summary>{% endif %}
+<div class="col-12">
+          <label class="form-label fw-semibold">Notes <small class="text-muted">(optionnel)</small></label>
+          <textarea class="form-control" name="notes" rows="2">{{ form.get('notes', '') }}</textarea>
+        </div>
+{% if carte_interne %}</details>{% endif %}
+
+      </div>
+
+      <div class="mt-3 d-flex gap-2">
+        <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary">
+          <i class="bi bi-check-lg me-1"></i>
+          {% if mode == 'modification' %}Enregistrer les modifications{% else %}Enregistrer le versement{% endif %}
+        </button>
+        <a href="{{ nav_retour_url or url_for('flux.quittances_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/* Conversion euros→centimes effectuée côté serveur (route Flask) */
+
+// R20 : suggestion d'honoraires calculée côté client depuis le gestionnaire
+// sélectionné. Ne remplit JAMAIS le champ automatiquement — le champ reste
+// vide/inchangé tant que le bailleur n'a pas cliqué sur "Utiliser cette
+// suggestion" ou saisi une valeur lui-même (principe D2 : jamais
+// d'automatisme invisible).
+(function () {
+  var selectGest = document.getElementById('id_gestionnaire');
+  var champLoyerBrut = document.getElementById('loyer_brut_encaisse');
+  var champHonoraires = document.getElementById('honoraires_gestionnaire');
+  var blocSuggestion = document.getElementById('suggestion_honoraires');
+  if (!selectGest || !champLoyerBrut || !champHonoraires || !blocSuggestion) return;
+
+  function suggestionCourante() {
+    var option = selectGest.options[selectGest.selectedIndex];
+    if (!option || !option.value) return null;
+    var forfaitCentimes = parseInt(option.dataset.forfaitCentimes, 10) || 0;
+    var taux = parseFloat(option.dataset.taux) || 0;
+    var loyerBrut = parseFloat(champLoyerBrut.value);
+    if (forfaitCentimes > 0) {
+      return { montant: forfaitCentimes / 100, libelle: 'forfait gestionnaire' };
+    }
+    if (taux > 0 && !isNaN(loyerBrut) && loyerBrut > 0) {
+      var montant = Math.round(loyerBrut * taux) / 100;
+      return { montant: montant, libelle: 'taux gestionnaire ' + taux.toString().replace('.', ',') + ' %' };
+    }
+    return null;
+  }
+
+  function majSuggestion() {
+    var sugg = suggestionCourante();
+    if (!sugg) {
+      blocSuggestion.style.display = 'none';
+      blocSuggestion.innerHTML = '';
+      return;
+    }
+    var montantFmt = sugg.montant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    blocSuggestion.style.display = '';
+    blocSuggestion.innerHTML = 'Suggestion : ' + montantFmt + ' € — ' + sugg.libelle + ' '
+      + '<button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="btn_utiliser_suggestion_honoraires">'
+      + 'Utiliser cette suggestion</button>';
+    var btn = document.getElementById('btn_utiliser_suggestion_honoraires');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        champHonoraires.value = sugg.montant.toFixed(2);
+        champHonoraires.dispatchEvent(new Event('input'));
+      });
+    }
+  }
+
+  selectGest.addEventListener('change', majSuggestion);
+  champLoyerBrut.addEventListener('input', majSuggestion);
+  majSuggestion();
+})();
+
+// R20 : alerte d'ecart brut-honoraires-retenues=net calculee en direct, avant
+// meme l'enregistrement. Complement revue R20 : au-dela de la tolerance
+// d'arrondi (1 EUR, alignee sur TOLERANCE_ECART_CENTIMES cote serveur), le
+// motif devient visuellement requis (asterisque + hint) -- le blocage reel
+// est applique cote serveur uniquement (jamais par le client seul).
+(function () {
+  var TOLERANCE_ECART_CENTIMES = 100; // aligne sur services/gestion_deleguee_synthese.py
+  var champLoyerBrut = document.getElementById('loyer_brut_encaisse');
+  var champHonoraires = document.getElementById('honoraires_gestionnaire');
+  var champRetenues = document.getElementById('autres_retenues');
+  var champNet = document.getElementById('montant_net_recu');
+  var bloc = document.getElementById('bloc_alerte_ecart');
+  var texte = document.getElementById('texte_ecart_direct');
+  var asterisque = document.getElementById('motif_ecart_asterisque');
+  var hint = document.getElementById('motif_ecart_hint');
+  if (!champLoyerBrut || !champHonoraires || !champRetenues || !champNet || !bloc || !texte) return;
+
+  function valeur(champ) {
+    var v = parseFloat(champ.value);
+    return isNaN(v) ? 0 : Math.round(v * 100);
+  }
+
+  function majEcart() {
+    var brut = valeur(champLoyerBrut);
+    var hon = valeur(champHonoraires);
+    var ret = valeur(champRetenues);
+    var net = valeur(champNet);
+    var attendu = brut - hon - ret;
+    if (net !== 0 && attendu !== net) {
+      var ecartCentimes = attendu - net;
+      var motifRequis = Math.abs(ecartCentimes) > TOLERANCE_ECART_CENTIMES;
+      var ecartEuros = (ecartCentimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      texte.textContent = 'Écart détecté : brut − honoraires − retenues = '
+        + (attendu / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €, '
+        + 'net reçu = ' + (net / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' € '
+        + '(écart de ' + ecartEuros + ' €). '
+        + (motifRequis
+            ? 'Un motif est requis pour enregistrer cet écart (ou corrigez les montants).'
+            : 'Écart dans la tolérance d\'arrondi (≤ 1 €) : enregistrement possible sans motif.');
+      if (asterisque) asterisque.style.display = motifRequis ? '' : 'none';
+      if (hint) hint.textContent = motifRequis
+        ? '(obligatoire pour enregistrer cet écart)'
+        : '(si applicable, optionnel)';
+      bloc.style.display = '';
+    } else {
+      if (asterisque) asterisque.style.display = 'none';
+      if (hint) hint.textContent = '(si applicable, optionnel)';
+      bloc.style.display = 'none';
+    }
+  }
+
+  [champLoyerBrut, champHonoraires, champRetenues, champNet].forEach(function (champ) {
+    champ.addEventListener('input', majEcart);
+  });
+  majEcart();
+})();
+</script>
+
+{% endblock %}

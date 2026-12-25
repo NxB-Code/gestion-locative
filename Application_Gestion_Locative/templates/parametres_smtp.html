@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% block title %}Paramètres{% endblock %}
+{% block page_title %}Paramètres de l'application{% endblock %}
+{% block content %}
+{% from '_sections_globales.html' import section_globale with context %}
+<div class="form-with-sticky-actions" style="max-width:680px">
+
+
+<div class="card mb-4">
+  <div class="card-header">
+    <i class="bi bi-{{ 'sliders' if envoi_desactive_motif else 'envelope-gear' }} me-2 text-primary"></i>
+    <strong>{{ 'Affichage et quittances' if envoi_desactive_motif else 'Configuration email (SMTP)' }}</strong>
+  </div>
+  <div class="card-body">
+    
+    {% if envoi_desactive_motif %}
+    <div class="alert alert-warning small mb-3" data-testid="envoi-courriels-desactive">
+      <i class="bi bi-slash-circle me-1"></i>
+      <strong>Envoi de courriels : désactivé</strong><br>
+      Le logiciel n'envoie aucun courriel. Téléchargez le document et envoyez-le vous-même depuis votre messagerie.
+    </div>
+    {% else %}
+    <div class="alert alert-info small mb-3">
+      <i class="bi bi-info-circle me-1"></i>
+      Utilisé pour les relances impayés, les alertes bail et l'envoi automatique des quittances.
+      Pour Gmail : activez l'<em>authentification à 2 facteurs</em> puis générez un <em>mot de passe d'application</em>.
+    </div>
+    {% endif %}
+    <form method="post" data-carte-formulaire="parametres-smtp" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if not envoi_desactive_motif %}
+      <div class="row g-3">
+        <div class="col-md-8">
+          <label class="form-label fw-semibold">Serveur SMTP</label>
+          <input type="text" name="smtp_host" class="form-control"
+                 value="{{ smtp.smtp_host }}" placeholder="smtp.gmail.com">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Port</label>
+          <input type="number" name="smtp_port" class="form-control"
+                 value="{{ smtp.smtp_port or '587' }}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Adresse email (login)</label>
+          <input type="email" name="smtp_user" class="form-control"
+                 value="{{ smtp.smtp_user }}" placeholder="exemple14@example.invalid">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Mot de passe</label>
+          <input type="password" name="smtp_mdp" class="form-control"
+                 value="" placeholder="••••••••" autocomplete="new-password">
+          <div class="form-text">Laissez vide pour garder le mot de passe enregistré.</div>
+          <div class="form-check mt-1">
+            <input type="checkbox" name="effacer_smtp_mdp" class="form-check-input" value="1" id="effacerSmtpMdp">
+            <label class="form-check-label small" for="effacerSmtpMdp">Effacer le mot de passe enregistré</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Adresse expéditeur (si différente du login)</label>
+          <input type="email" name="smtp_from" class="form-control"
+                 value="{{ smtp.smtp_from }}" placeholder="exemple11@example.invalid">
+        </div>
+      </div>
+
+      <hr class="my-3">
+      <h6 class="text-muted mb-3"><i class="bi bi-calendar-x me-1"></i>Alertes baux expirants</h6>
+      {% call section_globale('Alertes de fin de bail') %}
+<div class="row g-3">
+        <div class="col-md-12">
+          <div class="form-check mb-2">
+            <input type="checkbox" name="alertes_bail_actif" class="form-check-input" value="1"
+                   id="alertesBailActif"
+                   {% if extra.alertes_bail_actif == '1' %}checked{% endif %}>
+            <label class="form-check-label" for="alertesBailActif">
+              Activer les alertes automatiques pour les baux expirants
+            </label>
+          </div>
+        </div>
+        <div class="col-md-7">
+          <label class="form-label fw-semibold">Email du gestionnaire (destinataire des alertes)</label>
+          <input type="email" name="alertes_bail_dest" class="form-control"
+                 value="{{ extra.alertes_bail_dest }}" placeholder="gestionnaire@exemple.fr">
+        </div>
+        <div class="col-md-5">
+          <label class="form-label fw-semibold">Horizon d'alerte (jours avant expiration)</label>
+          <input type="number" name="alertes_bail_jours" class="form-control" min="7" max="365"
+                 value="{{ extra.alertes_bail_jours or '90' }}">
+        </div>
+      </div>
+{% endcall %}
+
+      <hr class="my-3">
+      {% endif %}
+      <h6 class="text-muted mb-3"><i class="bi bi-sliders me-1"></i>Affichage</h6>
+      {% call section_globale('Affichage de la carte') %}
+<div class="row g-3" data-testid="parametres-affichage">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold d-block">Niveau d'affichage de la carte</label>
+          <div class="form-check">
+            <input type="radio" name="niveau_affichage" value="complet" class="form-check-input"
+                   id="niveauAffichageComplet"
+                   {% if extra.niveau_affichage != 'essentiel' %}checked{% endif %}>
+            <label class="form-check-label" for="niveauAffichageComplet">Complet</label>
+          </div>
+          <div class="form-text mb-2">Tous les indicateurs par nœud sont visibles (loyer, échéance, flux, encaissé…).</div>
+          <div class="form-check">
+            <input type="radio" name="niveau_affichage" value="essentiel" class="form-check-input"
+                   id="niveauAffichageEssentiel"
+                   {% if extra.niveau_affichage == 'essentiel' %}checked{% endif %}>
+            <label class="form-check-label" for="niveauAffichageEssentiel">Essentiel</label>
+          </div>
+          <div class="form-text">Les indicateurs sont masqués — un signal permet de repasser en Complet à tout moment.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold d-block">Densité de la carte</label>
+          <div class="form-check">
+            <input type="radio" name="densite_carte" value="confort" class="form-check-input"
+                   id="densiteCarteConfort"
+                   {% if extra.densite_carte != 'compact' %}checked{% endif %}>
+            <label class="form-check-label" for="densiteCarteConfort">Confort</label>
+          </div>
+          <div class="form-text mb-2">Espacement et taille de texte standards.</div>
+          <div class="form-check">
+            <input type="radio" name="densite_carte" value="compact" class="form-check-input"
+                   id="densiteCarteCompact"
+                   {% if extra.densite_carte == 'compact' %}checked{% endif %}>
+            <label class="form-check-label" for="densiteCarteCompact">Compact</label>
+          </div>
+          <div class="form-text">Paddings et texte réduits — plus de nœuds visibles à l'écran.</div>
+        </div>
+      </div>
+{% endcall %}
+
+
+      {% if session.get('id_societe') %}
+      <input type="hidden" name="section_quittances" value="1">
+      <h5 class="card-title">Quittances</h5>
+      <div class="form-check mb-3">
+        <input type="checkbox" name="quittance_qr" value="1" class="form-check-input" id="quittanceQr"
+               {% if extra.quittance_qr %}checked{% endif %}>
+        <label class="form-check-label" for="quittanceQr">Imprimer un QR code de vérification en bas des quittances et des reçus</label>
+      </div>
+      {% endif %}
+
+      <div class="d-flex gap-2 flex-wrap form-sticky-actions">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-check2 me-1"></i>Sauvegarder tous les paramètres
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if not envoi_desactive_motif %}
+
+<div class="card ui-table-card">
+  <div class="card-header">
+    <i class="bi bi-question-circle me-2 text-muted"></i>
+    <strong>Fournisseurs email courants</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="smtp-fournisseurs-table-responsive">
+    <table class="table table-sm mb-0">
+      <thead>
+        <tr><th>Fournisseur</th><th>Serveur</th><th>Port</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Gmail</td><td><code>smtp.gmail.com</code></td><td>587</td><td>Mot de passe d'application requis (2FA)</td></tr>
+        <tr><td>Outlook/Hotmail</td><td><code>smtp-mail.outlook.com</code></td><td>587</td><td>Mot de passe habituel</td></tr>
+        <tr><td>OVH</td><td><code>ssl0.ovh.net</code></td><td>587</td><td>Mot de passe email OVH</td></tr>
+        <tr><td>Orange</td><td><code>smtp.orange.fr</code></td><td>587</td><td>Identifiants Orange</td></tr>
+        <tr><td>Free</td><td><code>smtp.free.fr</code></td><td>587</td><td>Identifiants Freebox</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+</div>
+{% endblock %}

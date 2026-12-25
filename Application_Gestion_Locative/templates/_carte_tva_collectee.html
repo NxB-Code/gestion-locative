@@ -1,0 +1,198 @@
+
+{% set tva_prefixe = 'tva-is-' if tva_lmnp.regime_tva == 'IS' else 'tva-' %}
+
+{% set tva_non_concernee = tva_lmnp.regime_tva == 'LMNP' and tva_lmnp.societe_concernee is defined and not tva_lmnp.societe_concernee %}
+{% if tva_lmnp and (tva_lmnp.has_assujetti or tva_lmnp.a_renseigner or tva_lmnp.non_soumis_avec_loyers or tva_lmnp.biens_hors_assujettissement) %}
+<div class="card shadow-sm mb-4 border-warning ui-table-card" data-testid="{{ tva_prefixe }}carte">
+  <div class="card-header bg-warning bg-opacity-10 text-warning fw-semibold">
+    <i class="bi bi-receipt me-2"></i><span data-testid="{{ tva_prefixe }}titre">TVA collectée sur les loyers — {{ tva_lmnp.exercice.libelle }}</span>
+    <small class="text-muted ms-2">(informatif — à rapprocher de vos CA3)</small>
+  </div>
+  <div class="card-body p-0">
+    {% if tva_non_concernee %}
+    <div class="px-3 py-2 border-bottom small" data-testid="tva-societe-non-assujettie">Société non assujettie à la TVA (case « Assujetti TVA » non cochée sur sa fiche) : aucune TVA n'est calculée, ni collectée ni déductible.</div>
+    <ul class="small mb-0 px-4 py-2 border-bottom" data-testid="tva-non-assujettie-biens">
+      {% for b in tva_lmnp.biens_hors_assujettissement %}
+      
+      <li data-testid="tva-non-assujettie-bien-{{ b.id_bien }}">{% if b.sert_au_micro_bic %}{{ b.adresse }} : gardez le type d'activité « {{ b.libelle_type_activite }} » (il sert à la comparaison micro-BIC) ; retirez seulement le taux de TVA s'il y en a un.{% else %}{{ b.adresse }} : un taux de TVA ou un type d'activité soumis à la TVA est saisi sur ce bien.{% endif %}
+        <a class="ms-2" data-testid="tva-non-assujettie-lien-{{ b.id_bien }}" href="{{ url_for('biens.biens_modifier', id_bien=b.id_bien) }}#accordion-tva">Ouvrir la fiche du bien</a>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="px-3 py-2 small" data-testid="tva-societe-non-assujettie-conseil">Société assujettie à la TVA ? Cochez la case sur sa fiche. Sinon, retirez le taux de TVA du bien et son type d'activité, sauf « tourisme classé » et « tourisme non classé ».
+      <a class="ms-2" data-testid="tva-societe-non-assujettie-lien" href="{{ url_for('societes.societes_modifier', id_societe=id_societe) }}#assujetti_tva">Ouvrir la fiche de la société</a>
+    </div>
+    <div class="px-3 pb-2 small text-muted" data-testid="{{ tva_prefixe }}guide-mention">Le logiciel guide ; il ne dépose ni ne modifie aucune CA3.</div>
+    {% else %}
+    {% if tva_lmnp.has_assujetti %}
+    <div class="px-3 py-2 border-bottom small">
+      {% if tva_exigibilite %}
+      <span data-testid="{{ tva_prefixe }}exigibilite">Exigibilité de la TVA : {{ libelles_exigibilite[tva_exigibilite] }}</span>
+      <a class="ms-2" data-testid="{{ tva_prefixe }}exigibilite-lien" href="{{ url_for('societes.societes_modifier', id_societe=id_societe) }}#exigibilite_tva">Modifier sur la fiche</a>
+      {% else %}
+      <span data-testid="{{ tva_prefixe }}exigibilite-a-renseigner">Exigibilité de la TVA : à renseigner</span>
+      <a class="ms-2" data-testid="{{ tva_prefixe }}exigibilite-lien" href="{{ url_for('societes.societes_modifier', id_societe=id_societe) }}#exigibilite_tva">La renseigner sur la fiche</a>
+      <div class="text-muted" data-testid="{{ tva_prefixe }}deux-variantes">Les deux calculs sont montrés ; aucun n'est retenu tant que l'exigibilité n'est pas renseignée.</div>
+      {% endif %}
+      {% if tva_exigibilite == 'debits' %}
+      <div class="text-muted" data-testid="{{ tva_prefixe }}option-datee">L'option vaut à partir du premier jour du mois qui suit la lettre au service des impôts. Le logiciel ne la date pas : les mois d'avant restent à l'encaissement.</div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if tva_lmnp.detail %}
+    <div class="px-3 py-2 border-bottom small text-muted" data-testid="{{ tva_prefixe }}mention-du-jour">Le taux et la nature des loyers enregistrés aujourd'hui sur chaque bien s'appliquent à tout l'exercice affiché.</div>
+    {% endif %}
+
+    {% if tva_lmnp.a_renseigner %}
+    <ul class="small mb-0 px-4 py-2 border-bottom" data-testid="{{ tva_prefixe }}a-renseigner">
+      {% for r in tva_lmnp.a_renseigner %}
+      <li data-testid="{{ tva_prefixe }}a-renseigner-{{ r.id_bien }}" data-motif="{{ r.motif }}">
+        {%- if r.motif == 'taux' %}{{ r.adresse }} : taux de TVA du loyer à renseigner, ou « non soumis à la TVA » sur la fiche du bien.
+        {%- elif r.motif == 'nature' %}{{ r.adresse }} : loyers saisis hors taxe ou TVA comprise ? À renseigner ; ce bien n'est pas calculé.
+        {%- elif r.motif == 'taux_illisible' %}{{ r.adresse }} : le taux de TVA de ce bien est illisible. Corrigez-le sur la fiche du bien.
+        {%- elif r.motif == 'bail' %}{{ r.adresse }} : bail à compléter ou à corriger (régularisation des provisions pour charges, impôts refacturés) ; la TVA de ce bien n'est pas comptée.
+        {%- elif r.motif == 'ttc_charges' %}{{ r.adresse }} : loyer saisi TVA comprise alors que le bail refacture des impôts ou des charges ; la TVA de ce bien n'est pas comptée : à vérifier avec votre cabinet.
+        {%- elif r.motif == 'avis_trimestriel' %}{{ r.adresse }} : bail réglé chaque trimestre : reportez la TVA indiquée sur ses factures.
+        {%- else %}{{ r.adresse }} : un taux de TVA est saisi alors que le loyer est indiqué non soumis à la TVA ; corrigez l'un ou l'autre.{% endif %}
+        {% if r.motif == 'bail' and r.id_locataire %}<a class="ms-2" data-testid="{{ tva_prefixe }}a-renseigner-lien-{{ r.id_bien }}" href="{{ url_for('locataires.locataires_modifier', id_locataire=r.id_locataire) }}#section-finances">Compléter le bail</a>
+        {% elif r.motif == 'avis_trimestriel' and r.id_locataire %}<a class="ms-2" data-testid="{{ tva_prefixe }}a-renseigner-lien-{{ r.id_bien }}" href="{{ url_for('locataires.locataires_modifier', id_locataire=r.id_locataire) }}#champ_periodicite_avis">Ouvrir la fiche du locataire</a>
+        {% else %}<a class="ms-2" data-testid="{{ tva_prefixe }}a-renseigner-lien-{{ r.id_bien }}" href="{{ url_for('biens.biens_modifier', id_bien=r.id_bien) }}#accordion-tva">Ouvrir la fiche du bien</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if tva_lmnp.non_soumis_avec_loyers %}
+    <ul class="small text-muted mb-0 px-4 py-2 border-bottom" data-testid="{{ tva_prefixe }}non-soumis">
+      {% for n in tva_lmnp.non_soumis_avec_loyers %}
+      <li data-testid="{{ tva_prefixe }}non-soumis-{{ n.id_bien }}">{{ n.adresse }} : loyers déclarés non soumis à la TVA par vous.</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if not tva_lmnp.detail %}
+    <div class="px-3 py-2 small text-muted" data-testid="{{ tva_prefixe }}aucun-calcul">Aucun calcul tant que les biens ci-dessus ne sont pas renseignés.</div>
+    {% else %}
+    <form method="get" action="{{ url_for('fiscal.fiscal_synthese') }}"
+          class="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+      <input type="hidden" name="societe" value="{{ id_societe }}">
+      <input type="hidden" name="annee" value="{{ annee }}">
+      <label for="tva_periode" class="small text-muted mb-0">Ventilation TVA :</label>
+      <select id="tva_periode" name="tva_periode" class="form-select form-select-sm w-auto"
+              onchange="this.form.submit()">
+        <option value="annee"     {% if tva_granularite == 'annee' %}selected{% endif %}>Annuelle</option>
+        <option value="trimestre" {% if tva_granularite == 'trimestre' %}selected{% endif %}>Par trimestre</option>
+        <option value="mois"      {% if tva_granularite == 'mois' %}selected{% endif %}>Par mois</option>
+      </select>
+    </form>
+    {% if tva_granularite == 'annee' and module_actif('tva') %}
+    <div class="px-3 py-2 small text-muted border-bottom" data-testid="{{ tva_prefixe }}comparer-ca3">Choisissez « Par trimestre » ou « Par mois » pour comparer aux CA3 du registre.</div>
+    {% endif %}
+
+    {% for v in tva_variantes %}
+    {% set calcul = tva_lmnp if v == 'encaissements' else tva_lmnp_debits %}
+    {% set ecarts = tva_ecarts.get(v) %}
+    {% if calcul %}
+    <div class="px-3 pt-3 fw-semibold" data-testid="{{ tva_prefixe }}variante-{{ v }}">{% if v == 'encaissements' %}Sur les encaissements — sommes reçues, au mois du paiement{% else %}Sur les débits — loyers appelés, au mois du loyer{% endif %}</div>
+    {% if v == 'encaissements' %}
+    <div class="px-3 small text-muted" data-testid="{{ tva_prefixe }}encaissements-texte">Sommes réellement reçues, rangées au mois de leur paiement dans les bornes de l'exercice : un loyer payé après la clôture compte dans l'exercice suivant. Un paiement partiel se répartit au prorata de ce qui est dû, TVA comprise. Les charges entrent dans la base selon le bail : forfait, provisions non régularisées, impôts refacturés.</div>
+    {% if calcul.temoins_sans_date > 0 %}
+    <div class="px-3 small text-muted" data-testid="{{ tva_prefixe }}sans-date">{{ calcul.temoins_sans_date }} loyer(s) sans date de paiement prouvée : compté(s) au mois du loyer.</div>
+    {% endif %}
+    {% for n in calcul.provisions_negatives %}
+    <div class="px-3 small text-muted" data-testid="{{ tva_prefixe }}provision-negative-{{ n.id_flux }}">Provision négative : TVA de ce loyer à vérifier — {{ n.adresse }}, {{ n.libelle_mois }}, flux n° {{ n.id_flux }}.</div>
+    {% endfor %}
+    {% else %}
+    <div class="px-3 small text-muted" data-testid="{{ tva_prefixe }}debits-texte">Loyer appelé pour le mois, payé ou non : le logiciel ne connaît pas la date de la facture et retient le mois du loyer. Un loyer trimestriel saisi sur un seul mois y est compté en entier. Les charges entrent dans la base selon le bail : forfait, provisions non régularisées, impôts refacturés.</div>
+    {% endif %}
+    
+    <div class="table-responsive ui-table-scroll" data-testid="{% if tva_prefixe == 'tva-' %}{{ 'fiscal-synthese-tva-table-responsive' if v == 'encaissements' else 'fiscal-synthese-tva-table-responsive-debits' }}{% else %}{{ tva_prefixe }}table-{{ v }}{% endif %}">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Bien</th>
+          <th class="text-end">Taux</th>
+          <th>Loyer saisi</th>
+          <th class="text-end">Loyers TVA comprise</th>
+          <th class="text-end">Base hors taxe</th>
+          <th class="text-end pe-3">TVA collectée</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in calcul.detail %}
+        <tr data-testid="{{ tva_prefixe }}bien-{{ v }}-{{ d.id_bien }}">
+          <td class="ps-3"><small>{{ d.adresse }}</small></td>
+          <td class="text-end ui-amount" data-testid="{{ tva_prefixe }}taux-{{ v }}-{{ d.id_bien }}">{{ ("%g"|format(d.taux_tva))|replace('.', ',') }} %</td>
+          <td data-testid="{{ tva_prefixe }}nature-{{ v }}-{{ d.id_bien }}">{{ 'hors taxe' if d.nature == 'ht' else 'TVA comprise' }}</td>
+          <td class="text-end ui-amount" data-testid="{{ tva_prefixe }}ttc-{{ v }}-{{ d.id_bien }}">{{ d.loyers_ttc|montant_fr }}</td>
+          <td class="text-end ui-amount" data-testid="{{ tva_prefixe }}ht-{{ v }}-{{ d.id_bien }}">{{ d.loyers_ht|montant_fr }}</td>
+          <td class="text-end pe-3 ui-amount" data-testid="{{ tva_prefixe }}tva-{{ v }}-{{ d.id_bien }}">{{ d.tva|montant_fr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-semibold">
+        <tr class="table-warning">
+          <td class="ps-3" colspan="5">TVA collectée de l'exercice</td>
+          <td class="text-end pe-3 fw-bold ui-amount" data-testid="{{ tva_prefixe }}total-{{ v }}">{{ calcul.tva_collectee|montant_fr }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    {% if calcul.a_renseigner %}
+    <div class="alert alert-warning force-print py-1 px-3 mb-0 small" role="status" data-testid="{{ tva_prefixe }}total-incomplet-{{ v }}">Total incomplet : la TVA des biens à renseigner ci-dessus n'est pas comptée.</div>
+    {% endif %}
+
+    {% set lignes = ecarts if ecarts else calcul.periodes %}
+    {% if tva_granularite != 'annee' and lignes %}
+    <table class="table table-sm mb-0 border-top">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Période ({{ 'trimestre' if tva_granularite == 'trimestre' else 'mois' }})</th>
+          <th class="text-end">Base hors taxe</th>
+          <th class="text-end{% if not ecarts %} pe-3{% endif %}">TVA collectée</th>
+          {% if ecarts %}
+          <th class="text-end">CA3 au registre (l. 16 − l. 15 − l. 5B)</th>
+          <th class="text-end pe-3">Écart</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in lignes %}
+        <tr data-testid="{{ tva_prefixe }}periode-{{ v }}-{{ p.periode }}">
+          <td class="ps-3"><small>{{ p.periode }}</small></td>
+          <td class="text-end" data-testid="{{ tva_prefixe }}loyers-{{ v }}-{{ p.periode }}">{{ p.loyers_ht|montant_fr }}</td>
+          <td class="text-end{% if not ecarts %} pe-3{% endif %}" data-testid="{{ tva_prefixe }}collectee-{{ v }}-{{ p.periode }}">{{ p.tva|montant_fr }}</td>
+          {% if ecarts %}
+          {% set e = ecarts[loop.index0] %}
+          <td class="text-end" data-testid="{{ tva_prefixe }}ca3-{{ v }}-{{ p.periode }}" data-etat="{{ e.etat }}">{% if e.etat == 'sans_ca3' %}{% if e.couverte %}pas de CA3 sur ces dates exactes (une CA3 du registre couvre cette période){% else %}pas de CA3 au registre{% endif %}{% elif e.etat == 'total_incomplet' %}Total incomplet : pas de rapprochement avec la CA3.{% elif e.etat == 'trimestre_incomplet' %}{% set noms_mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'] %}{% set mois_hors = [] %}{% for m in e.mois_hors_exercice %}{% set _ = mois_hors.append(noms_mois[m[5:7]|int - 1] ~ ' ' ~ m[:4]) %}{% endfor %}Trimestre incomplet : {{ mois_hors|join(' et ') }} hors de l'exercice, pas de rapprochement avec la CA3.{% else %}{{ e.deposee|montant_fr }}{% endif %}</td>
+          <td class="text-end pe-3{% if e.etat == 'ecart' %} text-danger fw-semibold{% endif %}"><span data-testid="{{ tva_prefixe }}ecart-{{ v }}-{{ p.periode }}" data-etat="{{ e.etat }}">
+            {%- if e.etat in ('sans_ca3', 'trimestre_incomplet', 'total_incomplet') %}—
+            {%- elif e.etat == 'egal' %}✓
+            {%- elif e.etat == 'arrondi' %}{{ '+' if e.ecart > 0 else '' }}{{ e.ecart|montant_fr }} — écart d'arrondi (moins de 1 €)
+            {%- else %}{{ '+' if e.ecart > 0 else '' }}{{ e.ecart|montant_fr }}{% endif %}</span>
+            {%- if e.reserve %}<div class="small text-muted fw-normal" data-testid="{{ tva_prefixe }}reserve-{{ v }}-{{ p.periode }}">l. 15 ou 5B non saisie : la l. 16 peut contenir autre chose que les loyers</div>{% endif %}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    </div>
+    {% endif %}
+    {% endfor %}
+    {% endif %}
+
+    {% if tva_prefixe == 'tva-is-' %}
+    <div class="px-3 pt-2 small text-muted" data-testid="{{ tva_prefixe }}documents">Les avis d'échéance et les quittances de cette société ne portent pas encore la TVA.</div>
+    {% elif tva_lmnp.societe_concernee %}
+    <div class="px-3 pt-2 small text-muted" data-testid="tva-deductible-mention">
+      <i class="bi bi-info-circle me-1"></i>
+      TVA déductible sur charges et investissements : à saisir dans votre déclaration CA3/CA12.
+      Solde TVA indicatif = TVA collectée ci-dessus moins votre TVA déductible.
+    </div>
+    {% endif %}
+    <div class="px-3 pb-2 small text-muted" data-testid="{{ tva_prefixe }}guide-mention">Le logiciel guide ; il ne dépose ni ne modifie aucune CA3.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

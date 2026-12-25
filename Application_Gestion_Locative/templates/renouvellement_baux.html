@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Renouvellement des baux{% endblock %}
+{% block content %}
+<h2>🔄 Renouvellement tacite des baux</h2>
+<p class="text-muted">
+  <i class="bi bi-info-circle me-1"></i>
+  Art. 10 et 13 loi 89-462 (bail vide : 3 ans, 6 ans si le bailleur est une société) — Art. 25-7 (bail meublé : 1 an). Un bail mobilité ou étudiant ne se reconduit pas.
+  Les baux sans congé enregistré se renouvellent automatiquement à leur terme.
+</p>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  
+  <form class="d-flex align-items-center gap-2" method="GET">
+    <label class="form-label mb-0 small fw-semibold">Horizon :</label>
+    <select name="horizon" class="form-select form-select-sm" style="width:auto"
+            onchange="this.form.submit()">
+      {% for h in [90, 180, 365] %}
+      <option value="{{ h }}" {% if horizon == h %}selected{% endif %}>{{ h }} jours</option>
+      {% endfor %}
+    </select>
+  </form>
+
+  
+  {% set expires = baux|selectattr('statut_renouvellement', 'equalto', 'expiré')|selectattr('reconductible_maintenant')|list %}
+  {% if expires %}
+  <form method="POST" action="{{ url_for('renouvellement_appliquer_tous') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-sm btn-success">
+      <i class="bi bi-arrow-repeat me-1"></i>
+      Renouveler tous les expirés ({{ expires|length }})
+    </button>
+  </form>
+  {% endif %}
+</div>
+
+{% if points %}
+<div class="gl-aide mb-3" id="points_baux">
+  <ul class="list-unstyled mb-0">
+    {% for p in points %}
+    <li class="mb-1">
+      <a href="{% if p.cible == 'sortie' %}{{ nav_url('locataires.locataire_sortie', id_locataire=p.id_locataire) }}{% else %}{{ nav_url('locataires_modifier', id_locataire=p.id_locataire) }}{% endif %}"
+         class="fw-semibold text-decoration-none">{{ p.identite_complete }}</a>
+      — {{ p.texte }}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if baux %}
+
+<div class="mb-2">
+  <span class="badge bg-danger me-1">Expiré</span> bail arrivé à terme (renouvellement immédiat conseillé)
+  <span class="badge bg-warning text-dark ms-3 me-1">Imminent</span> expiration dans ≤ 30 jours
+  <span class="badge bg-info text-dark ms-3 me-1">À venir</span> expiration &gt; 30 jours
+</div>
+
+<div class="table-responsive ui-table-scroll">
+  <table class="table table-sm table-hover align-middle">
+    <thead class="table-dark">
+      <tr>
+        <th>Locataire</th>
+        <th>Bien</th>
+        <th>Régime</th>
+        <th>Expiration actuelle</th>
+        <th>Jours restants</th>
+        <th>Durée renouvellement</th>
+        <th>Nouvelle expiration</th>
+        <th>Statut</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in baux %}
+      <tr class="{% if b.statut_renouvellement == 'expiré' %}table-danger
+                 {% elif b.statut_renouvellement == 'imminent' %}table-warning
+                 {% endif %}">
+        <td>
+          <a href="{{ nav_url('locataires_modifier', id_locataire=b.id_locataire) }}"
+             class="text-dark fw-semibold text-decoration-none">
+            {{ b.identite_complete }}
+          </a>
+        </td>
+        <td><small>{{ b.adresse_complete or '—' }}</small></td>
+        <td>
+          <span class="badge {% if b.regime == 'Meublé' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+            {{ b.regime }}
+          </span>
+        </td>
+        <td>{{ b.date_expiration_bail }}</td>
+        <td>
+          {% if b.jours_restants < 0 %}
+          <span class="text-danger fw-bold">{{ b.jours_restants }} j</span>
+          {% elif b.jours_restants <= 30 %}
+          <span class="text-warning fw-bold">{{ b.jours_restants }} j</span>
+          {% else %}
+          {{ b.jours_restants }} j
+          {% endif %}
+        </td>
+        {% if b.duree_renouvellement %}
+        <td class="text-center">{{ b.duree_renouvellement }} an(s)
+          {% if b.point_sci %}
+          <div class="small"><a href="{{ nav_url('societes.societes_modifier', id_societe=b.id_societe) }}">{{ b.point_sci.texte }}</a></div>
+          {% endif %}
+        </td>
+        <td class="fw-bold text-success">{{ b.nouvelle_expiration }}</td>
+        {% else %}
+        <td colspan="2" class="text-danger small">{{ b.motif_refus }}</td>
+        {% endif %}
+        <td>
+          {% if b.statut_renouvellement == 'expiré' %}
+            <span class="badge bg-danger">Expiré</span>
+          {% elif b.statut_renouvellement == 'imminent' %}
+            <span class="badge bg-warning text-dark">Imminent</span>
+          {% else %}
+            <span class="badge bg-info text-dark">À venir</span>
+          {% endif %}
+          {% if b.point %}<div class="small text-muted">{{ b.point }}</div>{% endif %}
+        </td>
+        <td>
+          {% if b.reconductible_maintenant %}
+          <form method="POST"
+                action="{{ url_for('renouvellement_appliquer', id_locataire=b.id_locataire) }}"
+                class="ux-formulaire d-inline">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-outline-success" title="Appliquer le renouvellement tacite">
+              <i class="bi bi-arrow-repeat"></i>
+            </button>
+          </form>
+          {% elif b.duree_renouvellement %}
+          <small class="text-muted">À l'échéance du {{ b.date_expiration_bail }}</small>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="text-muted small">{{ baux|length }} bail(s) dans les {{ horizon }} prochains jours</div>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-check2-circle fs-2 text-success"></i>
+  <p class="mt-2">Aucun bail à renouveler dans les {{ horizon }} prochains jours.</p>
+</div>
+{% endif %}
+{% endblock %}

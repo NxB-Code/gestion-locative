@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Ce que le logiciel a fait{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    {% if not (carte_interne and fiche_contexte) %}<h2 class="mb-0"><i class="bi bi-robot"></i> Ce que le logiciel a fait</h2>{% endif %}
+    <p class="text-muted small mb-0">
+      La liste de toutes les actions declenchees automatiquement par le logiciel,
+      sans que vous ayez eu a valider ce geste precis (rapprochement bancaire
+      automatique, et les futures automatisations a venir).
+    </p>
+  </div>
+  <a href="{{ url_for('parametres.journal_audit_page') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-journal-text"></i> Voir le journal technique complet (mode expert) &rarr;
+  </a>
+</div>
+
+
+<div class="card ui-filter-card mb-3">
+  <div class="card-body">
+<form class="row g-2 align-items-end ui-filter-form" method="GET" data-testid="journal-auto-filtres-form">
+  <div class="col-md-3">
+    <label class="form-label small mb-1">Societe</label>
+    <select name="id_societe" class="form-select form-select-sm" data-testid="journal-auto-filtre-societe">
+      <option value="">Toutes les societes</option>
+      {% for s in societes %}
+      <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe|string %}selected{% endif %}>
+        {{ s.nom_societe }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small mb-1">Type d'action automatique</label>
+    <select name="type_action" class="form-select form-select-sm">
+      <option value="">Tous les types</option>
+      <option value="rapprochement_auto" {% if filtre_action == 'rapprochement_auto' %}selected{% endif %}>
+        Rapprochement automatique
+      </option>
+      <option value="backup" {% if filtre_action == 'backup' %}selected{% endif %}>
+        Sauvegarde automatique
+      </option>
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Du</label>
+    <input type="date" name="date_debut" class="form-control form-control-sm"
+           value="{{ filtre_date_debut }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Au</label>
+    <input type="date" name="date_fin" class="form-control form-control-sm"
+           value="{{ filtre_date_fin }}">
+  </div>
+  <div class="col-md-1">
+    <button type="submit" class="btn btn-sm btn-primary w-100">
+      <i class="bi bi-funnel"></i> Filtrer
+    </button>
+  </div>
+  <div class="col-md-1">
+    <a href="{{ url_for('parametres.journal_actions_auto_page') }}" class="btn btn-sm btn-outline-secondary w-100">
+      Réinitialiser
+    </a>
+  </div>
+</form>
+<div class="ui-filter-summary" data-testid="journal-auto-filtres-actifs">
+  <span class="ui-filter-summary-label">Filtres actifs</span>
+  {% if filtre_societe %}
+    <span class="ui-filter-pill">Societe filtree</span>
+  {% endif %}
+  {% if filtre_action %}
+    <span class="ui-filter-pill">Type : {{ filtre_action|replace('_',' ')|capitalize }}</span>
+  {% endif %}
+  {% if filtre_date_debut %}
+    <span class="ui-filter-pill">Depuis : {{ filtre_date_debut }}</span>
+  {% endif %}
+  {% if filtre_date_fin %}
+    <span class="ui-filter-pill">Jusqu'a : {{ filtre_date_fin }}</span>
+  {% endif %}
+  {% if not filtre_societe and not filtre_action and not filtre_date_debut and not filtre_date_fin %}
+    <span class="ui-filter-pill">Toutes les actions automatiques</span>
+  {% endif %}
+</div>
+  </div>
+</div>
+
+
+{% if entries %}
+<div class="d-flex flex-column gap-2" data-testid="journal-auto-liste">
+  {% for e in entries %}
+  <div class="card" data-testid="journal-auto-entree">
+    <div class="card-body py-2 px-3">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div class="d-flex align-items-start gap-2">
+          {% if e.type_action == 'rapprochement_auto' %}
+            <span class="badge bg-primary" data-testid="journal-auto-badge-type">
+              <i class="bi bi-robot"></i> Rapprochement automatique
+            </span>
+          {% elif e.type_action == 'backup' %}
+            <span class="badge ui-status-gray" data-testid="journal-auto-badge-type">
+              <i class="bi bi-robot"></i> Sauvegarde automatique
+            </span>
+          {% else %}
+            <span class="badge ui-status-gray" data-testid="journal-auto-badge-type">
+              <i class="bi bi-robot"></i> {{ e.type_action|replace('_',' ')|capitalize }}
+            </span>
+          {% endif %}
+          <span class="badge bg-light text-dark border" title="Action declenchee par le logiciel, sans validation explicite de ce geste">
+            AUTOMATIQUE
+          </span>
+        </div>
+        <small class="text-muted ui-date">{{ e.date_action }}</small>
+      </div>
+      <p class="mb-1 mt-2">{{ e.description }}</p>
+      {% if e.resultat_lisible %}
+      <p class="mb-1 small text-muted">Resultat : {{ e.resultat_lisible }}</p>
+      {% endif %}
+      {% if e.lien_objet %}
+      <a href="{{ e.lien_objet }}" class="btn btn-sm btn-outline-primary" data-testid="journal-auto-lien-objet">
+        Voir le detail &rarr;
+      </a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% with endpoint='parametres.journal_actions_auto_page', args={'id_societe': filtre_societe, 'type_action': filtre_action, 'date_debut': filtre_date_debut, 'date_fin': filtre_date_fin} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-robot fs-2"></i>
+  <p class="mt-2">Aucune action automatique pour ces criteres. Le logiciel n'a rien fait tout seul sur cette periode/societe.</p>
+</div>
+{% endif %}
+{% endblock %}

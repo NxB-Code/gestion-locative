@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Recherche dans l’ensemble du logiciel'} %}
+{% block title %}Recherche{% endblock %}
+{% block page_title %}Résultats de recherche{% endblock %}
+{% block content %}
+{% set recherche_societe = request.args.get('id_societe') or request.args.get('societe') or '' %}
+
+<form method="get" action="{{ url_for('recherche') }}" class="mb-4">
+  {% if recherche_societe %}<input type="hidden" name="id_societe" value="{{ recherche_societe }}">{% endif %}
+  <div class="input-group input-group-lg" style="max-width:680px">
+    <span class="input-group-text bg-white">
+      <i class="bi bi-search text-muted"></i>
+    </span>
+    <input type="text" name="q" class="form-control border-start-0"
+           value="{{ q }}" placeholder="Bien, locataire, écran ou action…"
+           autofocus autocomplete="off">
+    <button type="submit" class="btn btn-primary px-4">Rechercher</button>
+    {% if q %}
+    <a href="{{ nav_url('dashboard.recherche', id_societe=recherche_societe) if recherche_societe else url_for('recherche') }}" class="btn btn-outline-secondary" title="Effacer">
+      <i class="bi bi-x-lg"></i>
+    </a>
+    {% endif %}
+  </div>
+</form>
+{% if recherche_societe %}<p class="small text-muted">Les résultats couvrent tout le patrimoine. La société sélectionnée est conservée pour les parcours compatibles.</p>{% endif %}
+
+{% set total = resultats.total if resultats else 0 %}
+
+{% if q and resultats and total %}
+  <p class="text-muted mb-4">
+    <strong>{{ total }} resultat(s)</strong> pour <em>{{ q }}</em>
+  </p>
+
+  {% for section in resultats.sections %}
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center gap-2">
+      <i class="bi {{ section.icone }} text-primary"></i>
+      <strong>{{ section.label }}</strong>
+      <span class="badge bg-primary">{{ section.total }}</span>
+      {% if section.nb_archives %}
+      <span class="badge bg-secondary">{{ section.nb_archives }} archive(s)</span>
+      {% endif %}
+    </div>
+    <div class="list-group list-group-flush">
+      {% for item in section['items'] %}
+      <a href="{{ item.url }}" class="list-group-item list-group-item-action">
+        <div class="d-flex flex-column flex-md-row justify-content-between gap-2">
+          <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="badge text-bg-light border">{{ item.type_label }}</span>
+              <strong>{{ item.label }}</strong>
+              {% if item.archive %}
+              <span class="badge bg-secondary">Archive</span>
+              {% elif item.statut %}
+              <span class="badge bg-light text-dark border">{{ item.statut }}</span>
+              {% endif %}
+            </div>
+            {% if item.contexte %}
+            <div class="text-muted small mt-1">{{ item.contexte }}</div>
+            {% endif %}
+          </div>
+          <span class="text-primary small fw-semibold text-nowrap align-self-md-center">
+            {{ item.action }} <i class="bi bi-arrow-right-short"></i>
+          </span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+{% elif q %}
+  <div class="card">
+    <div class="card-body text-center text-muted py-5">
+      <i class="bi bi-search display-4 d-block mb-2"></i>
+      Aucun resultat pour <em>{{ q }}</em>.
+    </div>
+  </div>
+{% else %}
+  <div class="text-muted mt-2">
+    <i class="bi bi-lightbulb me-1"></i>
+    Exemples : fiscalité, quittances, archives, créer un bien, nom d'un locataire ou adresse d'un bien.
+  </div>
+{% endif %}
+{% endblock %}

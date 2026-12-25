@@ -1,0 +1,21 @@
+<section class="fiche-resume" aria-label="Résumé de la société">
+  <strong>{{ societe.nom_societe }}</strong> <span class="text-muted">· {{ societe.id_societe }}</span>
+  <p class="mb-2">{{ societe.forme_juridique or 'Forme à renseigner' }} · {{ societe.regime_fiscal or 'Régime à renseigner' }}</p>
+  {% if mode_suivi_badge_societe %}<p>{{ mode_suivi_badge_societe.label }} · {{ mode_suivi_badge_societe.source }}</p>{% endif %}
+  {% if alertes_coherence %}<div class="alert alert-warning" role="alert">{% for alerte in alertes_coherence %}<div>{{ alerte }}</div>{% endfor %}</div>{% endif %}
+  <div class="fiche-actions d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('biens.biens_liste', societe=societe.id_societe) }}">Biens</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('locataires.locataires_liste', id_societe=societe.id_societe) }}">Dossiers locataires</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('documents_liste', type='societe', entite=societe.id_societe) }}">Documents</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('emprunts.emprunts_liste', societe=societe.id_societe) }}">Emprunts</a>
+  </div>
+</section>
+{% if fiche_mode == 'lecture' %}
+<details class="fiche-section"><summary>Identité, coordonnées et détention</summary>
+  <dl><dt>Siège</dt><dd>{{ societe.adresse_siege or 'Non renseigné' }}</dd>
+  <dt>Gestion</dt><dd>{{ societe.email_gestion or 'Non renseigné' }} · {{ societe.representant_legal or 'Représentant non renseigné' }}</dd>
+  <dt>Identification</dt><dd>SIREN {{ societe.siren or '—' }} · SIRET {{ societe.siret or '—' }}</dd>
+  <dt>Parts</dt><dd>{{ societe.nb_parts_total if societe.nb_parts_total is not none else 'Non renseigné' }} · {{ (associes or [])|length }} associé(s)</dd></dl>
+  {% for a in associes or [] %}<p>{{ a.nom_complet }} · {{ a.nb_parts or 0 }} parts · {{ a.statut }} · {{ a.qualite or 'Qualité non renseignée' }}</p>{% endfor %}
+</details>
+{% endif %}

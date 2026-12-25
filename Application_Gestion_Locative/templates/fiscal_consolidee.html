@@ -1,0 +1,328 @@
+{% extends 'base.html' %}
+{% block title %}Synthèse patrimoniale — {{ annee }}{% endblock %}
+{% block page_title %}Synthèse patrimoniale consolidée{% endblock %}
+{% block content %}
+
+
+<div class="card mb-3 ui-filter-card no-print" data-ux-section="primary-daily-action">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-auto">
+        <label for="annee-consolidee" class="form-label small mb-1">Exercice</label>
+        <select id="annee-consolidee" name="annee" class="form-select form-select-sm"
+                onchange="this.form.submit()">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a==annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+          {% if annee not in annees %}
+            <option value="{{ annee }}" selected>{{ annee }}</option>
+          {% endif %}
+        </select>
+      </div>
+      <div class="col-auto ms-auto">
+        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-primary no-print">
+          <i class="bi bi-printer me-1"></i>Imprimer / PDF
+        </button>
+      </div>
+    </form>
+    <div class="ui-filter-summary" data-testid="fiscal-consolidee-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      <span class="ui-filter-pill">Exercice <span class="ui-date ms-1">{{ annee }}</span></span>
+    </div>
+  </div>
+</div>
+
+<div class="alert alert-info small no-print">
+  <i class="bi bi-info-circle me-1"></i>
+  Vue consolidée de toutes les entités — <strong>{{ synthese.societes|length }} société(s)</strong> tous régimes confondus.
+  Cliquez sur une ligne du tableau pour accéder au détail de la société.
+</div>
+
+
+{% set nom_vue = "synthèse consolidée" %}
+{% include '_bandeau_fiscal_qualite.html' with context %}
+
+
+
+
+{% set tg = synthese.total_global %}
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+      <div class="number">{{ tg.loyers_bruts|montant_fr }}</div>
+      <div class="label"><i class="bi bi-house-fill me-1"></i>Loyers bruts globaux</div>
+      <small style="opacity:.7">Toutes entités</small>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#f093fb,#f5576c)">
+      <div class="number">{{ tg.charges_deductibles|montant_fr }}</div>
+      <div class="label"><i class="bi bi-receipt me-1"></i>Charges globales</div>
+      <small style="opacity:.7">Toutes entités</small>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)">
+      <div class="number">{{ tg.amortissements|montant_fr }}</div>
+      <div class="label"><i class="bi bi-building-down me-1"></i>Amortissements</div>
+      <small style="opacity:.7">Régimes BIC/IS uniquement</small>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:{% if tg.revenu_imposable < 0 %}linear-gradient(135deg,#ff6b6b,#ee0979){% else %}linear-gradient(135deg,#667eea,#764ba2){% endif %}">
+      <div class="number">{{ tg.revenu_imposable|montant_fr }}</div>
+      <div class="label"><i class="bi bi-calculator me-1"></i>Résultat imposable</div>
+      <small style="opacity:.7">{% if tg.revenu_imposable < 0 %}Déficit global{% else %}Tous régimes{% endif %}</small>
+    </div>
+  </div>
+</div>
+
+
+
+
+<div class="card shadow-sm mb-4 ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-table me-2"></i>Comparatif des sociétés — {{ annee }}
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-consolidee-table-responsive">
+    <table class="gl-montants-arrondis table table-sm table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Société</th>
+          <th>Régime</th>
+          <th>Formulaire</th>
+          <th class="text-end">Loyers bruts</th>
+          <th class="text-end">Charges</th>
+          <th class="text-end">Amortissements</th>
+          <th class="text-end">Résultat imposable</th>
+          <th class="text-end">IS estimé</th>
+          <th class="text-center no-print">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in synthese.societes %}
+        {% if s.regime_a_verifier %}
+        
+        <tr data-testid="regime-a-verifier-{{ s.id_societe }}">
+          <td class="ps-3 fw-semibold">{{ s.nom_societe }}</td>
+          <td colspan="7" class="small">
+            {{ s.regime_a_verifier.message }}
+            <a class="ms-2" href="{{ url_for('societes.societes_modifier', id_societe=s.id_societe) }}">{{ s.regime_a_verifier.libelle_lien }}</a>
+          </td>
+          <td class="no-print"></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="ps-3 fw-semibold">{{ s.nom_societe }}</td>
+          <td><span class="badge ui-status-gray">{{ s.regime_fiscal }}</span></td>
+          <td class="small text-muted">
+            {{ s.formulaire }}
+            {% if s.moteur_utilise %}
+            <br><span style="opacity:.65; font-size:.85em" title="Moteur de calcul utilisé pour cette ligne">{{ s.moteur_utilise }}</span>
+            {% endif %}
+            
+            {% if s.estimations %}
+            <br><span style="opacity:.65; font-size:.85em"
+                  title="{% for e in s.estimations %}{{ e.label }} — {{ e.adresse or e.id_bien }} : {{ e.montant|montant_fr }}{{ ' ; ' if not loop.last }}{% endfor %}">
+              dont {{ s.estimations|length }} montant(s) estimé(s) depuis la fiche du bien
+            </span>
+            {% endif %}
+          </td>
+          <td class="text-end ui-amount">{{ s.totaux.loyers_bruts|montant_fr }}</td>
+          <td class="text-end ui-amount">{{ s.totaux.charges_deductibles|montant_fr }}</td>
+          <td class="text-end ui-amount">
+            {% if s.regime_fiscal in regimes_amortissables %}
+              {{ s.totaux.amortissements|montant_fr }}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-end ui-amount fw-bold {{ 'text-danger' if s.totaux.revenu_imposable < 0 else '' }}">
+            {{ s.totaux.revenu_imposable|montant_fr }}
+          </td>
+          <td class="text-end ui-amount">
+            {% if s.regime_fiscal == 'IS' %}
+              {{ s.totaux.impot_estime|montant_fr }}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-center no-print">
+            <div class="row-actions">
+            <a href="{{ nav_url('fiscal.fiscal_synthese', societe=s.id_societe, annee=annee) }}"
+               class="btn btn-sm btn-outline-secondary btn-action" title="Détail fiscal">
+              <i class="bi bi-search"></i>
+            </a>
+            {% if s.regime_fiscal == 'IR' %}
+            
+            {% if boutons_2072.get(s.id_societe) == 'complements' %}
+            <a href="{{ nav_url('fiscal.fiscal_2072', id_societe=s.id_societe, annee=annee) }}"
+               class="btn btn-sm btn-outline-primary btn-action" title="Compléments de la 2044 (lignes 225 et 230)"
+               data-testid="bouton-complements-2044-{{ s.id_societe }}">
+              <i class="bi bi-file-earmark-plus"></i>
+            </a>
+            {% elif boutons_2072.get(s.id_societe) == 'societe' %}
+            <a href="{{ nav_url('fiscal.fiscal_2072', id_societe=s.id_societe, annee=annee) }}"
+               class="btn btn-sm btn-outline-primary btn-action" title="Déclaration 2072"
+               data-testid="bouton-2072-{{ s.id_societe }}">
+              <i class="bi bi-file-earmark-ruled"></i>
+            </a>
+            {% endif %}
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+        {% else %}
+        <tr>
+          <td colspan="9" class="text-center text-muted py-4">Aucune société enregistrée</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-bold" style="font-size:1.02em">
+        <tr>
+          <td class="ps-3" colspan="3">TOTAL — {{ synthese.societes|length }} société(s)</td>
+          <td class="text-end ui-amount">{{ tg.loyers_bruts|montant_fr }}</td>
+          <td class="text-end ui-amount">{{ tg.charges_deductibles|montant_fr }}</td>
+          <td class="text-end ui-amount">{{ tg.amortissements|montant_fr }}</td>
+          <td class="text-end ui-amount {{ 'text-danger' if tg.revenu_imposable < 0 else '' }}">
+            {{ tg.revenu_imposable|montant_fr }}
+          </td>
+          <td class="text-end ui-amount">{{ tg.impot_estime|montant_fr }}</td>
+          <td class="no-print"></td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</div>
+
+
+
+
+{% if synthese.societes %}
+<div class="card shadow-sm mb-4 no-print">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-bar-chart-line me-2"></i>Comparatif graphique — {{ annee }}
+  </div>
+  <div class="card-body">
+    <canvas id="chartConsolide" height="120"></canvas>
+  </div>
+</div>
+
+
+{% set labels = synthese.societes | map(attribute='nom_societe') | list %}
+{% set data_loyers   = synthese.societes | map(attribute='totaux') | map(attribute='loyers_bruts')        | list %}
+{% set data_charges  = synthese.societes | map(attribute='totaux') | map(attribute='charges_deductibles') | list %}
+{% set data_resultat = synthese.societes | map(attribute='totaux') | map(attribute='revenu_imposable')     | list %}
+
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script>
+(function() {
+  const labels   = {{ labels   | tojson }};
+  // Conversion centimes → euros côté JS
+  const toEur    = v => Math.round(v) / 100;
+  const loyers   = {{ data_loyers   | tojson }}.map(toEur);
+  const charges  = {{ data_charges  | tojson }}.map(toEur);
+  const resultat = {{ data_resultat | tojson }}.map(toEur);
+
+  // Couleur résultat : bleu si positif, rouge si négatif
+  const couleurResultat = resultat.map(v => v < 0 ? 'rgba(220,53,69,0.75)' : 'rgba(102,126,234,0.75)');
+
+  const ctx = document.getElementById('chartConsolide');
+  if (!ctx) return;
+
+  // QA-F6 (WARN 13 / P4-VIS-006) : Chart.js utilise par défaut un gris fixe
+  // (#666) pour la légende et les étiquettes des axes, illisible sur le fond
+  // sombre (~3:1 de contraste). On relit la couleur de texte du thème actif
+  // (mécanisme --gl-text existant, voir templates/base.html) pour que le
+  // graphique s'adapte comme le reste de la page.
+  const texteThemeCouleur = getComputedStyle(document.documentElement)
+    .getPropertyValue('--gl-text-soft').trim() || '#495057';
+
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: 'Loyers bruts (€)',
+          data: loyers,
+          backgroundColor: 'rgba(17,153,142,0.7)',
+          borderColor: 'rgba(17,153,142,1)',
+          borderWidth: 1,
+        },
+        {
+          label: 'Charges (€)',
+          data: charges,
+          backgroundColor: 'rgba(245,87,108,0.7)',
+          borderColor: 'rgba(245,87,108,1)',
+          borderWidth: 1,
+        },
+        {
+          label: 'Résultat imposable (€)',
+          data: resultat,
+          backgroundColor: couleurResultat,
+          borderColor: couleurResultat.map(c => c.replace('0.75', '1')),
+          borderWidth: 1,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      color: texteThemeCouleur,
+      plugins: {
+        legend: { position: 'top', labels: { color: texteThemeCouleur } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const v = ctx.parsed.y;
+              return ` ${ctx.dataset.label} : ${v.toLocaleString('fr-FR', {minimumFractionDigits: 0})} €`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: texteThemeCouleur }
+        },
+        y: {
+          ticks: {
+            color: texteThemeCouleur,
+            callback: v => v.toLocaleString('fr-FR') + ' €'
+          }
+        }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+
+
+
+
+{% set has_alertes = synthese.societes | selectattr('alertes') | list %}
+{% if has_alertes %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-exclamation-triangle me-2 text-warning"></i>Alertes fiscales consolidées
+  </div>
+  <div class="card-body pb-1">
+    {% for s in synthese.societes %}
+      {% for alerte in s.alertes %}
+      <div class="alert alert-warning d-flex align-items-start py-2 mb-2 force-print">
+        <i class="bi bi-exclamation-triangle me-2 mt-1 flex-shrink-0"></i>
+        <div class="small">
+          <strong>{{ s.nom_societe }}</strong> —
+          {{ alerte }}
+        </div>
+      </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

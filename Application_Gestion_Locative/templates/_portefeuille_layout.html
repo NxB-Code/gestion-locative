@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}{% block portefeuille_title %}{{ portefeuille.selection.nom_societe if portefeuille.selection else 'Patrimoine' }}{% endblock %} — Gestion locative{% endblock %}
+{% block page_title %}{% endblock %}
+{% block breadcrumb %}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/portefeuille_visuel.css') }}">
+<div id="portefeuille-visuel">
+  {% if demonstration %}<p class="pat-demo" role="status">Démonstration — données et photos fictives</p>{% endif %}
+  <main class="pat-main">{% block portefeuille_content %}{% endblock %}</main>
+</div>
+{% endblock %}

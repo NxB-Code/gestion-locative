@@ -1,0 +1,24 @@
+{% if g.retour_carte %}{% set args = dict(args|default({}, true), **g.retour_carte.params) %}{% endif %}
+
+<form method="GET" action="{{ url_for(endpoint) }}" class="mb-3 gl-recherche-locale">
+  <div class="input-group">
+    <span class="input-group-text bg-white border-end-0 text-muted">
+      <i class="bi bi-search"></i>
+    </span>
+    <input type="text" name="q" class="form-control border-start-0 ps-0"
+           placeholder="{{ placeholder|default('Rechercher…') }}"
+           value="{{ recherche|default('') }}"
+           autocomplete="off">
+    
+    {% for k, v in (args or {}).items() %}
+    {% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}
+    {% endfor %}
+    <button class="btn btn-outline-secondary" type="submit">Rechercher</button>
+    {% if recherche %}
+    <a href="{{ url_for(endpoint, **(args or {})) }}"
+       class="btn btn-outline-danger" title="Effacer la recherche">
+      <i class="bi bi-x-lg"></i>
+    </a>
+    {% endif %}
+  </div>
+</form>

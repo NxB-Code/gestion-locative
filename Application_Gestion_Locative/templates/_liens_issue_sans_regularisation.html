@@ -1,0 +1,13 @@
+
+{% if issue %}
+<div class="mb-3" id="liens-issue-sans-regularisation">
+{% if 'bien' in issue['ecrans'] and issue['id_bien'] %}
+  <a href="{{ url_for('biens.biens_modifier', id_bien=issue['id_bien']) }}"
+     class="btn btn-outline-primary" id="lien-fiche-bien">Ouvrir la fiche du bien</a>
+{% endif %}
+{% if 'locataire' in issue['ecrans'] %}
+  <a href="{{ url_for('locataires.locataires_modifier', id_locataire=issue['id_locataire']) }}"
+     class="btn btn-outline-primary" id="lien-fiche-locataire">Ouvrir la fiche du locataire</a>
+{% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% block title %}{{ action }} un gestionnaire{% endblock %}
+{% block page_title %}{{ action }} un gestionnaire{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('gestionnaires.gestionnaires_liste') }}">Gestionnaires</a></li>
+<li class="breadcrumb-item active">{{ action }}</li>
+{% endblock %}
+{% block content %}
+
+<div style="max-width:860px">
+  {% if carte_interne and fiche_mode == 'lecture' and fiche_tiers_persistant %}{% include '_vc06_tiers_resume.html' %}<details class="fiche-section" data-fiche-edition><summary>Modifier la fiche complète</summary>{% endif %}
+<form method="post" action="{{ fiche_action_url }}" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ fiche_cle }}" data-carte-etat-saisie="{{ fiche_etat_saisie }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="retour" value="{{ retour or '' }}">
+    <input type="hidden" name="id_bien_retour" value="{{ id_bien_retour or '' }}">
+
+    <div class="accordion" id="accordionGestionnaire">
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-primary text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-identite"
+             aria-expanded="true" aria-controls="collapse-identite" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-building-check me-2"></i>Identité
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-identite" class="collapse show">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-7">
+                <label class="form-label fw-semibold">Raison sociale / Nom commercial <span class="text-danger">*</span></label>
+                <input type="text" name="nom" class="form-control" required maxlength="200"
+                       placeholder="Ex : Agence Exemple Immobilier"
+                       value="{{ gestionnaire['nom'] if gestionnaire and gestionnaire['nom'] is not none else '' }}">
+              </div>
+              <div class="col-md-5">
+                <label class="form-label fw-semibold">Forme juridique</label>
+                <select name="forme_juridique" class="form-select">
+                  {{ options_choix(choix['forme_juridique']) }}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">N° SIRET</label>
+                <input type="text" name="siret" class="form-control" maxlength="20"
+                       placeholder="14 chiffres"
+                       value="{{ gestionnaire['siret'] if gestionnaire and gestionnaire['siret'] is not none else '' }}">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Statut</label>
+                <select name="statut" class="form-select">
+                  {{ options_choix(choix['statut']) }}
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Date début relation</label>
+                <input type="date" name="date_debut_relation" class="form-control"
+                       min="{{ plancher_date() }}"
+                       value="{{ gestionnaire['date_debut_relation'] if gestionnaire and gestionnaire['date_debut_relation'] is not none else '' }}">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Date fin relation</label>
+                <input type="date" name="date_fin_relation" class="form-control"
+                       value="{{ gestionnaire['date_fin_relation'] if gestionnaire and gestionnaire['date_fin_relation'] is not none else '' }}">
+                <div class="form-text">Laisser vide si relation en cours.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-info text-dark d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-contact"
+             aria-expanded="false" aria-controls="collapse-contact" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-person-lines-fill me-2"></i>Contact & Coordonnées</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-contact" class="collapse{% if request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Personne référente</label>
+                <input type="text" name="contact_principal" class="form-control" maxlength="200"
+                       placeholder="Nom de votre interlocuteur"
+                       value="{{ gestionnaire['contact_principal'] if gestionnaire and gestionnaire['contact_principal'] is not none else '' }}">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Fonction / Titre</label>
+                <input type="text" name="contact_fonction" class="form-control" maxlength="100"
+                       placeholder="Ex : Responsable de compte"
+                       value="{{ gestionnaire['contact_fonction'] if gestionnaire and gestionnaire['contact_fonction'] is not none else '' }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Téléphone</label>
+                <input type="tel" name="telephone" class="form-control"
+                       placeholder="06 00 00 00 00"
+                       value="{{ gestionnaire['telephone'] if gestionnaire and gestionnaire['telephone'] is not none else '' }}">
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">Email</label>
+                <input type="email" name="email" class="form-control"
+                       placeholder="exemple02@example.invalid"
+                       value="{{ gestionnaire['email'] if gestionnaire and gestionnaire['email'] is not none else '' }}">
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-semibold">Adresse postale</label>
+                <input type="text" name="adresse" class="form-control" maxlength="300"
+                       placeholder="N° rue, ville, code postal"
+                       value="{{ gestionnaire['adresse'] if gestionnaire and gestionnaire['adresse'] is not none else '' }}">
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">URL portail extranet</label>
+                <input type="url" name="portail_url" class="form-control" maxlength="300"
+                       placeholder="https://portail.agence.fr"
+                       value="{{ gestionnaire['portail_url'] if gestionnaire and gestionnaire['portail_url'] is not none else '' }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Identifiant portail</label>
+                <input type="text" name="portail_identifiant" class="form-control" maxlength="100"
+                       placeholder="Login de connexion"
+                       value="{{ gestionnaire['portail_identifiant'] if gestionnaire and gestionnaire['portail_identifiant'] is not none else '' }}">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-success text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-bancaire"
+             aria-expanded="false" aria-controls="collapse-bancaire" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-bank me-2"></i>Coordonnées bancaires & Honoraires</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-bancaire" class="collapse{% if request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">IBAN (pour reversements)</label>
+                <input type="text" name="iban" class="form-control" maxlength="50"
+                       placeholder="FR76 XXXX XXXX XXXX XXXX XXXX XXX"
+                       value="{{ gestionnaire['iban'] if gestionnaire and gestionnaire['iban'] is not none else '' }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">BIC / SWIFT</label>
+                <input type="text" name="bic" class="form-control" maxlength="20"
+                       placeholder="FICTFRPPXXX"
+                       value="{{ gestionnaire['bic'] if gestionnaire and gestionnaire['bic'] is not none else '' }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Taux honoraires (%)</label>
+                <input type="number" name="taux_honoraires_pct" class="form-control"
+                       step="0.01" min="0" max="100"
+                       placeholder="Ex : 8.0"
+                       value="{{ gestionnaire['taux_honoraires_pct'] if gestionnaire and gestionnaire['taux_honoraires_pct'] is not none else '' }}">
+                <div class="form-text">Taux typique de gestion locative.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Forfait honoraires (€/mois)</label>
+                <input type="number" name="forfait_honoraires_centimes" class="form-control"
+                       step="0.01" min="0"
+                       placeholder="Ex : 50.00"
+                       value="{{ request.form.get('forfait_honoraires_centimes', '') if request.method == 'POST' else ((gestionnaire['forfait_honoraires_centimes'] / 100)|round(2) if gestionnaire and gestionnaire.get('forfait_honoraires_centimes') is not none else '') }}">
+                <div class="form-text">Saisir en euros. Stocké en centimes.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-notes"
+             aria-expanded="false" aria-controls="collapse-notes" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-journal-text me-2"></i>Notes</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-notes" class="collapse{% if request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <label class="form-label fw-semibold">Notes libres</label>
+            <textarea name="notes" class="form-control" rows="4"
+                      placeholder="Spécialités, conditions particulières, historique de la relation…">{{ gestionnaire['notes'] if gestionnaire and gestionnaire['notes'] is not none else '' }}</textarea>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="ux-form-actions d-flex gap-2 flex-wrap mt-3">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check2 me-1"></i>{{ action }}
+      </button>
+      {% if gestionnaire and gestionnaire.get('id_gestionnaire') %}
+        <a href="{{ nav_url('gestionnaires.gestionnaire_detail', id_gestionnaire=gestionnaire['id_gestionnaire']) }}"
+           class="btn btn-outline-secondary">Annuler</a>
+      {% else %}
+        <a href="{{ nav_url('gestionnaires.gestionnaires_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+      {% endif %}
+    </div>
+  </form>
+{% if carte_interne and fiche_mode == 'lecture' and fiche_tiers_persistant %}</details>{% endif %}
+</div>
+
+{% endblock %}

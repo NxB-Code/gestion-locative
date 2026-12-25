@@ -1,0 +1,287 @@
+{% extends 'base.html' %}
+{% block title %}Annuaire artisans{% endblock %}
+{% block page_title %}Annuaire artisans &amp; fournisseurs{% endblock %}
+{% block content %}
+{% set fiche_complements %}
+
+<div class="alert alert-secondary d-flex align-items-start gap-2 mb-3" role="alert">
+  <i class="bi bi-person-lines-fill mt-1"></i>
+  <div>
+    <strong>Referentiel simple.</strong>
+    Cette page sert a retrouver un prestataire et ses coordonnees. Les devis, assurances, factures et attestations restent a classer dans
+    <a href="{{ nav_url('documents_liste', type='artisan') }}" class="alert-link">Documents</a>.
+  </div>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-person-gear me-1"></i>Total artisans</div>
+        <div class="fs-4 fw-bold">{{ artisans|length }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-tags me-1"></i>Métiers représentés</div>
+        <div class="fs-4 fw-bold text-primary">{{ metiers|length }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-tools me-1"></i>Total interventions</div>
+        <div class="fs-4 fw-bold text-success">{{ artisans | sum(attribute='nb_interventions') }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-star me-1"></i>Avec note</div>
+        <div class="fs-4 fw-bold text-warning">{{ artisans | selectattr('note_perso') | list | length }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="card mb-4 no-print" style="border-left:4px solid #4299e1">
+  <div class="card-body py-3">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <i class="bi bi-geo-alt-fill text-primary fs-5"></i>
+      <strong>Rechercher des artisans à proximité</strong>
+      <span class="text-muted small ms-1">— ouverture directe dans Google Maps</span>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+      <label class="fw-semibold small mb-0">Adresse du bien :</label>
+      <select id="adresse-bien" class="form-select form-select-sm" style="max-width:380px">
+        <option value="">— Saisir une adresse libre —</option>
+        {% for b in biens %}
+          <option value="{{ b['adresse_complete'] or '' }}">
+            {{ b['id_bien'] }} — {{ (b['adresse_complete'] or 'Adresse inconnue')[:60] }}
+          </option>
+        {% endfor %}
+      </select>
+      <input type="text" id="adresse-libre" class="form-control form-control-sm"
+             style="max-width:300px" placeholder="ou saisir une adresse…">
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% set metiers_maps = [
+        ('Plombier',       'bi-droplet-fill',        '#0ea5e9'),
+        ('Électricien',    'bi-lightning-charge-fill','#f59e0b'),
+        ('Serrurier',      'bi-key-fill',             '#6366f1'),
+        ('Menuisier',      'bi-hammer',               '#78716c'),
+        ('Peintre',        'bi-brush-fill',           '#ec4899'),
+        ('Carreleur',      'bi-grid-fill',            '#14b8a6'),
+        ('Chauffagiste',   'bi-thermometer-half',     '#ef4444'),
+        ('Maçon',          'bi-building',             '#8b5cf6'),
+        ('Couvreur',       'bi-house-fill',           '#64748b'),
+        ('Vitrier',        'bi-square',               '#06b6d4'),
+        ('Jardinier',      'bi-tree-fill',            '#22c55e'),
+        ('Nettoyage',      'bi-stars',                '#a855f7')
+      ] %}
+      {% for metier, icon, color in metiers_maps %}
+      <button type="button"
+              class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+              style="font-size:.82rem"
+              onclick="rechercherArtisan('{{ metier }}')">
+        <i class="bi {{ icon }}" style="color:{{ color }}"></i> {{ metier }}
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% endset %}
+{% if not carte_interne %}{{ fiche_complements }}{% endif %}
+
+<div class="card mb-4 no-print">
+  <div class="card-body py-2">
+    <form method="get" class="d-flex align-items-center gap-3 flex-wrap">
+      <label class="mb-0 fw-semibold small">Métier :</label>
+      <select name="metier" class="form-select form-select-sm" style="width:auto"
+              onchange="this.form.submit()">
+        <option value="">Tous les métiers</option>
+        {% for m in metiers %}
+          <option value="{{ m }}" {% if filtre_metier == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
+      {% if filtre_metier %}
+        <a href="{{ nav_url('artisans_liste') }}" class="btn btn-outline-secondary btn-sm">Tous</a>
+      {% endif %}
+      <a href="{{ nav_url('artisans_ajouter') }}" class="btn btn-success btn-sm ms-auto">
+        <i class="bi bi-plus-circle me-1"></i>Ajouter un artisan
+      </a>
+    </form>
+  </div>
+</div>
+
+
+<div class="print-title-bar" style="display:none">
+  <strong style="font-size:12pt;color:#1a2035">ANNUAIRE ARTISANS — Gestion Locative</strong>
+  <span style="font-size:9pt;color:#666">Édité le {{ now.strftime('%d/%m/%Y') if now else '' }}</span>
+</div>
+
+
+{% with endpoint='artisans_liste', args={'metier': filtre_metier} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-person-gear me-2"></i>
+    <strong>Artisans & Fournisseurs</strong>
+    <span class="badge bg-secondary ms-2">{{ artisans|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if artisans %}
+    <table class="table table-hover mb-0 align-middle sortable" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Nom</th>
+          <th data-col="1">Métier</th>
+          <th data-col="2">Téléphone</th>
+          <th data-col="3">Email</th>
+          <th data-col="4">Adresse</th>
+          <th data-col="5">Note</th>
+          <th data-col="6">Interventions</th>
+          <th class="no-print">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for a in artisans %}
+        <tr>
+          <td class="fw-semibold">{{ a['nom'] or '—' }}</td>
+          <td>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
+              {{ a['metier'] or '—' }}
+            </span>
+          </td>
+          <td>
+            {% if a['telephone'] %}
+              <a href="tel:{{ a['telephone'] }}" class="text-decoration-none">
+                <i class="bi bi-telephone me-1 text-muted"></i>{{ a['telephone'] }}
+              </a>
+            {% else %}—{% endif %}
+          </td>
+          <td class="text-muted" style="font-size:.8rem">
+            {% if a['email'] %}
+              <a href="mailto:{{ a['email'] }}" class="text-decoration-none text-muted">
+                {{ a['email'] }}
+              </a>
+            {% else %}—{% endif %}
+          </td>
+          <td class="text-muted" style="font-size:.8rem">{{ (a['adresse'] or '—')[:36] }}</td>
+          <td>
+            {% if a['note_perso'] and a['note_perso'] > 0 %}
+              <span class="fw-semibold">
+                {% for i in range(a['note_perso']) %}★{% endfor %}{% for i in range(5 - a['note_perso']) %}☆{% endfor %}
+              </span>
+              <span class="text-muted small"> {{ a['note_perso'] }}/5</span>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-center">
+            {% if a['nb_interventions'] > 0 %}
+              <span class="badge bg-info text-dark">{{ a['nb_interventions'] }}</span>
+              {% if a['derniere_intervention'] %}
+                <div class="text-muted" style="font-size:.72rem">{{ a['derniere_intervention'] }}</div>
+              {% endif %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="no-print">
+            <form method="post"
+                  action="{{ url_for('artisans_intervention', id_artisan=a['id_artisan'], **fiche_filtres) }}"
+                  style="display:inline"
+                  title="Enregistrer une intervention" data-carte-formulaire="artisans-intervention-{{ a['id_artisan'] }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-info btn-action">
+                <i class="bi bi-tools"></i>
+              </button>
+            </form>
+            {% if carte_interne %}<a href="{{ nav_url('artisans_modifier', id_artisan=a['id_artisan'], vue_fiche='lecture', **fiche_filtres) }}" class="btn btn-sm btn-outline-secondary">Consulter</a>
+            {% endif %}
+            <a href="{{ nav_url('artisans_modifier', id_artisan=a['id_artisan'], **fiche_filtres) }}"
+               class="btn btn-sm btn-outline-primary btn-action" title="Modifier">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form method="post"
+                  action="{{ url_for('artisans_supprimer', id_artisan=a['id_artisan'], **fiche_filtres) }}"
+                  style="display:inline"
+                  onsubmit="return confirm('Archiver cet artisan ? Il sera déplacé dans les archives et pourra être restauré.')" data-carte-formulaire="artisans-supprimer-{{ a['id_artisan'] }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger btn-action" title="Archiver">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-person-gear fs-2 d-block mb-2"></i>
+      Aucun artisan trouve{% if filtre_metier or recherche %} avec ce contexte{% endif %}.<br>
+      <small>Conservez ici les coordonnees utiles ; classez les pieces dans Documents.</small>
+      {% if filtre_metier or recherche %}
+      <div class="mt-2"><a href="{{ nav_url('artisans_liste') }}">Effacer les filtres</a></div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if not artisans %}
+
+<div class="card mt-3">
+  <div class="card-header"><i class="bi bi-info-circle me-2"></i>Métiers disponibles</div>
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2">
+      {% for m in tous_metiers %}
+        <a href="{{ nav_url('artisans_ajouter') }}"
+           class="badge bg-light text-dark border text-decoration-none">
+          {{ m }}
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if carte_interne %}<details class="fiche-section" id="artisans-complements"><summary>Indicateurs de la page, métiers et recherche à proximité</summary>{{ fiche_complements }}</details>{% endif %}
+{% with endpoint='artisans_liste', args={'q': recherche, 'metier': filtre_metier} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Synchronise le select biens → champ texte libre
+document.getElementById('adresse-bien').addEventListener('change', function() {
+  var libre = document.getElementById('adresse-libre');
+  if (this.value) { libre.value = this.value; libre.style.opacity = '.5'; }
+  else { libre.value = ''; libre.style.opacity = '1'; }
+});
+document.getElementById('adresse-libre').addEventListener('input', function() {
+  if (this.value) document.getElementById('adresse-bien').value = '';
+});
+
+function rechercherArtisan(metier) {
+  var adresse = document.getElementById('adresse-libre').value.trim()
+             || document.getElementById('adresse-bien').value.trim();
+  var query = adresse ? (metier + ' near ' + adresse) : (metier + ' près de chez moi');
+  window.open('https://www.google.com/maps/search/' + encodeURIComponent(query), '_blank', 'noopener');
+}
+</script>
+
+{% endblock %}

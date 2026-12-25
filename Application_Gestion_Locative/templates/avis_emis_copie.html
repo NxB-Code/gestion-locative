@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Facture {{ facture.numero_affiche }}</title>
+  <style>
+    body { font-family: sans-serif; margin: 1em; }
+    .notice { background:#fef9e7; border:1px solid #f0c040; padding:.8em 1em; margin-bottom:.8em; font-size:.9em; }
+    .gestes { text-align:center; margin-bottom:1em; }
+    .gestes a, .gestes button { display:inline-block; padding:.5em 1.2em; margin:0 .4em; border-radius:6px; border:1px solid #ddd;
+                                font-size:1em; text-decoration:none; color:#1a2035; background:#fff; cursor:pointer; }
+    iframe { width:100%; height:80vh; border:1px solid #ddd; }
+  </style>
+</head>
+<body>
+
+<div class="notice">Avis émis : facture {{ facture.numero_affiche }} du {{ facture.date_affichee }}.</div>
+{% if texte_rangee %}<div class="notice" id="signal-copie-rangee-plus-tard">{{ texte_rangee }}</div>{% endif %}
+{% if texte_montants %}<div class="notice" id="signal-montants-changes">{{ texte_montants }}</div>{% endif %}
+<div class="gestes">
+  <a href="{{ lien_telecharger }}">📥 Télécharger</a>
+  <a href="{{ lien_afficher }}" target="_blank" rel="noopener">🖨️ Imprimer</a>
+  <button type="button" onclick="window.close()">Fermer</button>
+</div>
+<iframe src="{{ lien_afficher }}" title="Facture {{ facture.numero_affiche }}"></iframe>
+</body>
+</html>

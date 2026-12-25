@@ -1,0 +1,10 @@
+
+{% if restauration_attendue and not carte_interne and request.endpoint != 'parametres.backup' %}
+<div class="alert alert-warning d-print-none m-3" role="alert" data-testid="bandeau-restauration">
+  <strong>Une restauration attend :</strong> au prochain démarrage, tout ce qui a été saisi depuis {% if restauration_attendue.depuis %}le {{ restauration_attendue.depuis }}{% else %}cette sauvegarde{% endif %} sera retiré, y compris ce que vous saisissez maintenant.
+  <form method="post" action="{{ url_for('parametres.backup_restaurer_annuler') }}" class="d-inline ms-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm btn-outline-secondary">Annuler la restauration</button>
+  </form>
+</div>
+{% endif %}

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11px; color: #333; margin: 30px; }
+  h1 { font-size: 20px; color: #1a3a5c; border-bottom: 3px solid #1a3a5c; padding-bottom: 8px; }
+  h2 { font-size: 14px; color: #1a3a5c; margin-top: 25px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+  .kpi-row { display: flex; gap: 15px; margin: 15px 0; }
+  .kpi-box { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 12px; text-align: center; }
+  .kpi-box .value { font-size: 22px; font-weight: bold; }
+  .kpi-box .label { font-size: 10px; color: #666; text-transform: uppercase; }
+  .kpi-green .value { color: #28a745; }
+  .kpi-red .value { color: #dc3545; }
+  .kpi-blue .value { color: #0d6efd; }
+  .kpi-orange .value { color: #fd7e14; }
+  .value-green { color: #28a745; }
+  .value-red { color: #dc3545; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 10px; }
+  th { background: #f0f4f8; color: #1a3a5c; padding: 6px 8px; text-align: left; border-bottom: 2px solid #ccc; }
+  td { padding: 5px 8px; border-bottom: 1px solid #eee; }
+  tr:nth-child(even) { background: #fafbfc; }
+  .text-right { text-align: right; }
+  .text-center { text-align: center; }
+  /* AV-09 : largeurs de colonnes explicites pour que le tableau "Détail des
+     flux" (avec badges Statut) tienne dans la zone imprimable A4 (marge
+     @page 15mm). Sans cela, le contenu pousse la colonne Statut hors page.
+     ATTENTION moteur : xhtml2pdf (repli PDF) ignore <colgroup>/<col> et lit
+     la largeur directement sur les cellules <th>/<td> (xhtml2pdf/tables.py) ;
+     d'où les classes col-* posées sur chaque cellule, en pt (unité absolue
+     mieux respectée que le %). Zone imprimable utile ≈ 495pt = A4 (595pt)
+     - marge @page 15mm×2 - marge body. Le <colgroup> est conservé pour
+     WeasyPrint (moteur prioritaire, support CSS complet). */
+  table.table-flux { table-layout: fixed; width: 495pt; }
+  table.table-flux th.col-locataire, table.table-flux td.col-locataire { width: 100pt; }
+  table.table-flux th.col-bien,      table.table-flux td.col-bien      { width: 115pt; }
+  table.table-flux th.col-appele,    table.table-flux td.col-appele    { width: 75pt; }
+  table.table-flux th.col-encaisse,  table.table-flux td.col-encaisse  { width: 75pt; }
+  table.table-flux th.col-solde,     table.table-flux td.col-solde     { width: 70pt; }
+  table.table-flux th.col-statut,    table.table-flux td.col-statut    { width: 60pt; }
+  table.table-flux td, table.table-flux th {
+    padding: 5px 3px;
+    word-break: break-word;
+  }
+  table.table-flux td.text-center, table.table-flux th.text-center {
+    white-space: nowrap;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .badge { display: inline-block; padding: 2px 4px; border-radius: 8px; font-size: 8px; color: white; white-space: nowrap; }
+  .badge-success { background: #28a745; }
+  .badge-danger { background: #dc3545; }
+  .badge-warning { background: #ffc107; color: #333; }
+  .footer { margin-top: 30px; text-align: center; font-size: 9px; color: #999; border-top: 1px solid #eee; padding-top: 10px; }
+  @page { size: A4; margin: 15mm; }
+</style>
+</head>
+<body>
+
+<h1>Rapport de gestion — {{ mois_formate }}
+{% if data.societe %}<br><small style="font-size:14px; color:#666;">{{ data.societe.nom_societe }}</small>{% endif %}
+</h1>
+<p style="color:#666; font-size:10px;">Généré le {{ date_generation }}</p>
+
+
+<div class="kpi-row">
+  <div class="kpi-box kpi-blue">
+    <div class="value">{{ data.total_appele|montant_fr }}</div>
+    <div class="label">Loyers appelés</div>
+  </div>
+  <div class="kpi-box kpi-green">
+    <div class="value">{{ data.total_encaisse|montant_fr }}</div>
+    <div class="label">Encaissé</div>
+  </div>
+  <div class="kpi-box kpi-orange">
+    <div class="value">{{ data.taux_recouvrement }}%</div>
+    <div class="label">Taux recouvrement</div>
+  </div>
+  <div class="kpi-box kpi-red">
+    <div class="value">{{ data.total_depenses|montant_fr }}</div>
+    <div class="label">Dépenses</div>
+  </div>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi-box">
+    <div class="value {% if data.resultat_net >= 0 %}value-green{% else %}value-red{% endif %}">{{ data.resultat_net|montant_fr }}</div>
+    <div class="label">Résultat net du mois{% if data.reguls_recues or data.reguls_rendues %}, régularisations de charges comprises (reçu {{ data.reguls_recues|montant_fr }}, rendu {{ data.reguls_rendues|montant_fr }}){% endif %}{% if data.frais_rembourses %}, frais avancés remboursés compris ({{ data.frais_rembourses|montant_fr }}){% endif %}</div>
+  </div>
+  <div class="kpi-box kpi-blue">
+    <div class="value">{{ data.biens.taux_occupation }}%</div>
+    <div class="label">Taux d'occupation ({{ data.biens.loues }}/{{ data.biens.total - data.biens.famille|default(0) }})</div>
+  </div>
+  <div class="kpi-box">
+    <div class="value">{{ data.nb_soldes }}</div>
+    <div class="label">Loyers soldés</div>
+  </div>
+  <div class="kpi-box kpi-red">
+    <div class="value">{{ data.nb_impayes_mois }}</div>
+    <div class="label">Impayés du mois</div>
+  </div>
+</div>
+
+
+<h2>Détail des flux — {{ mois_formate }}</h2>
+{% if data.flux_mois %}
+<table class="table-flux">
+  <colgroup>
+    <col class="col-locataire">
+    <col class="col-bien">
+    <col class="col-appele">
+    <col class="col-encaisse">
+    <col class="col-solde">
+    <col class="col-statut">
+  </colgroup>
+  <thead>
+    <tr>
+      <th class="col-locataire">Locataire</th>
+      <th class="col-bien">Bien</th>
+      <th class="text-right col-appele">Appelé (€)</th>
+      <th class="text-right col-encaisse">Encaissé (€)</th>
+      <th class="text-right col-solde">Solde (€)</th>
+      <th class="text-center col-statut">Statut</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for f in data.flux_mois %}
+    <tr>
+      <td class="col-locataire">{{ f.identite_complete or '—' }}</td>
+      <td class="col-bien">{{ f.adresse_complete or '—' }}</td>
+      <td class="text-right col-appele">{{ f.appel_du_mois|montant_fr }}</td>
+      <td class="text-right col-encaisse">{{ (f.total_encaisse_reel or 0)|montant_fr }}</td>
+      <td class="text-right col-solde">{{ ((f.total_encaisse_reel or 0) - f.appel_du_mois)|montant_fr }}</td>
+      <td class="text-center col-statut">
+        {% set _statut_flux = f['statut_affiche'] %}
+        {% if _statut_flux in ('Soldé', 'Encaissé') %}
+          <span class="badge badge-success">{{ _statut_flux }}</span>
+        {% elif _statut_flux == 'Partiel' %}
+          <span class="badge badge-warning">Partiel</span>
+        {% else %}
+          <span class="badge badge-danger">{{ _statut_flux }}</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    <tr style="font-weight:bold; border-top:2px solid #333; background:#f0f4f8;">
+      <td colspan="2">TOTAL</td>
+      <td class="text-right">{{ data.total_appele|montant_fr }}</td>
+      <td class="text-right">{{ data.total_encaisse|montant_fr }}</td>
+      <td class="text-right">{{ data.solde_mois|montant_fr }}</td>
+      <td></td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<p style="color:#999; font-style:italic;">Aucun flux pour ce mois.</p>
+{% endif %}
+
+
+{% if data.impayes_cumul %}
+<h2>Impayés cumulés — {{ data.impayes_cumul|length }} locataire(s) — {{ data.total_impayes|montant_fr }} dû</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Locataire</th>
+      <th>Bien</th>
+      <th class="text-center">Nb mois</th>
+      <th>Mois concernés</th>
+      <th class="text-right">Montant dû (€)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for i in data.impayes_cumul %}
+    <tr>
+      <td>{{ i.identite_complete }}</td>
+      <td>{{ i.adresse_complete or '—' }}</td>
+      <td class="text-center">{{ i.nb_mois }}</td>
+      <td>{{ i.mois_concernes }}</td>
+      <td class="text-right" style="color:#dc3545; font-weight:bold;">{{ i.montant_du|montant_fr }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+
+{% if data.depenses_mois %}
+<h2>Dépenses du mois — {{ data.total_depenses|montant_fr }}</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Catégorie</th>
+      <th>Description</th>
+      <th>Bien</th>
+      <th class="text-right">Montant (€)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for d in data.depenses_mois %}
+    <tr>
+      <td>{{ d.date_depense }}</td>
+      <td>{{ d.categorie or '—' }}</td>
+      <td>{{ d.description or '—' }}</td>
+      <td>{{ d.adresse_complete or '—' }}</td>
+      <td class="text-right">{{ (d.montant|abs if d.montant else 0)|montant_fr }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+
+<h2>Occupation du parc</h2>
+<table style="width:50%;">
+  <tr><th>Biens total</th><td>{{ data.biens.total }}</td></tr>
+  <tr><th>Loués</th><td>{{ data.biens.loues }}</td></tr>
+  <tr><th>Vacants</th><td>{{ data.biens.vacants }}</td></tr>
+  {% if data.biens.famille|default(0) %}<tr><th>Occupés par un membre de la famille (hors taux)</th><td>{{ data.biens.famille }}</td></tr>{% endif %}
+  <tr><th>Taux d'occupation</th><td><strong>{{ data.biens.taux_occupation }}%</strong></td></tr>
+</table>
+
+<div class="footer">
+  Rapport généré automatiquement — Application Gestion Locative
+  {% if qr_data_uri %}
+  <br><img src="data:image/png;base64,{{ qr_data_uri }}" width="60" height="60"
+           alt="QR code d'authenticité du rapport mensuel">
+  <br>Code de vérification : {{ code_verification or 'non disponible' }}
+  {% endif %}
+</div>
+
+</body>
+</html>

@@ -1,0 +1,253 @@
+{% extends 'base.html' %}
+{% block title %}Clôture mensuelle directe{% endblock %}
+{% block page_title %}Clôture mensuelle directe{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('locatif.rapports_liste') }}">Rapports</a></li>
+<li class="breadcrumb-item active">Clôture mensuelle directe</li>
+{% endblock %}
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h4 class="mb-1"><i class="bi bi-calendar-check me-1 text-success"></i>Clôture mensuelle directe</h4>
+    <div class="text-muted small">
+      {{ mois }} - {{ resume.total_locataires }} locataire{{ 's' if resume.total_locataires != 1 }} direct{{ 's' if resume.total_locataires != 1 }}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary btn-sm"
+       href="{{ nav_url('locatif.rapport_cloture_mensuelle_directe', mois=mois_precedent, societe=id_societe, bien=id_bien) }}">
+      <i class="bi bi-chevron-left"></i>
+    </a>
+    <a class="btn btn-outline-secondary btn-sm"
+       href="{{ nav_url('locatif.rapport_cloture_mensuelle_directe', mois=mois_suivant, societe=id_societe, bien=id_bien) }}">
+      <i class="bi bi-chevron-right"></i>
+    </a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ nav_url('locatif.rapports_liste') }}">
+      <i class="bi bi-file-earmark-bar-graph me-1"></i>Rapports
+    </a>
+  </div>
+</div>
+
+<div class="card mb-3 ui-filter-card">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('locatif.rapport_cloture_mensuelle_directe') }}" class="ux-formulaire row g-2 align-items-end ui-filter-form">
+{% include '_navigation_champs.html' %}
+      <div class="col-12 col-md-3">
+        <label class="form-label small mb-1 fw-semibold">Mois</label>
+        <input type="month" name="mois" class="form-control form-control-sm" value="{{ mois }}" required>
+      </div>
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1 fw-semibold">Societe</label>
+        <select name="societe" class="form-select form-select-sm">
+          <option value="">Toutes les sociétés</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if id_societe == s.id_societe|string %}selected{% endif %}>
+            {{ s.nom_societe or s.id_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-4 ui-filter-actions">
+        <button type="submit" class="btn btn-success btn-sm">
+          <i class="bi bi-funnel me-1"></i>Filtrer
+        </button>
+        <a href="{{ nav_url('locatif.rapport_cloture_mensuelle_directe') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters title="Réinitialiser">
+          <i class="bi bi-x-lg"></i>
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-2">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <div class="text-muted small">Prets</div>
+        <div class="fs-4 fw-bold text-success">{{ resume.nb_prets }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <div class="text-muted small">A verifier</div>
+        <div class="fs-4 fw-bold text-warning">{{ resume.nb_a_verifier }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <div class="text-muted small">À traiter</div>
+        <div class="fs-4 fw-bold text-danger">{{ resume.nb_a_traiter }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <div class="text-muted small">A preparer</div>
+        <div class="fs-4 fw-bold text-secondary">{{ resume.nb_a_preparer }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <div class="text-muted small">Appelee</div>
+        <div class="gl-montant-global fs-6 fw-bold">{{ resume.total_appele|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <div class="text-muted small">Encaissee</div>
+        <div class="gl-montant-global fs-6 fw-bold">{{ resume.total_encaisse|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if resume.nb_solde_non_calculable %}
+
+<div class="alert alert-secondary py-2 small" data-nb-solde-non-calculable="{{ resume.nb_solde_non_calculable }}">
+  {{ resume.nb_solde_non_calculable }} locataire{{ 's' if resume.nb_solde_non_calculable != 1 }} : solde non calculable (mois antérieur au point de reprise), hors du total des soldes.
+</div>
+{% endif %}
+{% if lignes %}
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-hover align-middle mb-0" id="table-cloture-directe">
+        <thead>
+          <tr>
+            <th style="width:126px;">Statut</th>
+            <th>Locataire</th>
+            <th style="width:150px;">Flux</th>
+            <th class="text-end" style="width:110px;">Appelee</th>
+            <th class="text-end" style="width:110px;">Encaissee</th>
+            <th class="text-end" style="width:110px;">Solde</th>
+            <th style="width:160px;">Document</th>
+            <th style="width:150px;">Preuve</th>
+            <th style="width:118px;">Relance</th>
+            <th style="width:132px;"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ligne in lignes %}
+          <tr data-statut-cloture="{{ ligne.statut_cloture }}" data-id-bien="{{ ligne.id_bien }}" data-id-societe="{{ ligne.id_societe }}">
+            <td>
+              <span class="badge {{ ligne.statut_cloture_badge }}">{{ ligne.statut_cloture_label }}</span>
+            </td>
+            <td>
+              <div class="fw-semibold">{{ ligne.locataire }}</div>
+              <div class="text-muted small">{{ ligne.adresse }}</div>
+              <div class="text-muted small">{{ ligne.societe }}</div>
+              {% if ligne.alertes %}
+                <div class="mt-1">
+                  {% for alerte in ligne.alertes %}
+                    <span class="badge ui-status-yellow">{{ alerte }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </td>
+            <td>
+              {% if ligne.id_transaction %}
+                <div class="small fw-semibold">{{ ligne.id_transaction }}</div>
+                <span class="badge bg-light text-dark border">{{ ligne.statut_paiement }}</span>
+              {% else %}
+                <span class="badge ui-status-gray">Flux absent</span>
+              {% endif %}
+              {% if ligne.nb_flux > 1 %}
+                <span class="badge ui-status-yellow">{{ ligne.nb_flux }} flux</span>
+              {% endif %}
+            </td>
+            <td class="text-end ui-amount">{{ ligne.total_appele|montant_fr }}</td>
+            <td class="text-end ui-amount">{{ ligne.total_encaisse|montant_fr }}</td>
+            <td class="text-end ui-amount">
+              
+              {% if ligne.avant_reprise %}
+                
+                <span class="text-muted" data-solde-non-calculable="{{ ligne.avant_reprise }}">non calculable</span>
+              {% elif ligne.solde > 0 and ligne.arriere_anterieur %}
+                
+                <span class="text-danger fw-semibold">arriéré antérieur {{ ligne.solde|montant_fr }}</span>
+              {% elif ligne.solde > 0 %}
+                <span class="text-danger fw-semibold">{{ ligne.solde|montant_fr }} dû</span>
+              {% elif ligne.solde < 0 %}
+                <span class="text-success fw-semibold">crédit {{ (-ligne.solde)|montant_fr }}</span>
+              {% else %}
+                <span class="text-success">{{ 0|montant_fr }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge bg-light text-dark border">{{ ligne.document_paiement.libelle }}</span>
+              {% if ligne.document_paiement.code == 'quittance' %}
+                <div class="text-muted small">Quittance possible</div>
+              {% elif ligne.document_paiement.code == 'recu_partiel' %}
+                <div class="text-muted small">Reçu partiel</div>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {{ 'ui-status-green' if ligne.preuve_paiement.ok else 'ui-status-yellow' }}">
+                {{ ligne.preuve_paiement.label }}
+              </span>
+              {% if ligne.nb_documents %}
+                <div class="text-muted small">{{ ligne.nb_documents }} piece{{ 's' if ligne.nb_documents > 1 }}</div>
+              {% endif %}
+              {% if ligne.nb_paiements %}
+                <div class="text-muted small">{{ ligne.nb_paiements }} paiement{{ 's' if ligne.nb_paiements > 1 }}</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if ligne.nb_relances %}
+                <span class="badge bg-info">{{ ligne.nb_relances }}</span>
+                {% if ligne.derniere_relance %}
+                  <div class="text-muted small">{{ ligne.derniere_relance }}</div>
+                {% endif %}
+              {% else %}
+                <span class="text-muted small">-</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <div class="row-actions">
+                <a href="{{ ligne.lien_flux }}" class="btn btn-outline-primary btn-action" title="Flux" aria-label="Flux">
+                  <i class="bi bi-cash-stack"></i>
+                </a>
+                {% if ligne.lien_paiement %}
+                <a href="{{ ligne.lien_paiement }}" class="btn btn-outline-info btn-action" title="Paiements" aria-label="Paiements">
+                  <i class="bi bi-wallet2"></i>
+                </a>
+                {% else %}
+                <a href="{{ ligne.lien_generer }}" class="btn btn-outline-secondary btn-action" title="Generer" aria-label="Generer">
+                  <i class="bi bi-lightning-charge"></i>
+                </a>
+                {% endif %}
+                <a href="{{ ligne.lien_quittance }}" class="btn btn-outline-secondary btn-action" title="{{ ligne.infobulle_quittance|default('Quittance ou reçu du mois') }}" aria-label="{{ ligne.infobulle_quittance|default('Quittance ou reçu du mois') }}">
+                  <i class="bi bi-receipt"></i>
+                </a>
+                <a href="{{ ligne.lien_relance }}" class="btn btn-outline-warning btn-action" title="Relance" aria-label="Relance">
+                  <i class="bi bi-bell"></i>
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-calendar-check" style="font-size:3rem; color:#6c757d;"></i>
+    <p class="mt-2 mb-0">Aucun locataire direct actif pour ce perimetre.</p>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

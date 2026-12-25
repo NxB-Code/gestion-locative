@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Aperçu de la balance{% endblock %}
+{% block page_title %}Aperçu avant enregistrement{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('comptabilite_import.balances_liste') }}" class="text-decoration-none">Balance</a></li>
+<li class="breadcrumb-item active" aria-current="page">Aperçu</li>
+{% endblock %}
+{% block content %}
+{% set ctrl = apercu.controle %}
+<div style="max-width:900px" data-testid="import-apercu">
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="fw-bold">{{ nom_fichier or 'Fichier' }}</div>
+      <div class="text-muted small">
+        Exercice du {{ date_fr(apercu.exercice.date_debut) }} au {{ date_fr(apercu.exercice.date_fin) }} ·
+        {{ 'balance de clôture' if apercu.nature == 'cloture' else "bilan d'ouverture" }} ·
+        {{ 'FEC' if apercu.source == 'fec' else 'balance CSV' }} · {{ apercu.encodage }}, séparateur : {{ apercu.separateur }}
+      </div>
+      <div class="row text-center mt-3 g-2">
+        <div class="col-6 col-md-3"><div class="fs-4" data-testid="apercu-nb-lignes">{{ apercu.lignes|length }}</div><div class="small text-muted">ligne(s) de compte</div></div>
+        <div class="col-6 col-md-3"><div class="fs-4">{{ euros(ctrl.total_debit) }}</div><div class="small text-muted">total des débits</div></div>
+        <div class="col-6 col-md-3"><div class="fs-4">{{ euros(ctrl.total_credit) }}</div><div class="small text-muted">total des crédits</div></div>
+        {% if apercu.source == 'fec' %}
+        <div class="col-6 col-md-3"><div class="fs-4" data-testid="apercu-nb-ecritures">{{ apercu.nb_ecritures }}</div><div class="small text-muted">écriture(s) du FEC</div></div>
+        {% endif %}
+      </div>
+      {% if apercu.nb_ecritures_hors_periode %}
+      <div class="small text-muted mt-2" data-testid="apercu-hors-exercice">{{ apercu.nb_ecritures_hors_periode }} ligne(s) du FEC hors de cet exercice ne sont pas retenues.</div>
+      {% endif %}
+      {% if apercu.nb_ecritures_hors_a_nouveaux %}
+      <div class="small text-muted mt-2" data-testid="apercu-hors-a-nouveaux">{{ apercu.nb_ecritures_hors_a_nouveaux }} ligne(s) du FEC sont des écritures qui ne sont pas des à-nouveaux : elles ne font pas partie du bilan d'ouverture et ne sont pas retenues.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% for a in apercu.avertissements %}<div class="alert alert-warning py-2" role="status">{{ a }}</div>{% endfor %}
+
+  
+  {% if apercu.doublon %}
+  <div class="alert alert-warning" role="status" data-testid="apercu-doublon">Ce fichier est déjà importé pour cet exercice (le {{ date_fr(apercu.doublon.importee_le[:10]) }}). Rien à enregistrer de plus.</div>
+  {% elif ctrl.equilibre %}
+  <div class="alert alert-success" role="status" data-testid="apercu-equilibre"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>{{ ctrl.message }}</div>
+  {% else %}
+  <div class="alert alert-danger" role="alert" data-testid="apercu-desequilibre"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ ctrl.message }}</div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Compte</th><th>Libellé</th><th class="text-end">Débit</th><th class="text-end">Crédit</th></tr></thead>
+        <tbody>
+          {% for l in lignes_affichees %}
+          <tr{% if ctrl.ligne_en_cause is not none and l.compte == ctrl.ligne_en_cause.compte and l.compte_aux == ctrl.ligne_en_cause.compte_aux %} class="table-danger"{% endif %}>
+            <td>{{ l.compte }}{% if l.compte_aux %} <span class="text-muted">({{ l.compte_aux }})</span>{% endif %}</td>
+            <td>{{ l.libelle }}</td>
+            <td class="text-end">{{ euros(l.debit) if l.debit else '' }}</td>
+            <td class="text-end">{{ euros(l.credit) if l.credit else '' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if apercu.lignes|length > lignes_affichees|length %}<div class="card-footer small text-muted">{{ lignes_affichees|length }} premières lignes sur {{ apercu.lignes|length }}.</div>{% endif %}
+  </div>
+
+  <div class="d-flex gap-2">
+    {% if ctrl.equilibre and not apercu.doublon %}
+    <form method="post" action="{{ url_for('comptabilite_import.import_balance') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="etape" value="enregistrer">
+      <input type="hidden" name="id_societe" value="{{ champs.id_societe }}">
+      <input type="hidden" name="id_exercice" value="{{ champs.id_exercice }}">
+      <input type="hidden" name="nature" value="{{ champs.nature }}">
+      <input type="hidden" name="jeton" value="{{ apercu.empreinte }}">
+      <input type="hidden" name="nom_fichier" value="{{ nom_fichier }}">
+      <button type="submit" class="btn btn-success" data-testid="bouton-enregistrer">Enregistrer</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('comptabilite_import.import_balance', id_societe=champs.id_societe) }}">Choisir un autre fichier</a>
+  </div>
+</div>
+{% endblock %}

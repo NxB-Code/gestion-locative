@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Lecture des documents — Gestion Locative{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+  <h4 class="mb-3">Lecture des documents</h4>
+  <div class="alert alert-info" role="status" data-testid="lecture-eteinte">{{ phrase }}.</div>
+  <a href="{{ url_for('documents.documents_importer_formulaire') }}" class="btn btn-primary">Ranger un document</a>
+</div>
+{% endblock %}

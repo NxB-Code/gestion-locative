@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block title %}Syndics{% endblock %}
+{% block page_title %}Syndics de copropriete{% endblock %}
+{% block content %}
+
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-buildings me-1"></i>Total</div>
+        <div class="fs-4 fw-bold">{{ syndics|length }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-check-circle me-1 text-success"></i>Actifs</div>
+        <div class="fs-4 fw-bold text-success">{{ syndics | selectattr('statut', 'equalto', 'Actif') | list | length }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="card mb-4">
+  <div class="card-body py-2">
+    <form method="get" class="d-flex align-items-center gap-3 flex-wrap">
+      <label class="mb-0 fw-semibold small">Statut :</label>
+      <select name="statut" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+        <option value="">Tous</option>
+        <option value="Actif" {% if filtre_statut == 'Actif' %}selected{% endif %}>Actifs uniquement</option>
+        <option value="Inactif" {% if filtre_statut == 'Inactif' %}selected{% endif %}>Inactifs</option>
+      </select>
+      {% if filtre_statut %}
+        <a href="{{ nav_url('syndics.syndics_liste') }}" class="btn btn-outline-secondary btn-sm">Tous</a>
+      {% endif %}
+      <a href="{{ nav_url('syndics.syndics_ajouter') }}" class="btn btn-success btn-sm ms-auto">
+        <i class="bi bi-plus-circle me-1"></i>Ajouter un syndic
+      </a>
+    </form>
+  </div>
+</div>
+
+{% with endpoint='syndics.syndics_liste', args={'q': recherche} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+
+
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-buildings me-2"></i>
+    <strong>Syndics de copropriete</strong>
+    <span class="badge bg-secondary ms-2">{{ syndics|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if syndics %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Nom</th>
+          <th>Contact</th>
+          <th>Telephone</th>
+          <th>Email</th>
+          <th>Statut</th>
+          <th class="no-print">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for sy in syndics %}
+        <tr>
+          <td class="fw-semibold">
+            <a href="{{ nav_url('syndics.syndic_detail', id_syndic=sy['id_syndic']) }}" class="text-decoration-none">
+              {{ sy['nom'] or '—' }}
+            </a>
+            {% if sy['forme_juridique'] %}
+              <span class="badge bg-light text-dark border ms-1" style="font-size:.72rem">{{ sy['forme_juridique'] }}</span>
+            {% endif %}
+          </td>
+          <td class="text-muted">{{ sy['contact_principal'] or '—' }}</td>
+          <td>
+            {% if sy['telephone'] %}
+              <a href="tel:{{ sy['telephone'] }}" class="text-decoration-none">
+                <i class="bi bi-telephone me-1 text-muted"></i>{{ sy['telephone'] }}
+              </a>
+            {% else %}—{% endif %}
+          </td>
+          <td class="text-muted" style="font-size:.8rem">
+            {% if sy['email'] %}
+              <a href="mailto:{{ sy['email'] }}" class="text-decoration-none text-muted">{{ sy['email'] }}</a>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if sy['statut'] == 'Actif' %}
+              <span class="badge bg-success">Actif</span>
+            {% else %}
+              <span class="badge bg-secondary">Inactif</span>
+            {% endif %}
+          </td>
+          <td class="no-print">
+            <a href="{{ nav_url('syndics.syndic_detail', id_syndic=sy['id_syndic']) }}"
+               class="btn btn-sm btn-outline-info btn-action" title="Fiche detaillee">
+              <i class="bi bi-eye"></i>
+            </a>
+            <a href="{{ nav_url('syndics.syndics_modifier', id_syndic=sy['id_syndic']) }}"
+               class="btn btn-sm btn-outline-primary btn-action" title="Modifier">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form method="post"
+                  action="{{ url_for('syndics.syndics_supprimer', id_syndic=sy['id_syndic']) }}"
+                  style="display:inline"
+                  onsubmit="return confirm('Supprimer ce syndic ? Cette action est irreversible.')" data-carte-formulaire="{{ 'syndic:supprimer:' ~ sy.id_syndic }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger btn-action" title="Supprimer">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-buildings fs-2 d-block mb-2"></i>
+      Aucun syndic enregistre{% if filtre_statut %} pour ce filtre{% endif %}.<br>
+      <small>Ajoutez vos syndics pour centraliser leurs coordonnees et suivre les mandats.</small>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+{% with endpoint='syndics.syndics_liste', args={'q': recherche} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}

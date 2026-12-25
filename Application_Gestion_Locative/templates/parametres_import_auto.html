@@ -1,0 +1,194 @@
+{% extends 'base.html' %}
+{% block title %}Import automatique par type de document{% endblock %}
+{% block page_title %}Import automatique par type de document{% endblock %}
+{% block content %}
+
+<div style="max-width:1100px">
+<a href="{{ url_for('parametres_hub') }}" class="btn btn-sm btn-outline-secondary mb-3">
+  <i class="bi bi-arrow-left"></i> Retour aux paramètres
+</a>
+
+<div class="alert alert-info d-flex align-items-start gap-2 mb-4">
+  <i class="bi bi-info-circle mt-1"></i>
+  <div>
+    <strong>Le contrat, en une phrase.</strong>
+    Un document n'entre en base <strong>automatiquement</strong> que si l'extraction
+    est complète, sans aucune alerte importante (bloquante ou majeure) et sans
+    aucune correction suggérée. Les remarques mineures n'empêchent pas l'entrée en
+    base : elles sont consignées dans le journal ci-dessous. Tout le reste vous est
+    présenté comme aujourd'hui, en attente de votre validation.
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-robot me-1 text-primary"></i>
+    <strong>Réglages par type de document</strong>
+  </div>
+  <div class="card-body p-0">
+    {% if types %}
+    <div class="table-responsive">
+    <table class="table table-hover mb-0" data-testid="table-reglages-import-auto">
+      <thead class="table-light">
+        <tr>
+          <th>Type de document</th>
+          <th style="width:320px">Réglage</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in types %}
+        <tr>
+          
+          <td class="fw-semibold">{{ item.libelle_affichage or item.type_document }}</td>
+          <td>
+            <form method="post" class="d-flex align-items-center gap-2" data-testid="form-reglage-import-auto" data-carte-formulaire="import-auto:{{ item.type_document }}" data-carte-etat-saisie="propre">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="type_document" value="{{ item.type_document }}">
+              <input type="hidden" name="page" value="{{ pg.page }}">
+              <select name="mode" class="form-select form-select-sm" style="width:auto">
+                <option value="preparer" {% if item.mode == 'preparer' %}selected{% endif %}>
+                  Préparer et me demander
+                </option>
+                <option value="auto" {% if item.type_document == 'Autre' %}disabled {% endif %}{% if item.mode == 'auto' %}selected{% endif %}>
+                  Automatique
+                </option>
+              </select>
+              <button type="submit" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-check2"></i>
+              </button>
+            </form>
+            {% if item.type_document == 'Autre' %}
+            <div class="form-text text-muted small mt-1">
+              Type trop générique pour l'import automatique.
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-inbox display-4 d-block mb-2"></i>
+      Aucun type de document connu pour l'instant.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span>
+      <i class="bi bi-journal-check me-1 text-primary"></i>
+      <strong>Journal des imports automatiques</strong>
+    </span>
+    {% if pg.total %}
+      {% if nb_non_revus %}
+        <span class="badge bg-danger" data-testid="badge-imports-auto-non-revus">
+          {{ nb_non_revus }} non revu{{ 's' if nb_non_revus > 1 }}
+        </span>
+      {% else %}
+        <span class="badge bg-success" data-testid="badge-imports-auto-non-revus">
+          Tout est revu
+        </span>
+      {% endif %}
+    {% endif %}
+  </div>
+  <div class="card-body p-0">
+    {% if journal %}
+    <div class="table-responsive">
+    <table class="table table-hover mb-0" data-testid="table-journal-import-auto">
+      <thead class="table-light">
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Fichier</th>
+          <th>Document créé</th>
+          
+          <th>Alertes consignées</th>
+          <th>Revu&nbsp;?</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ligne in journal %}
+        <tr data-testid="ligne-journal-import-auto" {% if not ligne.revu %}class="table-warning"{% endif %}>
+          <td class="text-nowrap">{{ ligne.horodatage }}</td>
+          
+          <td>{{ ligne.type_document_affichage or ligne.type_document }}</td>
+          <td class="text-break">{{ ligne.nom_fichier }}</td>
+          <td>
+            {% if ligne.id_document_cree %}
+              <a href="{{ url_for('documents.documents_modifier', id_document=ligne.id_document_cree) }}">
+                {{ ligne.id_document_cree }}
+              </a>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            
+            {% if ligne.entree_illisible %}
+              <span class="badge bg-danger d-block mb-1 text-wrap text-start"
+                    data-testid="badge-entree-illisible"
+                    title="Les données enregistrées pour cette ligne n'ont pas pu être relues (contenu corrompu ou inattendu). Le document lié reste consultable.">
+                <i class="bi bi-exclamation-octagon me-1"></i>Entrée illisible
+              </span>
+            {% endif %}
+            {% if ligne.alertes_mineures %}
+              
+              {% for a in ligne.alertes_mineures %}
+                <span class="badge bg-light text-dark border d-block mb-1 text-wrap text-start">
+                  {% if a.source == 'ecart_info' %}
+                    <span class="badge bg-info text-dark me-1">Info</span>
+                  {% elif a.source == 'warning_ia' %}
+                    <span class="badge bg-secondary me-1">Garde-fou IA</span>
+                  {% elif a.source == 'ecart_mineur' %}
+                    <span class="badge bg-warning text-dark me-1">Mineure</span>
+                  {% endif %}
+                  {{ a.message or a.champ_ia or 'Alerte mineure' }}
+                </span>
+              {% endfor %}
+            {% elif not ligne.entree_illisible %}
+              <span class="text-muted">Aucune</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if ligne.revu %}
+              <span class="badge bg-success">Revu</span>
+            {% else %}
+              <span class="badge bg-warning text-dark">À vérifier</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if not ligne.revu %}
+            <form method="post" action="{{ url_for('parametres.parametres_import_auto_marquer_revu', id_journal=ligne.id) }}" data-carte-formulaire="import-auto-revu:{{ ligne.id }}" data-carte-etat-saisie="propre">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="page" value="{{ pg.page }}">
+              <button type="submit" class="btn btn-sm btn-outline-success" data-testid="btn-marquer-revu">
+                <i class="bi bi-check2-circle me-1"></i>Marquer comme revu
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% with endpoint='parametres.parametres_import_auto', args={} %}
+      {% include '_pagination.html' %}
+    {% endwith %}
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-inbox display-4 d-block mb-2"></i>
+      Aucun import automatique pour l'instant. Tant qu'aucun type n'est basculé en
+      « Automatique » ci-dessus, cette liste reste vide.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+</div>
+{% endblock %}

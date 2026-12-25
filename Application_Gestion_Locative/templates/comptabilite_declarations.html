@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% block title %}Déclarations déposées{% endblock %}
+{% block page_title %}Déclarations déposées{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Déclarations déposées</li>
+{% endblock %}
+{% block content %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('comptabilite.declarations_deposees_vue') }}" class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label small mb-1" for="decl-societe">Société</label>
+        <select id="decl-societe" name="id_societe" class="form-select form-select-sm" required>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>{{ s.nom_societe }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary btn-sm">Afficher</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if probleme %}
+  <div class="alert alert-warning border" role="alert">{{ probleme }}</div>
+{% endif %}
+
+{% if filtre_id_societe and not probleme %}
+  {% set bloc = controle_registre(propositions) %}
+  {% if erreur %}
+    <div class="alert alert-danger" role="alert" data-testid="declarations-refus">{{ erreur }}</div>
+  {% endif %}
+
+  <p class="text-muted small mb-3">
+    Dites ici quelles déclarations ont été déposées : le logiciel vous préviendra si un changement les touche.
+    Les dates limites affichées sont les dates limites légales ; la prorogation de l'année n'est pas connue du logiciel.
+  </p>
+  <p class="small mb-3">
+    <a href="{{ url_for('comptabilite.calendrier_echeances', id_societe=filtre_id_societe) }}" data-testid="declarations-lien-echeances">Calendrier des échéances</a>
+  </p>
+
+  <div class="card mb-3">
+    <div class="card-header"><strong>Ajouter un dépôt</strong></div>
+    <div class="card-body">
+      {% if propositions %}
+      <form method="post" action="{{ url_for('comptabilite.declarations_deposees_ajouter', id_societe=filtre_id_societe) }}" class="row g-2 align-items-end" data-testid="declarations-ajout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-4">
+          <label class="form-label small mb-1" for="decl-periode">Déclaration</label>
+          <select id="decl-periode" name="periode" class="form-select form-select-sm" required>
+            <option value="">— choisir —</option>
+            {% for p in propositions %}
+              <option value="{{ p.valeur }}" {% if saisie.get('periode') == p.valeur %}selected{% endif %}>{{ p.nature }} — {{ p.libelle }}{% if p.deposee %} (déjà saisie){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="decl-date">Déposée le</label>
+          <input id="decl-date" type="date" name="date_depot" class="form-control form-control-sm" value="{{ saisie.get('date_depot', '') }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="decl-note">Note</label>
+          <input id="decl-note" type="text" name="note" class="form-control form-control-sm" value="{{ saisie.get('note', '') }}" maxlength="200">
+        </div>
+        <div class="col-md-3">
+          <input type="hidden" name="date_estimee" value="0">
+          <div class="form-check form-check-inline small">
+            <input class="form-check-input" type="checkbox" id="decl-estimee" name="date_estimee" value="1" {% if saisie.get('date_estimee') %}checked{% endif %}>
+            <label class="form-check-label" for="decl-estimee">Date estimée</label>
+          </div>
+          <input type="hidden" name="rectificative" value="0">
+          <div class="form-check form-check-inline small">
+            <input class="form-check-input" type="checkbox" id="decl-rectif" name="rectificative" value="1" {% if saisie.get('rectificative') %}checked{% endif %}>
+            <label class="form-check-label" for="decl-rectif">Rectificative</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary btn-sm">Enregistrer le dépôt</button>
+        </div>
+      </form>
+      {% else %}
+        <p class="text-muted small mb-0">Aucune période à proposer pour cette société.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><strong>Tout déposé jusqu'à une date</strong></div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('comptabilite.declarations_deposees_jusqu_au', id_societe=filtre_id_societe) }}" class="row g-2 align-items-end" data-testid="declarations-jusqu-au">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="decl-jusqu">Déposées jusqu'au</label>
+          <input id="decl-jusqu" type="date" name="jusqu_au" class="form-control form-control-sm" value="{{ saisie.get('jusqu_au', '') }}" required>
+        </div>
+        <div class="col-md-9">
+          <button type="submit" class="btn btn-outline-primary btn-sm">Ajouter les dépôts manquants</button>
+          <span class="text-muted small ms-2">Les périodes dont la date limite légale est passée à cette date (et qui ont des loyers) reçoivent un dépôt à cette date limite, marqué « date estimée ». Une date dans le futur est refusée.</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if avant_depot %}
+  <div class="alert alert-warning border" role="alert" data-testid="declarations-avant-depot">
+    <strong>À vérifier avec le cabinet.</strong> Vous avez répondu « Pas encore déposée » à des changements, puis un dépôt a été saisi avec une date plus ancienne : la déclaration ne les comptait peut-être pas.
+    <ul class="mb-0 mt-2">
+      {% for c in avant_depot %}
+        <li>{{ c.nature }} — {{ c.periode_libelle }} : changement de {{ c.montant }} (réponse du {{ c.reponse_fr }}, dépôt du {{ c.date_depot_fr }})</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <strong>Dépôts enregistrés</strong>
+      {% if voir_archives %}
+        <a class="small" href="{{ url_for('comptabilite.declarations_deposees_vue', id_societe=filtre_id_societe) }}">Masquer les archivés</a>
+      {% else %}
+        <a class="small" href="{{ url_for('comptabilite.declarations_deposees_vue', id_societe=filtre_id_societe, archives=1) }}">Voir aussi les archivés</a>
+      {% endif %}
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr><th>Déclaration</th><th>Période</th><th>Déposée le</th><th>Détails</th><th class="text-end">Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for d in depots %}
+              {% set corr = saisie if saisie.get('corriger_id') == d.id else {} %}
+              <tr data-depot="{{ d.id }}"{% if d.archive %} class="text-muted"{% endif %}>
+                <td><strong>{{ d.nature }}</strong>{% if d.rectificative %} <span class="badge bg-secondary">rectificative</span>{% endif %}{% if d.archive %} <span class="badge bg-secondary">archivé</span>{% endif %}</td>
+                <td>{{ d.periode_libelle }}</td>
+                <td>{{ d.date_depot_fr }}{% if d.date_estimee %} <span class="badge bg-warning text-dark">date estimée</span>{% endif %}</td>
+                <td class="small">{{ d.note or '' }}{% if not d.archive and not bloc.illisible and d.nature in bloc.natures %} <a href="{{ url_for('controle_liasse.voir', id_societe=filtre_id_societe, nature=d.nature, periode_debut=d.periode_debut, periode_fin=d.periode_fin) }}" data-testid="controle-liasse-lien-depot" target="_top">Contrôler le relevé de liasse</a>{% endif %}</td>
+                <td class="text-end">
+                  {% if not d.archive %}
+                  <form method="post" action="{{ url_for('comptabilite.declarations_deposees_corriger', id_societe=filtre_id_societe, id_depot=d.id) }}" class="row g-1 align-items-center justify-content-end">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-auto"><input type="date" name="date_depot" class="form-control form-control-sm" value="{{ corr.get('date_depot', d.date_depot) }}" required aria-label="Déposée le"></div>
+                    <div class="col-auto"><input type="text" name="note" class="form-control form-control-sm" value="{{ corr.get('note', d.note or '') }}" maxlength="200" aria-label="Note"></div>
+                    <div class="col-auto">
+                      <input type="hidden" name="date_estimee" value="0">
+                      <input type="checkbox" class="form-check-input" name="date_estimee" value="1" {% if (corr.get('date_estimee') if corr else d.date_estimee) %}checked{% endif %} aria-label="Date estimée"> <span class="small">estimée</span>
+                      <input type="hidden" name="rectificative" value="0">
+                      <input type="checkbox" class="form-check-input" name="rectificative" value="1" {% if (corr.get('rectificative') if corr else d.rectificative) %}checked{% endif %} aria-label="Rectificative"> <span class="small">rectificative</span>
+                    </div>
+                    <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">Corriger</button></div>
+                  </form>
+                  <form method="post" action="{{ url_for('comptabilite.declarations_deposees_archiver', id_societe=filtre_id_societe, id_depot=d.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary mt-1">Archiver</button>
+                  </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5" class="text-muted small p-3">Aucun dépôt enregistré pour cette société.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  {% if bloc.illisible or bloc.controlables or bloc.nb_sous_plancher %}
+  <details class="card mb-3 no-print" data-testid="controle-liasse-registre">
+    <summary class="card-header"><strong>Relevé saisi avant le dépôt</strong></summary>
+    <div class="card-body small">
+      {% if bloc.illisible %}
+        <p class="mb-0" data-testid="controle-liasse-registre-illisible">{{ bloc.phrase_illisible }}</p>
+      {% else %}
+        <ul class="mb-2">
+          {% for p in bloc.controlables %}
+            <li>{{ p.nature }} — {{ p.libelle }} : <a href="{{ url_for('controle_liasse.voir', id_societe=filtre_id_societe, nature=p.nature, periode_debut=p.debut, periode_fin=p.fin) }}" data-testid="controle-liasse-lien-periode" target="_top">Contrôler le relevé de liasse</a></li>
+          {% endfor %}
+        </ul>
+        {% if bloc.nb_sous_plancher %}
+          <p class="mb-1" data-testid="controle-liasse-registre-groupe">{{ bloc.groupe }}</p>
+          {% if bloc.refus.consigne %}<p class="mb-1" data-testid="controle-liasse-registre-consigne"><strong>{{ bloc.refus.consigne }}</strong></p>{% endif %}
+          {% if bloc.refus.aide %}<p class="text-muted mb-0">{{ bloc.refus.aide }}</p>{% endif %}
+          {% if bloc.refus.lien %}<p class="mb-0"><a href="{{ bloc.refus.lien }}">{{ bloc.refus.libelle_lien }}</a></p>{% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+  </details>
+  {% endif %}
+{% elif not probleme %}
+  <div class="alert alert-light border">Aucune société sélectionnée.</div>
+{% endif %}
+
+{% endblock %}

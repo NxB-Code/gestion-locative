@@ -1,0 +1,13 @@
+
+{% if qr_base64 %}
+<div class="qr-authenticite" style="margin-top:2em; padding-top:1em; border-top:1px solid #ddd; display:flex; align-items:center; gap:1em;">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité"
+       style="width:80px; height:80px;" />
+  <div style="font-size:.7em; color:#888; line-height:1.4;">
+    <strong>Document authentifié</strong><br>
+    Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+    Code de vérification : {{ code_verification or 'non disponible' }}<br>
+    ID : {{ doc_id }} — Généré le {{ now.strftime('%d/%m/%Y à %H:%M') if now else today }}
+  </div>
+</div>
+{% endif %}

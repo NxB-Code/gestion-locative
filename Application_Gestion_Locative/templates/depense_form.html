@@ -1,0 +1,409 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Modifier' if action == 'modifier' else 'Nouvelle' }} dépense{% endblock %}
+{% block page_title %}{{ 'Modifier' if action == 'modifier' else 'Nouvelle' }} dépense{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('depenses_liste') }}">Dépenses</a></li>
+<li class="breadcrumb-item active">{{ 'Modifier' if action == 'modifier' else 'Nouvelle dépense' }}</li>
+{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+
+{% set d = depense %}
+{% set url_action = url_for('depense_modifier', id_depense=d.id_depense) if action == 'modifier' else url_for('depense_ajouter') %}
+
+<div class="row justify-content-center">
+<div class="col-lg-8">
+<div class="card ux-formulaire">
+  <div class="card-header">
+    <i class="bi bi-receipt me-2"></i>
+    <strong>{{ 'Modifier la dépense' if action == 'modifier' else 'Enregistrer une dépense' }}</strong>
+  </div>
+  <div class="card-body">
+    
+    {% set part_rep = (parts_reparties or {}).get(d.id_depense) if d else None %}
+    {% if part_rep %}<p class="small mb-2" data-testid="depense-bandeau-part">{% if part_rep.rang %}Part {{ part_rep.rang }}/{{ part_rep.n }}{% else %}Part sans montant du payeur{% endif %} de la facture {{ part_rep.id_facture }} · <a href="{{ url_for('factures_reparties.facture_etat', id_facture=part_rep.id_facture) }}">Voir la répartition</a>{% if part_rep.piece %} · <a href="{{ url_for('factures_reparties.facture_piece', id_facture=part_rep.id_facture) }}">Pièce</a>{% endif %}</p>{% endif %}
+    <form method="post" action="{{ url_action }}" data-nav-formulaire="depense_form-{{ request.path }}" data-carte-formulaire="depense_form-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+      {% include '_retour_carte.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      
+      {% if controle_doublons %}
+      <section class="alert alert-warning py-2" role="alert" data-carte-confirmation data-testid="depense-doublons">
+        {% if controle_doublons.doublon %}
+        <p class="mb-1" data-testid="depense-doublon-numero">Facture déjà enregistrée :</p>
+        <ul class="mb-2">{% for l in controle_doublons.doublon %}<li><a href="{{ l.url }}" data-testid="depense-doublon-lien">{{ l.texte }}</a></li>{% endfor %}</ul>
+        {% endif %}
+        {% if controle_doublons.numero_manquant or controle_doublons.sans_numero_coche %}
+        <p class="form-check mb-2" data-testid="depense-sans-numero"><input class="form-check-input" type="checkbox" name="sans_numero" id="sans_numero" value="1"{% if controle_doublons.sans_numero_coche %} checked{% endif %}><label class="form-check-label" for="sans_numero">Pièce sans numéro (ticket, prélèvement)</label></p>
+        {% endif %}
+        {% if controle_doublons.meme_numero and not controle_doublons.doublon %}
+        <p class="mb-1" data-testid="depense-meme-numero">Dépense portant déjà le même numéro ou la même référence :</p>
+        <ul class="mb-2">{% for l in controle_doublons.meme_numero %}<li><a href="{{ l.url }}" data-testid="depense-meme-numero-lien">{{ l.texte }}</a></li>{% endfor %}</ul>
+        {% endif %}
+        {% if controle_doublons.probables and not controle_doublons.doublon %}
+        <p class="mb-1" data-testid="depense-doublon-probable">Dépense qui semble identique :</p>
+        <ul class="mb-2">{% for l in controle_doublons.probables %}<li><a href="{{ l.url }}" data-testid="depense-probable-lien">{{ l.texte }}</a></li>{% endfor %}</ul>
+        {% endif %}
+        {% if controle_doublons.identiques and not controle_doublons.doublon %}
+        <p class="mb-1" data-testid="depense-identique">Dépense de même date et de même montant :</p>
+        <ul class="mb-2">{% for l in controle_doublons.identiques %}<li><a href="{{ l.url }}" data-testid="depense-identique-lien">{{ l.texte }}</a></li>{% endfor %}</ul>
+        {% endif %}
+        {% if (controle_doublons.probables or controle_doublons.meme_numero or controle_doublons.identiques) and not controle_doublons.doublon %}
+        <p class="form-check mb-0" data-testid="depense-autre-facture"><input class="form-check-input" type="checkbox" name="autre_facture_ok" id="autre_facture_ok" value="1"><label class="form-check-label" for="autre_facture_ok">{% if controle_doublons.meme_numero and not controle_doublons.identiques %}{{ controle_doublons.libelle_meme_numero }}{% else %}C'est bien une autre facture{% endif %}</label></p>
+        {% endif %}
+      </section>
+      {% endif %}
+
+      
+      <input type="hidden" name="id_ligne_bancaire"
+             value="{{ pre_id_ligne if pre_id_ligne else (d.id_ligne_bancaire if d else '') }}">
+
+      {% if docrec_depense %}
+      <div class="alert alert-warning py-2 mb-3" data-testid="depense-depuis-document-existante">
+        Ce document est déjà la pièce de la dépense <a href="{{ url_for('depense_modifier', id_depense=docrec_depense) }}" data-testid="depense-depuis-document-lien">{{ docrec_depense }}</a>. Aucun pré-remplissage : ouvrez cette dépense pour la consulter.
+      </div>
+      {% endif %}
+      {% for m in docrec_messages or [] %}
+      <div class="alert alert-warning py-2 mb-3" data-testid="depense-depuis-document-message">{{ m }}</div>
+      {% endfor %}
+
+      {% if pre_id_ligne %}
+      <div class="alert alert-info py-2 mb-3">
+        <i class="bi bi-link-45deg me-2"></i>
+        Cette dépense sera automatiquement liée à la ligne bancaire <strong>{{ pre_id_ligne }}</strong> et marquée comme rapprochée.
+      </div>
+      {% endif %}
+
+      <div class="row g-3">
+
+        
+        <div class="col-md-4">
+          <label for="date_depense" class="form-label fw-semibold">Date de paiement <span class="text-danger">*</span></label>
+          <input id="date_depense" type="date" name="date_depense" class="form-control" required
+                 min="{{ plancher_date() }}"
+                 value="{{ pre_date if pre_date else (d.date_depense if d else '') }}">
+          <details class="gl-aide mt-1 mb-0" data-testid="depense-date-aide"><summary title="Afficher l’explication"><i class="bi bi-info-circle" aria-hidden="true"></i><span class="gl-aide-resume">Année de déduction</span></summary><div class="alert alert-info py-2 small mb-0">Revenus fonciers (SCI à l'IR) : l'année du paiement est celle de la déduction. BIC et IS : c'est la date du service qui compte (ci-dessous).</div></details>
+        </div>
+
+        
+        <div class="col-md-4">
+          <label for="montant" class="form-label fw-semibold">Montant (€) <span class="text-danger">*</span></label>
+          <div class="input-group">
+            <input id="montant" type="number" name="montant" class="form-control" step="0.01" min="0" required
+                   placeholder="0.00"
+                   value="{{ pre_montant if pre_montant else ('%.2f'|format(d.montant|cents_to_euros) if d and d.montant else '') }}">
+            <span class="input-group-text">€</span>
+          </div>
+        </div>
+
+        
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Référence de la pièce</summary>{% endif %}
+<div class="col-md-4">
+          <label for="reference" class="form-label fw-semibold">Référence / N° facture</label>
+          <input id="reference" type="text" name="reference" class="form-control"
+                 placeholder="FACT-2025-001"
+                 value="{{ d.reference if d else (pre_reference or '') }}">
+        </div>
+{% if carte_interne %}</details>{% endif %}
+
+        
+        <div class="col-md-6">
+          <label for="categorie" class="form-label fw-semibold">Catégorie <span class="text-danger">*</span></label>
+          <select id="categorie" name="categorie" class="form-select" required>
+            <option value="">— Sélectionner —</option>
+            {% for c in categories %}
+            <option value="{{ c }}" {% if d and d.categorie == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Précision de catégorie</summary>{% endif %}
+<div class="col-md-6">
+          <label for="sous_categorie" class="form-label fw-semibold">Précision (optionnel)</label>
+          <input id="sous_categorie" type="text" name="sous_categorie" class="form-control"
+                 placeholder="ex : Plomberie, Ravallement, CFE…"
+                 value="{{ d.sous_categorie if d else '' }}">
+        </div>
+{% if carte_interne %}</details>{% endif %}
+
+        
+        <div class="col-md-6" id="bloc_part_teom" data-testid="depense-bloc-part-teom"
+             {% if not bloc_teom_visible %}style="display:none"{% endif %}>
+          <label for="part_teom" class="form-label fw-semibold">Dont TEOM (€)</label>
+          <div class="input-group">
+            <input id="part_teom" type="text" inputmode="decimal" name="part_teom" class="form-control"
+                   placeholder="0,00" value="{{ part_teom_saisie }}" autocomplete="off">
+            <span class="input-group-text">€</span>
+          </div>
+          <small class="text-muted">Montant principal de la taxe d'enlèvement des ordures ménagères lu sur l'avis, hors frais de gestion. Mettez 0 s'il n'y en a pas. La TEOM n'est pas déductible ; le reste de l'avis l'est.</small>
+        </div>
+
+        
+        {% if not (d and d.id_facture_repartie) %}
+        <div class="col-12">
+          <details class="gl-aide" data-testid="depense-rattachement" {% if rattachement_ouvert %}open{% endif %}>
+            <summary><i class="bi bi-calendar-check" aria-hidden="true"></i> Exercice et payeur (BIC, IS)</summary>
+            <div class="row g-3 mt-1">
+              <div class="col-md-4">
+                <label for="date_service" class="form-label fw-semibold">Date du service</label>
+                <input id="date_service" type="date" name="date_service" class="form-control" value="{{ d.date_service or '' if d else '' }}">
+                <small class="text-muted" data-testid="depense-date-service-aide">Livraison ou fin du service. Impôt (CFE, taxe foncière) : date de mise en recouvrement, pas celle de l'avis. Vide : la date de paiement compte.</small>
+              </div>
+              <div class="col-md-4">
+                <label for="fin_service" class="form-label fw-semibold">Jusqu'au</label>
+                <input id="fin_service" type="date" name="fin_service" class="form-control" value="{{ d.fin_service or '' if d else '' }}">
+                <small class="text-muted">Assurance, abonnement : dernier jour couvert. Réparti au jour près entre les exercices. Jamais pour un impôt.</small>
+              </div>
+              <div class="col-md-4">
+                <label for="paye_par_choix" class="form-label fw-semibold">Payée par</label>
+                <select id="paye_par_choix" name="paye_par_choix" class="form-select">
+                  <option value="" {% if not paye_par_choix_courant %}selected{% endif %}>La société (sa banque)</option>
+                  {% if associes_choix %}<optgroup label="Associés">
+                    {% for a in associes_choix %}<option value="associe:{{ a.id_associe }}" {% if paye_par_choix_courant == 'associe:' ~ a.id_associe %}selected{% endif %}>{{ a.nom_complet or a.id_associe }}{% if a.depart %} ({{ a.depart }}){% endif %}{% if not pre_societe_connue %} ({{ a.nom_societe }}){% endif %}</option>{% endfor %}
+                  </optgroup>{% endif %}
+                  <option value="exploitant" {% if paye_par_choix_courant == 'exploitant' %}selected{% endif %}>L'exploitant ou sa famille (LMNP)</option>
+                  <option value="tiers" {% if paye_par_choix_courant == 'tiers' %}selected{% endif %}>Une autre personne</option>
+                </select>
+                <input type="text" name="payeur_libelle" class="form-control form-control-sm mt-1" placeholder="Initiales (autre personne ou famille)" value="{{ d.payeur_libelle or '' if d else pre_payeur|default('') }}" autocomplete="off">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold d-block">Facture au nom de</label>
+                <div class="btn-group" role="group" data-testid="depense-facture-au-nom">
+                  <input type="radio" class="btn-check" name="facture_au_nom" id="fan_entite" value="entite" {% if d and d.facture_au_nom == 'entite' %}checked{% endif %}>
+                  <label class="btn btn-outline-secondary btn-sm" for="fan_entite">la société</label>
+                  <input type="radio" class="btn-check" name="facture_au_nom" id="fan_tiers" value="tiers" {% if d and d.facture_au_nom == 'tiers' %}checked{% endif %}>
+                  <label class="btn btn-outline-secondary btn-sm" for="fan_tiers">un tiers</label>
+                  <input type="radio" class="btn-check" name="facture_au_nom" id="fan_non" value="" {% if not d or not d.facture_au_nom %}checked{% endif %}>
+                  <label class="btn btn-outline-secondary btn-sm" for="fan_non">non vérifié</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <label for="montant_tva_deductible" class="form-label fw-semibold">Dont TVA déductible (€)</label>
+                <input id="montant_tva_deductible" type="text" inputmode="decimal" name="montant_tva_deductible" class="form-control" placeholder="0,00" value="{{ tva_deductible_saisie }}" autocomplete="off">
+                <small class="text-muted" data-testid="depense-tva-deductible-aide">seulement pour une facture au nom de la société, liée à ses opérations soumises à la TVA ; jamais pour un logement, un véhicule de tourisme ou un cadeau. Dans le doute, laissez vide : la charge reste TTC.</small>
+              </div>
+              <div class="col-12">
+                <small class="text-muted d-block" data-testid="depense-cfe-majoration-aide">la majoration pour paiement tardif de la CFE n'est pas déductible (CGI 39-2) : saisissez-la à part, catégorie non déductible</small>
+                <small class="text-muted d-block">SCI à l'IR : ces champs n'ont pas d'effet (année du paiement).</small>
+              </div>
+            </div>
+          </details>
+        </div>
+        {% endif %}
+
+        
+        <div class="col-12">
+          <label for="libelle" class="form-label fw-semibold">Libellé / Description <span class="text-danger">*</span></label>
+          <input id="libelle" type="text" name="libelle" class="form-control" required
+                 placeholder="Description courte de la dépense"
+                 value="{{ pre_libelle if pre_libelle else (d.libelle if d else '') }}">
+        </div>
+
+        
+        <div class="col-md-6">
+          <label for="fournisseur" class="form-label fw-semibold">Fournisseur / Organisme</label>
+          <input id="fournisseur" type="text" name="fournisseur" class="form-control"
+                 placeholder="Nom de l'entreprise ou de l'organisme"
+                 value="{{ d.fournisseur if d else '' }}">
+        </div>
+
+        
+        {% if carte_interne and vc02_cibles.get('id_societe') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_societe') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label for="id_societe" class="form-label fw-semibold">Société <span class="text-danger">*</span></label>
+          <select id="id_societe" name="id_societe" class="form-select" required>
+            <option value="">— Sélectionner —</option>
+            {% for s in societes %}
+            <option value="{{ s.id_societe }}"
+              {% if d and d.id_societe == s.id_societe %}selected
+              {% elif pre_societe == s.id_societe %}selected{% endif %}>
+              {{ s.nom_societe }} ({{ s.id_societe }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+{% if carte_interne and vc02_cibles.get('id_societe') %}</details>{% endif %}
+
+        
+        {% if carte_interne and vc02_cibles.get('id_bien') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_bien') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label for="id_bien" class="form-label fw-semibold">Bien concerné (optionnel)</label>
+          <select id="id_bien" name="id_bien" class="form-select">
+            <option value="">— Tous les biens / Non spécifié —</option>
+            {% for b in biens %}
+            <option value="{{ b.id_bien }}" {% if (d and d.id_bien == b.id_bien) or (not d and pre_bien == b.id_bien) %}selected{% endif %}>
+              {{ b.id_bien }} — {{ b.adresse_complete[:40] if b.adresse_complete else '—' }}{% if b.hors_liste %} (bien archivé){% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+{% if carte_interne and vc02_cibles.get('id_bien') %}</details>{% endif %}
+
+        
+        <div class="col-md-6" id="bloc_travail_paye" data-testid="depense-bloc-travail-paye"
+             {% if not bloc_travail_visible %}style="display:none"{% endif %}>
+          <label for="id_travaux" class="form-label fw-semibold">Travail payé</label>
+          <select id="id_travaux" name="id_travaux" class="form-select" data-testid="depense-travail-paye">
+            <option value="" {% if not travail_selectionne %}selected{% endif %}>— à préciser —</option>
+            <option value="{{ choix_aucun_travail }}" {% if travail_selectionne == choix_aucun_travail %}selected{% endif %}>Aucun travail</option>
+            {% for t in travaux_choix %}
+            <option value="{{ t.id }}" {% if travail_selectionne == t.id %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        
+        <div class="col-md-6" id="bloc_nature_travaux" data-testid="depense-bloc-nature-travaux"
+             {% if not bloc_nature_visible %}style="display:none"{% endif %}>
+          <label for="nature_travaux" class="form-label fw-semibold">Nature des travaux</label>
+          <select id="nature_travaux" name="nature_travaux" class="form-select" data-testid="depense-nature-travaux">
+            {% for code, libelle in natures_travaux %}
+            <option value="{{ code }}" {% if (nature_selectionnee or '') == code %}selected{% endif %}>{{ libelle }}</option>
+            {% endfor %}
+            {% if nature_selectionnee and nature_selectionnee not in natures_travaux|map('first')|list %}
+            <option value="{{ nature_selectionnee }}" selected>{{ nature_selectionnee }}</option>
+            {% endif %}
+          </select>
+          <small class="text-muted" data-testid="depense-nature-aide">{{ aide_nature }}</small>
+          <details data-testid="depense-nature-cas-limites"><summary>Cas limites</summary><small>{{ aide_nature_cas_limites }}</small></details>
+        </div>
+
+        <div class="col-12">
+          <label for="id_document_principal" class="form-label fw-semibold">Pièce classée (facultative)</label>
+          <select id="id_document_principal" name="id_document_principal" class="form-select" aria-describedby="piece_aide">
+            <option value="">— Sans pièce / Retirer le lien —</option>
+            {% for piece in pieces_classees %}
+            <option value="{{ piece.id_document }}" {% if (d and d.id_document_principal == piece.id_document) or (not d and pre_piece and pre_piece == piece.id_document) %}selected{% endif %}>{{ piece.libelle }}</option>
+            {% endfor %}
+          </select>
+          <small id="piece_aide" class="text-muted">Choisissez une pièce déjà classée dans la société et le bien concernés. Le lien ne déplace ni ne supprime le document ; une pièce peut servir à plusieurs dépenses. Le montant reste votre saisie.</small>
+          {% if piece_principale %}
+          <div class="mt-2">
+            {% if piece_principale.accessible and action == 'modifier' and carte_etat_saisie|default('propre') == 'propre' %}
+            <a href="{{ url_for('depenses.depense_piece', id_depense=d.id_depense) }}" class="btn btn-sm btn-outline-primary" download>Ouvrir la pièce enregistrée — {{ piece_principale.nom_affiche or piece_principale.nom_fichier or piece_principale.id_document }}</a>
+            {% elif piece_principale.alerte %}<span class="text-warning-emphasis" role="status">{{ piece_principale.alerte }} ({{ piece_principale.id_document }})</span>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+
+        
+        <div class="col-md-4">
+          <label for="recuperable" class="form-label fw-semibold">Charge récupérable ?</label>
+          <select id="recuperable" name="recuperable" class="form-select">
+            <option value="0" {{ 'selected' if not d or (d.recuperable is defined and d.recuperable == 0) else '' }}>
+              Non récupérable (charge propriétaire)
+            </option>
+            <option value="1" {{ 'selected' if d and d.recuperable is defined and d.recuperable == 1 else '' }}>
+              Récupérable sur le locataire
+            </option>
+          </select>
+          <small class="text-muted">Une charge récupérable payée est neutre tant que le locataire est en place (ni recette, ni charge) ; elle ne se déduit qu'au départ du locataire ou pendant une vacance, en ligne 225, montant que vous validez sur la 2072.</small>
+          
+          <small class="text-muted d-block mt-1">
+            Charges de copropriété : les paiements au syndic pour les charges du bailleur
+            se saisissent avec l'option « Non récupérable ». L'option « Récupérable » est
+            réservée à la part refacturable au locataire.
+          </small>
+        </div>
+
+        
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Notes complémentaires</summary>{% endif %}
+<div class="col-md-8">
+          <label for="notes" class="form-label fw-semibold">Notes internes</label>
+          <textarea id="notes" name="notes" class="form-control" rows="2"
+                    placeholder="Informations complémentaires…">{{ d.notes if d else '' }}</textarea>
+        </div>
+{% if carte_interne %}</details>{% endif %}
+
+      </div>
+
+      <hr>
+      <div class="d-flex gap-2 justify-content-end ux-form-actions">
+        <a href="{{ nav_retour_url or g.retour_carte.url if g.retour_carte else nav_retour_url or url_for('depenses_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+        <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary">
+          <i class="bi bi-check-lg me-1"></i>
+          {{ 'Enregistrer les modifications' if action == 'modifier' else 'Enregistrer la dépense' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% if action == 'modifier' and d and d.id_depense %}
+<div class="card mt-3" data-testid="depense-pieces">
+  <div class="card-body d-flex align-items-center gap-3">
+    <strong>Pièces justificatives</strong>
+    {% with tp_type='depense', tp_id=d.id_depense, tp_pieces=pieces_operations.get(d.id_depense, []) %}{% include '_trombone_pieces.html' %}{% endwith %}
+    <small class="text-muted">Facture, avis ou relevé. Une pièce jointe à la ligne bancaire rapprochée apparaît ici aussi.</small>
+  </div>
+</div>
+
+{% if d.rapproche and d.id_ligne_bancaire %}
+{% set texte_annuler = "Annuler le rapprochement bancaire de la dépense « " ~ (d.libelle or 'sans libellé') ~ " » de " ~ ((d.montant or 0)|montant_fr) ~ " ? La ligne du relevé redevient à traiter ; la dépense reste enregistrée, inchangée." %}
+<div class="card mt-3" data-testid="depense-rapprochement">
+  <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <strong>Rapprochement bancaire</strong>
+    <small class="text-muted">Cette dépense est rapprochée d'une ligne de votre relevé bancaire.</small>
+    <form method="post" class="ms-auto" action="{{ url_for('depenses.depense_annuler_rapprochement', id_depense=d.id_depense) }}"
+          onsubmit='return confirm({{ texte_annuler|tojson }})'>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% include '_navigation_champs.html' %}
+      <button type="submit" class="btn btn-outline-warning btn-sm" data-testid="depense-annuler-rapprochement">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>Annuler le rapprochement
+      </button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+</div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// Lot C1-h2-b : le champ « Dont TEOM » ne sert que pour une catégorie rangée en ligne 227 (taxe foncière).
+(function () {
+  const rangees227 = {{ categories_227|tojson }};
+  const choix = document.getElementById('categorie');
+  const bloc = document.getElementById('bloc_part_teom');
+  if (!choix || !bloc) { return; }
+  // L'état initial est décidé par le serveur (catégorie réelle de la dépense, même hors menu) :
+  // le script ne réagit qu'à un changement de catégorie par le bailleur.
+  choix.addEventListener('change', function () {
+    bloc.style.display = rangees227.indexOf(choix.value) >= 0 ? '' : 'none';
+  });
+})();
+// Lot 224-c : le menu « Travail payé » ne sert que pour une catégorie qui mène à la ligne 224 (travaux, entretien).
+(function () {
+  const categories224 = {{ categories_224|tojson }};
+  const choix = document.getElementById('categorie');
+  const bloc = document.getElementById('bloc_travail_paye');
+  const menu = document.getElementById('id_travaux');
+  if (!choix || !bloc) { return; }
+  choix.addEventListener('change', function () {
+    // Un travail déjà choisi reste visible : le retirer est le geste qui lève le refus « Retirez d'abord le travail payé. »
+    const travailChoisi = menu && menu.value !== '' && menu.value !== '{{ choix_aucun_travail }}';
+    bloc.style.display = (categories224.indexOf(choix.value) >= 0 || travailChoisi) ? '' : 'none';
+  });
+})();
+// Lot IR-3 : la nature des travaux ne sert que pour la ligne 224 d'une société à l'IR.
+(function () {
+  const categories224 = {{ categories_224|tojson }};
+  const societesIr = {{ societes_ir|tojson }};
+  const choix = document.getElementById('categorie');
+  const societe = document.getElementById('id_societe');
+  const bloc = document.getElementById('bloc_nature_travaux');
+  if (!choix || !bloc) { return; }
+  function maj() {
+    const ok = categories224.indexOf(choix.value) >= 0 && (!societe || societesIr.indexOf(societe.value) >= 0);
+    bloc.style.display = ok ? '' : 'none';
+  }
+  choix.addEventListener('change', maj);
+  if (societe) { societe.addEventListener('change', maj); }
+})();
+</script>
+{% endblock %}

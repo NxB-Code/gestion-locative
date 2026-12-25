@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Choisir explicitement le périmètre des données à exporter'} %}
+{% block title %}Export Excel — Gestion Locative{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0"><i class="bi bi-file-earmark-spreadsheet text-success"></i> Export Excel</h4>
+</div>
+
+<div class="alert alert-info d-flex align-items-center mb-4" role="alert">
+  <i class="bi bi-info-circle-fill me-2"></i>
+  <div>Sélectionnez les filtres souhaités. Sans filtre, les sociétés sans bien sont aussi incluses.
+    Le classeur contient les feuilles de consultation et leurs identifiants de relation ; il ne contient pas toutes les tables internes.
+    Les pièces restent des fichiers séparés : leurs chemins figurent dans Documents.
+    Les feuilles respectent la société ou le bien sélectionné, y compris les révisions, états des lieux et le score de santé actuel.
+    Pour un bien, seules les lignes bancaires dont le rattachement est connu sont incluses ; les autres restent dans l'export de la société ou global.
+    Cet export ne garantit pas une réimportation dans un autre logiciel. Conservez également une sauvegarde de la base et des pièces.</div>
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-funnel"></i> Filtres de l'export
+  </div>
+  <div class="card-body">
+    <form method="get" action="{{ url_for('dashboard.export_excel') }}">
+
+      <div class="row g-3 mb-3">
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="sel-societe">Société</label>
+          <select class="form-select" name="id_societe" id="sel-societe">
+            <option value="">— Toutes les sociétés —</option>
+            {% for s in societes %}
+            <option value="{{ s.id_societe }}">{{ s.nom_societe }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="sel-bien">Bien</label>
+          <select class="form-select" name="id_bien" id="sel-bien">
+            <option value="">— Tous les biens —</option>
+            {% for b in biens %}
+            <option value="{{ b.id_bien }}" data-societe="{{ b.id_societe }}">{{ b.adresse_complete }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3">
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="sel-locataire">Locataire</label>
+          <select class="form-select" name="id_locataire" id="sel-locataire">
+            <option value="">— Tous les locataires —</option>
+            {% for l in locataires %}
+            <option value="{{ l.id_locataire }}" data-bien="{{ l.id_bien_affecte }}">{{ l.identite_complete }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="sel-bail">Bail</label>
+          <select class="form-select" name="id_bail" id="sel-bail">
+            <option value="">— Tous les baux —</option>
+            {% for bail in baux %}
+            <option value="{{ bail.id_bail }}" data-locataire="{{ bail.id_locataire }}">
+              Bail #{{ bail.version }} — {{ bail.identite_complete or '(sans locataire)' }} — {{ bail.statut or '' }}{% if bail.adresse_complete %} — {{ bail.adresse_complete }}{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-4">
+        
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="date-debut">Période du</label>
+          <input type="date" class="form-control" name="date_debut" id="date-debut">
+        </div>
+        
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="date-fin">Période au</label>
+          <input type="date" class="form-control" name="date_fin" id="date-fin">
+        </div>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-file-earmark-arrow-down"></i> Exporter (filtré)
+        </button>
+        <a href="{{ url_for('dashboard.export_excel') }}" class="btn btn-outline-secondary">
+          <i class="bi bi-download"></i> Exporter tout
+        </a>
+        <button type="button" class="btn btn-outline-danger btn-sm ms-auto" id="btn-reset">
+          <i class="bi bi-x-circle"></i> Réinitialiser les filtres
+        </button>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  var selSociete   = document.getElementById('sel-societe');
+  var selBien      = document.getElementById('sel-bien');
+  var selLocataire = document.getElementById('sel-locataire');
+  var selBail      = document.getElementById('sel-bail');
+  var btnReset     = document.getElementById('btn-reset');
+
+  // Mémoriser toutes les options originales
+  var allBienOptions      = Array.from(selBien.querySelectorAll('option[data-societe]'));
+  var allLocataireOptions = Array.from(selLocataire.querySelectorAll('option[data-bien]'));
+  var allBailOptions      = Array.from(selBail.querySelectorAll('option[data-locataire]'));
+
+  function filterSelect(select, allOptions, attrName, filterValue) {
+    // Vider le select (sauf option vide)
+    var placeholder = select.options[0];
+    while (select.options.length > 1) select.remove(1);
+    allOptions.forEach(function (opt) {
+      if (!filterValue || opt.getAttribute(attrName) === filterValue) {
+        select.appendChild(opt.cloneNode(true));
+      }
+    });
+    // Réinitialiser la valeur si l'option sélectionnée n'est plus disponible
+    if (select.value === '') return;
+    var stillPresent = Array.from(select.options).some(function (o) { return o.value === select.value; });
+    if (!stillPresent) select.value = '';
+  }
+
+  selSociete.addEventListener('change', function () {
+    filterSelect(selBien, allBienOptions, 'data-societe', selSociete.value);
+    // Cascade : filtrer locataires par bien sélectionné (reset si bien changé)
+    filterSelect(selLocataire, allLocataireOptions, 'data-bien', selBien.value);
+    filterSelect(selBail, allBailOptions, 'data-locataire', selLocataire.value);
+  });
+
+  selBien.addEventListener('change', function () {
+    filterSelect(selLocataire, allLocataireOptions, 'data-bien', selBien.value);
+    filterSelect(selBail, allBailOptions, 'data-locataire', selLocataire.value);
+  });
+
+  selLocataire.addEventListener('change', function () {
+    filterSelect(selBail, allBailOptions, 'data-locataire', selLocataire.value);
+  });
+
+  btnReset.addEventListener('click', function () {
+    selSociete.value = '';
+    // Restaurer tous les biens
+    filterSelect(selBien, allBienOptions, 'data-societe', '');
+    filterSelect(selLocataire, allLocataireOptions, 'data-bien', '');
+    filterSelect(selBail, allBailOptions, 'data-locataire', '');
+    document.getElementById('date-debut').value = '';
+    document.getElementById('date-fin').value   = '';
+  });
+})();
+</script>
+{% endblock %}

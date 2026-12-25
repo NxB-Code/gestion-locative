@@ -1,0 +1,286 @@
+{% extends 'base.html' %}
+{% block title %}Contentieux — {{ loc['identite_complete'] }}{% endblock %}
+{% block page_title %}Contentieux — {{ loc['identite_complete'] }}{% endblock %}
+{% block content %}
+
+
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-signpost-split text-primary"></i>
+    <strong>Parcours gradué — palier actuel : {{ palier['palier'] }}. {{ palier['label'] }}</strong>
+  </div>
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      {% for n in range(1, 5) %}
+        {% set info = paliers_impayes[n] %}
+        <span class="badge {% if n == palier['palier'] %}bg-{{ info['couleur'] }} {% if info['couleur'] == 'warning' %}text-dark{% endif %}{% else %}bg-light text-muted border{% endif %} px-3 py-2">
+          <i class="bi {{ info['icone'] }} me-1"></i>{{ n }}. {{ info['label'] }}
+        </span>
+        {% if not loop.last %}<i class="bi bi-arrow-right text-muted"></i>{% endif %}
+      {% endfor %}
+    </div>
+    <small class="text-muted d-block mt-2">
+      Palier calculé à partir du nombre de relances email envoyées et du niveau d'escalade
+      contentieux — le plus élevé des deux est retenu (aucune régression).
+    </small>
+  </div>
+</div>
+
+<div class="row g-4">
+
+  
+  <div class="col-lg-4">
+
+    
+    {% if carte_interne %}<details class="fiche-section mb-3"><summary>Coordonnées du dossier</summary>{% endif %}
+<div class="card shadow-sm mb-3">
+      <div class="card-header bg-danger text-white d-flex align-items-center gap-2">
+        <i class="bi bi-person-fill"></i>
+        <strong>{{ loc['identite_complete'] }}</strong>
+      </div>
+      <div class="card-body" style="font-size:.9rem">
+        <div class="row g-2">
+          <div class="col-6 text-muted">Bien</div>
+          <div class="col-6">{{ loc['adresse_complete'] or '—' }}</div>
+          <div class="col-6 text-muted">Email</div>
+          <div class="col-6">{{ loc['email_contact'] or '—' }}</div>
+          <div class="col-6 text-muted">Tél.</div>
+          <div class="col-6">{{ loc['telephone'] or '—' }}</div>
+        </div>
+      </div>
+    </div>
+{% if carte_interne %}</details>{% endif %}
+
+    
+    <div class="card shadow-sm mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-folder-fill text-warning"></i>
+        <strong>Dossier #{{ contentieux['id_contentieux'] }}</strong>
+      </div>
+      <div class="card-body" style="font-size:.9rem">
+        <div class="row g-2">
+          <div class="col-6 text-muted">Ouvert le</div>
+          <div class="col-6">{{ contentieux['date_ouverture'] }}</div>
+          <div class="col-6 text-muted">Montant initial</div>
+          <div class="col-6 fw-semibold text-danger">{{ contentieux['montant_initial']|montant_fr }}</div>
+          <div class="col-6 text-muted">Montant actuel</div>
+          <div class="col-6 fw-bold text-danger">{{ contentieux['montant_actuel']|montant_fr }}</div>
+          <div class="col-12 mt-1">
+            {% set recouvre = contentieux['montant_initial'] - contentieux['montant_actuel'] %}
+            {% set pct = ((recouvre / contentieux['montant_initial']) * 100)|int if contentieux['montant_initial'] > 0 else 0 %}
+            <div class="progress mb-1" style="height:8px;">
+              <div class="progress-bar bg-success" style="width:{{ pct }}%"></div>
+            </div>
+            <small class="text-muted">{{ pct }}% recouvré</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="card shadow-sm mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-speedometer2 text-info"></i>
+        <strong>Score de risque</strong>
+      </div>
+      <div class="card-body text-center">
+        <div class="display-5 fw-bold {% if score < 30 %}text-success{% elif score < 60 %}text-warning{% else %}text-danger{% endif %}">
+          {{ score }}/100
+        </div>
+        <div class="progress mt-2" style="height:12px;">
+          <div class="progress-bar {% if score < 30 %}bg-success{% elif score < 60 %}bg-warning{% else %}bg-danger{% endif %}"
+               style="width:{{ score }}%"></div>
+        </div>
+        <small class="text-muted mt-1">
+          {% if score < 30 %}Risque faible{% elif score < 60 %}Risque modéré{% else %}Risque élevé{% endif %}
+        </small>
+      </div>
+    </div>
+
+    
+    <div class="card shadow-sm mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi {{ niveau_info['icone'] }} text-{{ niveau_info['couleur'] }}"></i>
+        <strong>Niveau d'escalade</strong>
+      </div>
+      <div class="card-body">
+        <div class="d-flex gap-2 flex-wrap mb-3">
+          {% for n, info in niveaux.items() %}
+            <span class="badge {% if n == contentieux['niveau_escalade'] %}bg-{{ info['couleur'] }} {% if info['couleur'] == 'warning' %}text-dark{% endif %}{% else %}bg-light text-muted border{% endif %} px-2 py-1">
+              {{ n }}. {{ info['label'] }}
+            </span>
+          {% endfor %}
+        </div>
+        {% if niveau_suivant %}
+        <form method="POST" action="{{ url_for('locatif.contentieux_escalader', id_locataire=loc['id_locataire']) }}"
+              onsubmit='return confirm({{ ("Escalader vers : " ~ niveau_suivant['label'] ~ " ?")|tojson }})' data-carte-formulaire="contentieux_detail-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-warning w-100 btn-sm">
+            <i class="bi bi-arrow-up-circle me-1"></i>Escalader → {{ niveau_suivant['label'] }}
+          </button>
+        </form>
+        {% else %}
+        <div class="text-muted text-center small">Niveau maximum atteint</div>
+        {% endif %}
+      </div>
+    </div>
+
+    
+    <div class="card shadow-sm border-danger">
+      <div class="card-header text-danger d-flex align-items-center gap-2">
+        <i class="bi bi-x-circle"></i><strong>Clôturer le dossier</strong>
+      </div>
+      <div class="card-body">
+        
+        <form method="POST" id="formClotureContentieux"
+              action="{{ url_for('locatif.contentieux_clore', id_locataire=loc['id_locataire']) }}"
+              onsubmit="return confirm('Clôturer définitivement ce dossier ?')" data-carte-formulaire="contentieux_detail-2-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="form-label small fw-semibold mb-1">Motif de clôture <span class="text-danger">*</span></label>
+          <select name="motif_cloture" id="motifCloture" class="form-select form-select-sm mb-2" required>
+            <option value="">— Choisir un motif —</option>
+            <option value="Soldé">Soldé</option>
+            <option value="Abandon de créance">Abandon de créance</option>
+            <option value="Relogement du locataire">Relogement du locataire</option>
+            <option value="Erreur de saisie">Erreur de saisie</option>
+            <option value="Autre">Autre</option>
+          </select>
+          <input type="text" name="motif_cloture_autre" id="motifClotureAutre" style="display:none"
+                 class="form-control form-control-sm mb-2" placeholder="Précisez le motif…">
+          {% if contentieux['montant_actuel'] > 0 %}
+          <div class="alert alert-warning small py-2 px-2 mb-2" id="alerteSoldeCloture">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Solde restant dû : <strong>{{ contentieux['montant_actuel']|montant_fr }}</strong>.
+            Seuls les motifs « Abandon de créance » ou « Erreur de saisie » permettent de clôturer sans le solder.
+          </div>
+          <div class="form-check mb-2" id="blocConfirmationAbandon" style="display:none">
+            <input type="checkbox" name="confirmation_abandon_creance" value="1"
+                   class="form-check-input" id="confirmationAbandonCreance">
+            <label class="form-check-label small" for="confirmationAbandonCreance">
+              Je confirme l'abandon définitif de la créance de <strong>{{ contentieux['montant_actuel']|montant_fr }}</strong>.
+            </label>
+          </div>
+          {% endif %}
+          <textarea name="notes_cloture" class="form-control form-control-sm mb-2" rows="2"
+                    placeholder="Notes de clôture complémentaires (facultatif)"></textarea>
+          <button class="btn btn-danger btn-sm w-100">
+            <i class="bi bi-check-circle me-1"></i>Clôturer
+          </button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  
+  <div class="col-lg-8">
+
+    
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-plus-circle text-success"></i>
+        <strong>Enregistrer une action</strong>
+      </div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('locatif.contentieux_ajouter_action', id_locataire=loc['id_locataire']) }}" data-carte-formulaire="contentieux_detail-3-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Type d'action *</label>
+              <select name="type_action" class="form-select form-select-sm" required>
+                <option value="">— Choisir —</option>
+                {% for t in types_action %}
+                  <option value="{{ t }}">{{ t }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Montant recouvré (€)</label>
+              <input type="number" step="0.01" min="0" name="montant_recouvre" class="form-control form-control-sm" value="0">
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Description</label>
+              <textarea name="description" class="form-control form-control-sm" rows="2"
+                        placeholder="Détails de l'action..."></textarea>
+            </div>
+            <div class="col-12 text-end">
+              <button class="btn btn-success btn-sm">
+                <i class="bi bi-check-lg me-1"></i>Enregistrer
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    
+    <div class="card shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-clock-history text-primary"></i>
+        <strong>Historique des actions</strong>
+        <span class="badge bg-secondary ms-auto">{{ actions|length }}</span>
+      </div>
+      <div class="card-body p-0">
+        {% if actions %}
+        <ul class="list-group list-group-flush">
+          {% for a in actions %}
+          <li class="list-group-item d-flex align-items-start gap-3 py-3">
+            <div class="text-center" style="min-width:36px;">
+              <div class="bg-primary rounded-circle d-flex align-items-center justify-content-center text-white"
+                   style="width:32px;height:32px;font-size:.75rem;">
+                <i class="bi bi-arrow-right-circle-fill"></i>
+              </div>
+              {% if not loop.last %}
+              <div style="width:2px;height:100%;background:#dee2e6;margin:4px auto 0;min-height:20px;"></div>
+              {% endif %}
+            </div>
+            <div class="flex-grow-1">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="fw-semibold">{{ a['type_action'] }}</span>
+                <small class="text-muted ms-auto">{{ a['date_action'] }}</small>
+              </div>
+              {% if a['description'] %}
+                <p class="mb-1 text-muted" style="font-size:.9rem;">{{ a['description'] }}</p>
+              {% endif %}
+              {% if a['montant_recouvre'] and a['montant_recouvre'] > 0 %}
+                <span class="badge bg-success">
+                  <i class="bi bi-currency-euro me-1"></i>{{ a['montant_recouvre']|montant_fr }} recouvré
+                </span>
+              {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+          <p class="text-center text-muted py-4">Aucune action enregistrée.</p>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Mission R04 (acte 6) : motif obligatoire + confirmation abandon de créance ──
+(function () {
+  var motifSelect = document.getElementById('motifCloture');
+  var motifAutre  = document.getElementById('motifClotureAutre');
+  var blocAbandon = document.getElementById('blocConfirmationAbandon');
+  if (!motifSelect) return;
+
+  function actualiser() {
+    motifAutre.style.display = (motifSelect.value === 'Autre') ? '' : 'none';
+    if (blocAbandon) {
+      blocAbandon.style.display = (motifSelect.value === 'Abandon de créance') ? '' : 'none';
+    }
+  }
+  motifSelect.addEventListener('change', actualiser);
+  actualiser();
+})();
+</script>
+{% endblock %}

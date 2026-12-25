@@ -1,0 +1,38 @@
+
+{% macro timeline_sortie(timeline) %}
+
+<style>
+  .gl-timeline-connector { background:#dee2e6; }
+  [data-theme="dark"] .gl-timeline-connector { background:var(--gl-border); }
+</style>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+  {% for step in timeline %}
+    {% set cls = 'bg-success' if step.fait else ('bg-primary' if step.en_cours else 'bg-secondary bg-opacity-50') %}
+    {% set ico = 'bi-check-circle' if step.fait else ('bi-arrow-repeat' if step.en_cours else 'bi-clock') %}
+    <div class="text-center" style="min-width:100px">
+      <div class="mb-1">
+        {% if step.endpoint %}
+          <a href="{{ url_for(step.endpoint, **step.params) }}"
+             class="text-decoration-none"
+             title="Aller à l'étape « {{ step.label }} »">
+            <span class="badge rounded-pill {{ cls }} px-3 py-2" style="font-size:.85rem">
+              <i class="bi {{ ico }} me-1"></i>{{ step.label }}
+            </span>
+          </a>
+        {% else %}
+          <span class="badge rounded-pill {{ cls }} px-3 py-2" style="font-size:.85rem"
+                title="Étape non encore atteignable">
+            <i class="bi {{ ico }} me-1"></i>{{ step.label }}
+          </span>
+        {% endif %}
+      </div>
+      {% if step.date %}
+        <div class="text-muted" style="font-size:.75rem">{{ step.date }}</div>
+      {% endif %}
+    </div>
+    {% if not loop.last %}
+      <div class="gl-timeline-connector" style="height:2px;width:22px;flex-shrink:0"></div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endmacro %}

@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+{% block title %}Honoraires versés (DAS2){% endblock %}
+{% block page_title %}Honoraires versés (DAS2){% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Honoraires versés (DAS2)</li>
+{% endblock %}
+{% block content %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('comptabilite.das2_honoraires') }}" class="row g-2 align-items-end" data-testid="das2-filtre">
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="das2-annee">Année</label>
+        <select id="das2-annee" name="annee" class="form-select form-select-sm">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label small mb-1" for="das2-societe">Entité</label>
+        <select id="das2-societe" name="id_societe" class="form-select form-select-sm">
+          <option value="">Toutes les entités</option>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>{{ s.nom_societe }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary btn-sm">Afficher</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<p class="text-muted small mb-1" data-testid="das2-entete">
+  Cumul des honoraires versés par chaque entité, par bénéficiaire tel que saisi. Le logiciel ne dépose aucune déclaration et
+  n'envoie rien au cabinet. Dépôt possible par l'entité elle-même sur son espace professionnel (TéléTD, R-080). Oubli : amende
+  de 50 % des sommes non déclarées (CGI art. 1736, I-1).
+  Montants tels que saisis sur la dépense ; seuil hors taxe ou toutes taxes comprises : non établi (BOFiP § 170 : « montant brut »).
+</p>
+<p class="text-muted small mb-3" data-testid="das2-periode">Sommes versées pendant l'année civile {{ annee }} (BOFiP § 400), même quand l'exercice est décalé.</p>
+
+{% if message %}
+  <div class="alert alert-warning border" role="alert" data-testid="das2-message">{{ message }}</div>
+{% endif %}
+{% set ids_entites = (donnees.entites | map(attribute='id_societe') | list) if donnees else [] %}
+{% if erreur and erreur_societe not in ids_entites %}
+  <div class="alert alert-danger border" role="alert" data-testid="das2-refus">{{ erreur }}</div>
+{% endif %}
+{% if probleme %}
+  <div class="alert alert-warning border" role="alert" data-testid="das2-probleme">{{ probleme }}</div>
+{% elif donnees %}
+
+  {% if donnees.seuil is none %}
+    <div class="alert alert-info border" role="status" data-testid="das2-seuil-non-etabli">Le seuil de {{ annee }} n'est pas établi : aucune comparaison n'est faite.</div>
+  {% else %}
+    <p class="small mb-3" data-testid="das2-seuil">Seuil de {{ annee }} : {{ donnees.seuil_fr }} par bénéficiaire (« au-delà de » : strictement supérieur).</p>
+  {% endif %}
+
+  {% if not donnees.entites %}
+    <p class="text-muted" data-testid="das2-aucune-entite">Aucune société active à afficher.</p>
+  {% endif %}
+
+  {% for e in donnees.entites %}
+  <section class="card mb-4" data-entite="{{ e.id_societe }}">
+    <div class="card-header"><strong>{{ e.nom }}</strong></div>
+    <div class="card-body">
+      <p class="small mb-1" data-champ="visee">{{ e.visee }}</p>
+      <p class="small mb-1" data-champ="echeance">{{ e.echeance.texte }}</p>
+      {% for m in e.mentions %}
+        <p class="small mb-1" data-champ="mention">{{ m.mention }}</p>
+      {% endfor %}
+
+      {% if erreur and erreur_societe == e.id_societe %}
+        <div class="alert alert-danger mt-2" role="alert" data-testid="das2-refus">{{ erreur }}</div>
+      {% endif %}
+
+      <div class="border rounded p-2 my-2" data-champ="trace">
+        <p class="small mb-1" data-champ="trace-libelle">{{ e.trace_libelle }}</p>
+        {% set sai = saisie if (erreur and erreur_societe == e.id_societe) else {} %}
+        {% if e.trace %}
+          <form method="post" action="{{ url_for('comptabilite.das2_archiver', id_societe=e.id_societe, id_depot=e.trace.id) }}" data-testid="das2-archiver">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="annee" value="{{ annee }}">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Archiver cette trace</button>
+          </form>
+        {% endif %}
+        {% if not noter_possible and not e.trace %}
+          <p class="small text-muted mb-0" data-champ="noter-indisponible">Cette année ne peut pas être notée : l'année n'est pas close, ou son seuil n'est pas établi.</p>
+        {% endif %}
+        {% if noter_possible and (not e.trace or sai) %}
+          <form method="post" action="{{ url_for('comptabilite.das2_noter', id_societe=e.id_societe) }}" class="row g-2 align-items-end" data-testid="das2-noter">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="annee" value="{{ sai.get('annee') or annee }}">
+            <div class="col-12"><strong class="small">Noter la DAS2 de {{ annee }}</strong>
+              <span class="text-muted small">(à la main : le logiciel ne dépose rien)</span></div>
+            <div class="col-md-3">
+              <div class="form-check form-check-inline small">
+                <input class="form-check-input" type="radio" name="etat" id="das2-dep-{{ e.id_societe }}" value="deposee" {% if sai.get('etat', 'deposee') == 'deposee' %}checked{% endif %}>
+                <label class="form-check-label" for="das2-dep-{{ e.id_societe }}">Déposée</label>
+              </div>
+              <div class="form-check form-check-inline small">
+                <input class="form-check-input" type="radio" name="etat" id="das2-so-{{ e.id_societe }}" value="sans_objet" {% if sai.get('etat') == 'sans_objet' %}checked{% endif %}>
+                <label class="form-check-label" for="das2-so-{{ e.id_societe }}">Sans objet</label>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="das2-date-{{ e.id_societe }}">Déposée le</label>
+              <input id="das2-date-{{ e.id_societe }}" type="text" name="date_depot" class="form-control form-control-sm" placeholder="JJ/MM/AAAA" value="{{ sai.get('date_depot', '') }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small mb-1" for="das2-note-{{ e.id_societe }}">Motif (obligatoire si « sans objet »)</label>
+              <input id="das2-note-{{ e.id_societe }}" type="text" name="note" class="form-control form-control-sm" maxlength="200" value="{{ sai.get('note', '') }}">
+            </div>
+            <div class="col-md-2">
+              <button type="submit" class="btn btn-primary btn-sm">Noter</button>
+            </div>
+          </form>
+        {% endif %}
+        {% if historiques.get(e.id_societe) %}
+          <ul class="small text-muted mb-0 mt-2" data-champ="historique">
+            {% for t in historiques[e.id_societe] %}
+              <li data-trace="{{ t.id }}">{{ t.libelle }} (archivée)</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+
+      {% if e.beneficiaires %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead>
+            <tr><th>Bénéficiaire (tel que saisi)</th><th class="text-end">Retenu</th><th class="text-end">Variantes</th><th>Seuil</th><th>État</th><th>Lignes</th></tr>
+          </thead>
+          <tbody>
+          {% for b in e.beneficiaires %}
+            <tr data-beneficiaire="{{ loop.index }}">
+              <td data-champ="beneficiaire">
+                {% if b.a_renseigner %}<em>à renseigner</em>{% else %}{{ b.texte }}{% endif %}
+                {% if b.proches %}
+                  <span class="badge bg-secondary" data-proches="{{ b.cle }}">orthographes proches ?</span>
+                  <span class="small text-muted">{% for p in b.proches %}« {{ p }} »{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                {% endif %}
+              </td>
+              <td class="text-end" data-champ="retenu">{{ euros_fr(b.retenu) }}</td>
+              <td class="text-end" data-champ="variantes">{{ euros_fr(b.variantes) }}</td>
+              <td data-champ="seuil">{% if donnees.seuil is none %}non établi{% else %}{{ donnees.seuil_fr }}{% endif %}</td>
+              <td data-champ="etat" data-etat="{{ b.etat }}">
+                <span class="badge {% if b.etat == 'au_dela' %}bg-warning text-dark{% elif b.etat == 'a_verifier' %}bg-dark{% else %}bg-secondary{% endif %}">{{ b.etat_libelle }}</span>
+              </td>
+              <td data-champ="lignes">
+                <ul class="list-unstyled small mb-0">
+                {% for l in b.lignes %}
+                  <li data-depense="{{ l.id_depense or '' }}" data-facture="{{ l.id_facture or '' }}" data-statut="{{ l.statut }}">
+                    {{ l.date }} · {{ l.libelle }} · {{ euros_fr(l.montant) }}
+                    {% if b.a_renseigner %}· texte saisi : « {{ l.beneficiaire }} »{% endif %}
+                    {% if l.motif %}· {{ l.motif }}{% endif %}
+                    {% if l.statut == 'retenue' and not l.rapprochee %}· paiement non rapproché{% endif %}
+                  </li>
+                {% endfor %}
+                </ul>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% for g in e.groupes_proches if g.etat == 'a_verifier' %}
+        <p class="small" data-groupe-proches="{{ g.cle }}">{{ g.etat_libelle }} : {% for t in g.textes %}« {{ t }} »{% if not loop.last %}, {% endif %}{% endfor %} ({{ euros_fr(g.retenu + g.variantes) }} ensemble).</p>
+      {% endfor %}
+      {% else %}
+        <p class="text-muted small" data-champ="aucun-beneficiaire">Aucun honoraire à cumuler pour {{ annee }}.</p>
+      {% endif %}
+
+      {% if e.non_comptees %}
+      <div data-section="non-comptees">
+        <h3 class="h6">Non comptées</h3>
+        <ul class="small">
+          {% for l in e.non_comptees %}
+            <li data-depense="{{ l.id_depense or '' }}" data-statut="{{ l.statut }}">{{ l.date }} · {{ l.beneficiaire }} · {{ l.libelle }} · {{ euros_fr(l.montant) if l.montant is number else l.montant }} · {{ l.motif }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {% if e.dates_illisibles %}
+      <div data-section="dates-illisibles">
+        <h3 class="h6">Date illisible</h3>
+        <ul class="small">
+          {% for l in e.dates_illisibles %}
+            <li data-depense="{{ l.id_depense or '' }}" data-statut="{{ l.statut }}">« {{ l.date }} » · {{ l.beneficiaire }} · {{ l.libelle }} · {{ euros_fr(l.montant) if l.montant is number else l.montant }} : jamais comptée, la date est à corriger sur la dépense.</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+
+  {% if donnees.sans_entite %}
+  <section class="card mb-4" data-section="sans-entite">
+    <div class="card-header"><strong>Honoraires sans entité active : à rattacher</strong></div>
+    <div class="card-body">
+      <ul class="small mb-0">
+        {% for l in donnees.sans_entite %}
+          <li data-depense="{{ l.id_depense or '' }}" data-statut="{{ l.statut }}">{{ l.date }} · {{ l.beneficiaire }} · {{ l.libelle }} · {{ euros_fr(l.montant) if l.montant is number else l.montant }}{% if l.motif %} · {{ l.motif }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% endif %}
+
+{% endif %}
+{% endblock %}

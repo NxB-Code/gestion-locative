@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Restitution-DG_{{ loc['id_societe']|slug }}_{{ loc['id_locataire']|slug }}{% if rest and rest['date_restitution'] %}_{{ rest['date_restitution']|slug }}{% endif %}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:11pt; color:#1a1a1a; background:#fff; padding:2cm; }
+    .header { text-align:center; margin-bottom:2em; border-bottom:2px solid #1a2035; padding-bottom:1em; }
+    .header h1 { font-size:1.4em; text-transform:uppercase; letter-spacing:.1em; color:#1a2035; }
+    .header .num { font-size:.9em; color:#555; margin-top:.3em; }
+    .section { margin-bottom:1.5em; }
+    .section h3 { font-size:.85em; text-transform:uppercase; letter-spacing:.08em; color:#555;
+                  border-bottom:1px solid #ddd; padding-bottom:.3em; margin-bottom:.7em; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:.5em 2em; }
+    .field label { font-size:.78em; color:#888; display:block; }
+    .field span { font-weight:600; }
+    .table { width:100%; border-collapse:collapse; margin-top:.5em; }
+    .table th { background:#f4f6f9; padding:.6em; text-align:left; font-size:.8em; text-transform:uppercase; }
+    .table td { padding:.6em; border-bottom:1px solid #eee; }
+    .table .total td { font-weight:700; background:#1a2035; color:#fff; }
+    .mention { font-size:.72em; color:#888; margin-top:2em; border-top:1px solid #eee; padding-top:.8em; }
+    @media print { body { padding:1cm; } .no-print { display:none; } @page { margin:1.5cm; } }
+  </style>
+</head>
+<body>
+
+<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  <a href="{{ url_for('dg_restitution_pdf', id_locataire=loc['id_locataire']) }}"
+     style="padding:.5em 1.5em;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>
+  <button onclick="window.print()"
+          style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>
+  <button onclick="window.close()"
+          style="padding:.5em 1.5em;margin-left:1em;border:1px solid #ddd;border-radius:6px;cursor:pointer;">Fermer</button>
+</div>
+
+{% if blocage_penalite %}
+
+<div class="no-print" style="max-width:640px;margin:0 auto 1.5em;padding:1em 1.2em;background:#fff3cd;border:1px solid #ffc107;border-radius:6px;">
+  <p style="font-weight:700;margin-bottom:.5em;">
+    ⚠️ Lettre de restitution non générée — le calcul de la pénalité de retard a échoué.
+  </p>
+  <p style="font-size:.9em;margin-bottom:.8em;">
+    Vérifiez le loyer HC du bail et la date de remise des clés de ce locataire, puis
+    réessayez. Si vous êtes certain qu'aucune pénalité de retard n'est due, vous pouvez
+    confirmer explicitement pour générer la lettre sans pénalité calculée.
+  </p>
+  <div class="form-check" style="text-align:left;margin-bottom:.8em;">
+    <input class="form-check-input" type="checkbox" value="1" id="confirmation-sans-penalite">
+    <label class="form-check-label fw-semibold" for="confirmation-sans-penalite">
+      Je confirme qu'aucune pénalité de retard n'est due pour ce locataire.
+    </label>
+  </div>
+  <a id="lien-confirmer-sans-penalite"
+     href="{{ url_for('dg_lettre_restitution', id_locataire=loc['id_locataire'], retenue_choisie=request.args.get('retenue_choisie')) }}"
+     class="disabled"
+     style="padding:.5em 1.5em;background:#92400e;color:#fff;border:none;border-radius:6px;text-decoration:none;display:inline-block;opacity:.5;pointer-events:none;"
+     aria-disabled="true">
+    Générer la lettre sans pénalité
+  </a>
+</div>
+<script>
+(function () {
+  var checkbox = document.getElementById('confirmation-sans-penalite');
+  var lien = document.getElementById('lien-confirmer-sans-penalite');
+  var hrefBase = lien.getAttribute('href');
+  checkbox.addEventListener('change', function () {
+    if (checkbox.checked) {
+      lien.classList.remove('disabled');
+      lien.style.opacity = '1';
+      lien.style.pointerEvents = 'auto';
+      lien.setAttribute('aria-disabled', 'false');
+      lien.setAttribute('href', hrefBase + (hrefBase.indexOf('?') === -1 ? '?' : '&') + 'confirmer_sans_penalite=1');
+    } else {
+      lien.classList.add('disabled');
+      lien.style.opacity = '.5';
+      lien.style.pointerEvents = 'none';
+      lien.setAttribute('aria-disabled', 'true');
+      lien.setAttribute('href', hrefBase);
+    }
+  });
+})();
+</script>
+{% endif %}
+
+{% if attestation and attestation['projet'] and not mode_pdf %}
+<div id="bandeau-projet" style="border:2px solid #92400e;color:#92400e;padding:.6em;margin-bottom:1em;font-weight:bold">
+  {{ attestation['projet'] }}
+</div>
+{% endif %}
+{% if refus_lettre %}
+<div data-testid="a-ne-pas-remettre" style="border:2px solid #c0392b;color:#c0392b;padding:.6em;margin-bottom:1em;font-weight:bold">À ne pas remettre au locataire. {{ refus_lettre[0] }} <a class="no-print" href="{{ url_for('locataires.locataire_sortie_bilan', id_locataire=loc['id_locataire'], _anchor=refus_lettre[1]) }}">Corriger dans le bilan de sortie</a></div>
+{% endif %}
+
+<div class="header">
+  <h1>RESTITUTION DU DÉPÔT DE GARANTIE</h1>
+  <div class="num">Émis le {{ today }}</div>
+</div>
+
+<div class="section">
+  <h3>Bailleur</h3>
+  <div class="grid">
+    <div class="field"><label>Société</label><span>{{ loc['nom_societe'] or '—' }}</span></div>
+    <div class="field"><label>Forme juridique</label><span>{{ loc['forme_juridique'] or '—' }}</span></div>
+    <div class="field"><label>Représentant légal</label><span>{{ loc['representant_legal'] or '—' }}</span></div>
+    {% if loc['siret'] %}
+    <div class="field"><label>SIRET</label><span>{{ loc['siret'] }}</span></div>
+    {% endif %}
+    <div class="field" style="grid-column:span 2"><label>Adresse siège</label><span>{{ loc['adresse_siege'] or '—' }}</span></div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Locataire</h3>
+  <div class="grid">
+    <div class="field"><label>Identité</label><span>{{ loc['identite_complete'] }}</span></div>
+    <div class="field" style="grid-column:span 2"><label>Bien loué</label><span>{{ loc['adresse_complete'] }}</span></div>
+    <div class="field"><label>Date d'entrée</label><span>{{ loc['date_entree_bail']|date_quittance or '—' }}</span></div>
+    <div class="field"><label>Date de sortie</label><span>{{ depart|date_quittance or '—' }}</span></div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Détail de la restitution</h3>
+  
+  {% if not rest %}
+  <div style="border:2px solid #c0392b;color:#c0392b;padding:.6em;margin-bottom:1em;font-weight:bold">
+    AUCUNE restitution enregistrée pour ce locataire — ce document est une
+    PROJECTION fondée sur le dépôt de garantie de la fiche (aucune retenue) :
+    il n'a pas valeur de décompte de restitution. Renseignez le formulaire
+    « Restitution du dépôt de garantie » avant de remettre ce document.
+  </div>
+  {% endif %}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Désignation</th>
+        <th style="text-align:right;width:30%">Montant</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Dépôt de garantie initial versé</td>
+        <td style="text-align:right">{{ ((rest['montant_dg'] or rest.get('depot_initial', 0) or 0) if rest else (loc['depot_garantie'] or 0))|montant_fr }}</td>
+      </tr>
+      
+      {% for libelle, centimes, motif in retenues %}
+      <tr>
+        <td>
+          {{ libelle }}
+          {% if motif %}
+          <br><small style="color:#888">{{ motif }}</small>
+          {% endif %}
+        </td>
+        <td style="text-align:right;color:#c0392b">{% if centimes is not none %}− {{ centimes|montant_fr }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="total">
+        <td><strong>MONTANT À RESTITUER</strong></td>
+        <td style="text-align:right">
+          <strong>{{ (rest['montant_restitue'] if rest else (loc['depot_garantie'] or 0))|montant_fr }}</strong>
+        </td>
+      </tr>
+    </tfoot>
+  </table>
+
+  {% if rest %}
+  <p style="margin-top:.8em">
+    Statut :
+    <strong style="color:{% if rest['statut']=='Restitué' %}#065f46{% elif rest['statut']=='Litige' %}#c0392b{% else %}#92400e{% endif %}">
+      {{ rest['statut'] }}
+    </strong>
+    {% if rest['date_restitution'] %}— Date : <strong>{{ rest['date_restitution']|date_quittance }}</strong>{% endif %}
+  </p>
+  {% endif %}
+</div>
+
+<div class="section" style="margin-top:2em">
+  
+  {% if attestation and attestation['certifiable'] %}
+  <p>Le bailleur certifie avoir restitué la somme de <strong>{{ attestation['montant_restitue']|montant_fr }}</strong>
+  le <strong>{{ attestation['date_restitution'] }}</strong>, sur un dépôt de garantie de
+  <strong>{{ attestation['depot']|montant_fr }}</strong>{% if attestation['deduction'] > 0 %}, déduction faite de
+  <strong>{{ attestation['deduction']|montant_fr }}</strong>{% if attestation['motif'] %} ({{ attestation['motif'] }}){% endif %}{% endif %}.
+  Cette restitution est faite à <strong>{{ loc['identite_complete'] }}</strong>, au titre du dépôt de garantie
+  du bien situé au <strong>{{ loc['adresse_complete'] }}</strong>.</p>{% set rendus = depot_virements_documents(rest) %}{% if rendus %}{% for v in rendus.virements %}
+  <p>Il certifie aussi avoir restitué la somme de <strong>{{ v.montant|montant_fr }}</strong> le <strong>{{ v.le }}</strong>.</p>{% endfor %}
+  <p>Total rendu : <strong>{{ rendus.total|montant_fr }}</strong>.</p>{% endif %}
+  {% endif %}
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2em;margin-top:2em">
+    <div>
+      <p style="font-size:.8em;color:#555;margin-bottom:.5em">Signature du bailleur :</p>
+      <div style="border:1px solid #ddd;height:5em;border-radius:4px;"></div>
+    </div>
+    <div>
+      <p style="font-size:.8em;color:#555;margin-bottom:.5em">Signature du locataire (accusé de réception) :</p>
+      <div style="border:1px solid #ddd;height:5em;border-radius:4px;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="mention">
+  
+  {% if loi_89 %}Conformément à l'article 22 de la loi n°89-462 du 6 juillet 1989 —
+  Le dépôt de garantie doit être restitué dans un délai maximal d'un mois (état des lieux conforme)
+  ou deux mois (état des lieux différent) à compter de la remise des clés.{% endif %}
+  Document généré automatiquement le {{ today }}.
+</div>
+
+
+{% if qr_base64 %}
+<div style="margin-top:2em; padding-top:1em; border-top:1px solid #ddd; display:flex; align-items:center; gap:1em;">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité"
+       style="width:80px; height:80px;" />
+  <div style="font-size:.7em; color:#888; line-height:1.4;">
+    <strong>Document authentifié</strong><br>
+    Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+    Code de vérification : {{ code_verification or 'non disponible' }}<br>
+    ID : DG-{{ loc['id_locataire'] }} — {{ today }}
+  </div>
+</div>
+{% endif %}
+</body>
+</html>

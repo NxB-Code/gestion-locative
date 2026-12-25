@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Comparaison EDL — {{ locataire['identite_complete'] if locataire else '' }}{% endblock %}
+{% block page_title %}Comparaison état des lieux entrée / sortie{% endblock %}
+{% block content %}
+
+{% if not (carte_interne and fiche_contexte) %}<div class="mb-3">
+  {% if bien %}
+  <a href="{{ nav_url('edl.edl_liste', id_bien=bien['id_bien']) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour aux états des lieux
+  </a>
+  {% endif %}
+</div>{% endif %}
+
+{% if locataire and not (carte_interne and fiche_contexte) %}
+<div class="card mb-3 border-0 bg-light">
+  <div class="card-body py-2">
+    <strong>{{ locataire['identite_complete'] }}</strong>
+    {% if bien %} · {{ bien['adresse_complete'] }}{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if degradations %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  <strong>{{ degradations|length }} dégradation(s) constatée(s)</strong> entre l'entrée et la sortie.
+</div>
+
+<div class="card">
+  <div class="card-header fw-semibold text-danger">
+    <i class="bi bi-clipboard-x me-2"></i>Éléments dégradés
+  </div>
+  <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Pièce</th>
+          <th>Élément</th>
+          <th>État à l'entrée</th>
+          <th>État à la sortie</th>
+          <th>Commentaire entrée</th>
+          <th>Commentaire sortie</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in degradations %}
+        <tr>
+          <td class="fw-semibold">{{ d['piece'] }}</td>
+          <td>{{ d['element'] }}</td>
+          <td>
+            <span class="badge bg-success">{{ d['etat_entree'] }}</span>
+          </td>
+          <td>
+            <span class="badge {% if d['etat_sortie'] == 'Hors service' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+              {{ d['etat_sortie'] }}
+            </span>
+          </td>
+          <td class="text-muted" style="font-size:.85rem">{{ d['commentaire_entree'] or '—' }}</td>
+          <td class="text-muted" style="font-size:.85rem">{{ d['commentaire_sortie'] or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="alert alert-info mt-3">
+  <i class="bi bi-info-circle me-2"></i>
+  Ces dégradations peuvent justifier des retenues sur le dépôt de garantie
+  (Art. 3-2 et Art. 22 loi n° 89-462 du 6 juillet 1989).
+</div>
+
+{% else %}
+<div class="text-center py-5">
+  <i class="bi bi-check-circle-fill text-success fs-1 d-block mb-2"></i>
+  <strong class="text-success">Aucune dégradation constatée</strong><br>
+  <span class="text-muted">L'état du logement à la sortie est identique ou meilleur qu'à l'entrée.</span>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,15 @@
+case;libelle;colonne;mode;comptes_inclus;comptes_exclus;sens;formule;valeur_forcee;regle;degre;source;variante
+AFF-614;Charges de copropriété (afférente);N;comptes;614;;debit-credit;;;R-024;certain;BOI-BIC-AMT-20-40-10-20 § 60;
+AFF-615;Entretien du bien (afférente);N;comptes;615;;debit-credit;;;R-024;probable;BOI-BIC-AMT-20-40-10-20 § 60;
+AFF-616;Assurance du bien (afférente);N;comptes;616;;debit-credit;;;R-024;probable;BOI-BIC-AMT-20-40-10-20 § 60;
+AFF-62261;Honoraires de gestion du bien (afférente);N;comptes;62261;;debit-credit;;;R-025;probable;BOI-BIC-AMT-20-40-10-20 § 60 : gérance;
+NAFF-6226;Honoraires comptables (non afférente);N;comptes;6226;62261;debit-credit;;;R-025;probable;BOI-BIC-AMT-20-40-10-20 § 70;
+NAFF-627;Frais bancaires (non afférente);N;comptes;627;;debit-credit;;;R-025;probable;BOI-BIC-AMT-20-40-10-20 § 70, à sourcer (C11);
+NAFF-6281;Cotisation au CGA (non afférente);N;comptes;6281;;debit-credit;;;R-025;probable;BOI-BIC-AMT-20-40-10-20 § 70;
+INC-63511;CFE (incertaine : incluse dans les charges du plafond);N;comptes;63511;;debit-credit;;;A3;incertain;A3 : inclure = moins de différés imputés, variante CFE-hors-plafond;
+AFF-63512;Taxe foncière du bien (afférente);N;comptes;63512,63513;;debit-credit;;;R-024;certain;BOI-BIC-AMT-20-40-10-20 § 60;
+AFF-654;Perte sur créance du bien (afférente);N;comptes;654;;debit-credit;;;R-024;probable;à sourcer (C11);
+AFF-661;Intérêts de l'emprunt du bien (afférente);N;comptes;661;;debit-credit;;;R-024;probable;BOI-BIC-AMT-20-40-10-20 § 60;
+HORS-6811;Dotation aux amortissements (hors plafond : c'est la dotation);N;comptes;6811;;debit-credit;;;R-024;certain;art. 39 C;
+LOY-706;Loyers et produits des prestations de services (base du plafond);N;comptes;706,7096;;credit-debit;;;R-024;certain;BOI-BIC-AMT-20-40-10-20 § 60 : loyers acquis, nets des rabais accordés (7096);
+LOY-708;Produits des activités annexes (base du plafond);N;comptes;708,7098;;credit-debit;;;R-024;probable;BOI-BIC-AMT-20-40-10-20 § 60 : loyers acquis, nets des rabais accordés (7098);

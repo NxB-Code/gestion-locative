@@ -1,0 +1,8 @@
+-- Migration : P3_07_envoi_avis_echeance
+-- Date : 2026-04-02
+-- Description : Pas de modification de schéma BDD nécessaire.
+--               Cette mission ajoute uniquement de la logique applicative
+--               (modèle email, fonctions Python, routes, templates).
+--               Le modèle email 'avis_echeance' est inséré via
+--               initialiser_modeles_email_defaut() au démarrage de l'app.
+-- Aucune table, colonne ou index à créer.

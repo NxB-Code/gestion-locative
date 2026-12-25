@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Rentabilité{% endblock %}
+{% block page_title %}Rentabilité par bien{% endblock %}
+{% block content %}
+
+<div class="alert alert-info small mb-3">
+  <i class="bi bi-info-circle me-1"></i>
+  Les loyers annuels sont calculés sur les 12 derniers mois de flux (ou estimés × 12 si aucun flux).
+  Pour affiner le calcul, renseignez la <strong>valeur d'achat, taxe foncière, assurance et frais de gestion</strong> dans la fiche de chaque bien.
+</div>
+
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="rentabilite-table-responsive">
+    <table class="gl-montants-arrondis table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Bien</th><th>Société</th><th>Statut</th>
+          <th class="text-end">Valeur achat</th>
+          <th class="text-end">Loyers annuels HC</th>
+          <th class="text-end">Charges déductibles</th>
+          <th class="text-end">Revenu net</th>
+          <th class="text-end text-success">Renta brute</th>
+          <th class="text-end text-primary">Renta nette</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for b in biens %}
+        <tr>
+          <td>
+            <a href="{{ nav_url('biens.biens_modifier', id_bien=b['id_bien']) }}" class="text-decoration-none">
+              <strong>{{ b['id_bien'] }}</strong>
+            </a>
+            <br><small class="text-muted">{{ b['adresse'][:45] if b['adresse'] else '—' }}</small>
+          </td>
+          <td><small>{{ b['nom_societe'] or '—' }}</small></td>
+          <td><span class="badge {% if b['statut']=='Loué' %}ui-status-green{% else %}ui-status-gray{% endif %}">{{ b['statut'] }}</span></td>
+          <td class="text-end ui-amount">
+            {{ b['valeur_achat_raw']|cents_or_dash }}
+          </td>
+          <td class="text-end ui-amount">{{ b['loyers_annuels']|montant_fr }}</td>
+          <td class="text-end ui-amount">
+            {{ b['charges_nettes']|montant_fr }}
+            <br>
+            <small class="text-muted" style="font-size:.7rem">
+              TF:{{ b['taxe_fonciere_raw']|cents_or_dash }}
+              Ass:{{ b['assurance_raw']|cents_or_dash }}
+              Gest:{{ b['gestion']|montant_fr }}
+              Int:{{ b['interet_raw']|cents_or_dash }}
+              Trav:{{ b['travaux']|montant_fr }}
+            </small>
+          </td>
+          <td class="text-end ui-amount {% if b['revenu_net'] < 0 %}text-danger{% else %}text-success{% endif %} fw-semibold">
+            {{ b['revenu_net']|montant_fr }}
+          </td>
+          <td class="text-end">
+            {% if b['rent_brute'] is not none %}
+              <span class="badge {% if b['rent_brute'] >= 6 %}ui-status-green{% elif b['rent_brute'] >= 4 %}ui-status-yellow{% else %}ui-status-red{% endif %}">
+                {{ "%.2f %%"|format(b['rent_brute']) }}
+              </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td class="text-end">
+            {% if b['rent_nette'] is not none %}
+              <span class="badge {% if b['rent_nette'] >= 4 %}ui-status-green{% elif b['rent_nette'] >= 2 %}ui-status-yellow{% else %}ui-status-red{% endif %}">
+                {{ "%.2f %%"|format(b['rent_nette']) }}
+              </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Aucun bien</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<div class="mt-3 small text-muted">
+  <i class="bi bi-lightbulb me-1"></i>
+  Rentabilité brute = loyers annuels HC / valeur d'achat.
+  Rentabilité nette = (loyers − taxe foncière − assurance − frais de gestion − intérêts − travaux) / valeur d'achat.
+  Codes couleur : <span class="badge bg-success">≥ 6% brut / ≥ 4% net</span>
+  <span class="badge bg-warning text-dark">moyen</span>
+  <span class="badge bg-danger">faible</span>
+</div>
+{% endblock %}

@@ -1,0 +1,630 @@
+﻿{% extends 'base.html' %}
+{% block title %}Documents & preuves{% endblock %}
+{% block page_title %}Documents & preuves{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active">Documents</li>
+{% endblock %}
+{% block content %}
+{% set fa = filtre_archive if filtre_archive is defined else 'actifs' %}
+{% set mode = mode_documents if mode_documents is defined else ('archives' if fa == 'archives' else 'tous') %}
+{% set archive_labels = {'actifs': 'Actifs', 'archives': 'Archives', 'tous': 'Tous'} %}
+{% set mode_labels = {
+  'tous': 'Tous',
+  'expirants': 'Expirants',
+  'sans_date': 'Sans date',
+  'sans_ocr': 'Sans texte',
+  'sans_rattachement': 'Sans rattachement fiable',
+  'archives': 'Archives'
+} %}
+{% set type_labels = {
+  '': 'Tous les scopes',
+  'locataire': 'Locataires',
+  'bien': 'Biens',
+  'artisan': 'Artisans',
+  'assurance': 'Assurance',
+  'regularisation': 'Regularisation',
+  'societe': 'Societes',
+  'gestionnaire': 'Gestionnaires',
+  'syndic': 'Syndics'
+} %}
+
+{% set filtre_documents = namespace(entite='') %}
+{% if not filtre %}
+  {% for s in societes %}
+    {% if id_entite == s['id_societe'] %}{% set filtre_documents.entite = s['nom_societe'] %}{% endif %}
+  {% endfor %}
+{% elif filtre == 'locataire' %}
+  {% for l in locataires %}
+    {% if id_entite == l['id_locataire'] %}{% set filtre_documents.entite = l['identite_complete'] %}{% endif %}
+  {% endfor %}
+{% elif filtre in ['bien', 'assurance', 'regularisation'] %}
+  {% for b in biens %}
+    {% if id_entite == b['id_bien'] %}{% set filtre_documents.entite = b['adresse_complete'] %}{% endif %}
+  {% endfor %}
+{% elif filtre == 'artisan' %}
+  {% for a in artisans %}
+    {% if id_entite == a['id_artisan'] %}{% set filtre_documents.entite = a['nom'] %}{% endif %}
+  {% endfor %}
+{% elif filtre == 'societe' %}
+  {% for s in societes %}
+    {% if id_entite == s['id_societe'] %}{% set filtre_documents.entite = s['nom_societe'] %}{% endif %}
+  {% endfor %}
+{% endif %}
+
+{% if not (carte_interne and fiche_contexte) %}
+<div class="alert alert-info small d-flex align-items-start gap-2" role="alert">
+  <i class="bi bi-info-circle mt-1"></i>
+  <div>
+    <span class="usage-tier-badge usage-tier-current me-1">
+      <i class="bi bi-check2-circle"></i>Usage courant
+    </span>
+    <strong>Liste principale des documents.</strong>
+    Import, recherche et archivage restent accessibles ici comme variantes du même cycle documentaire.
+    Les archives et compatibilités historiques sont signalées sans changer les anciens accès.
+  </div>
+</div>
+
+{% endif %}
+
+
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-3">
+    <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+      <div class="me-auto">
+        {% if not (carte_interne and fiche_contexte) %}<div class="text-muted small mb-1">Documents & preuves</div>{% endif %}
+        <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Modes principaux documents"
+             data-testid="documents-modes-principaux">
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='tous', type=filtre, entite=id_entite, archive='actifs') }}"
+             class="btn {% if mode == 'tous' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Tous</a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='expirants', type=filtre, entite=id_entite, archive='actifs') }}"
+             class="btn {% if mode == 'expirants' %}btn-warning{% else %}btn-outline-secondary{% endif %}">Expirants</a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='sans_date', type=filtre, entite=id_entite, archive='actifs') }}"
+             class="btn {% if mode == 'sans_date' %}btn-info{% else %}btn-outline-secondary{% endif %}">Sans date</a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='sans_ocr', type=filtre, entite=id_entite, archive='actifs') }}"
+             class="btn {% if mode == 'sans_ocr' %}btn-info{% else %}btn-outline-secondary{% endif %}">Sans texte</a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='sans_rattachement', type=filtre, entite=id_entite, archive='actifs') }}"
+             class="btn {% if mode == 'sans_rattachement' %}btn-danger{% else %}btn-outline-secondary{% endif %}">Sans rattachement</a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='archives', type=filtre, entite=id_entite, archive='archives') }}"
+             class="btn {% if mode == 'archives' %}btn-dark{% else %}btn-outline-secondary{% endif %}">Archives</a>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2 ui-primary-actions">
+        <a href="/documents/importer" class="btn btn-primary btn-sm">
+          <i class="bi bi-upload me-1"></i>Importer
+        </a>
+        
+        {% if nb_imports_auto_non_revus %}
+        <a href="{{ url_for('parametres.parametres_import_auto') }}"
+           class="btn btn-outline-danger btn-sm"
+           title="Documents entrés automatiquement en base, à vérifier">
+          <i class="bi bi-robot me-1"></i>Imports automatiques
+          <span class="badge bg-danger ms-1" data-testid="badge-documents-imports-auto-non-revus">
+            {{ nb_imports_auto_non_revus }}
+          </span>
+        </a>
+        {% endif %}
+        <a href="{{ nav_url('documents.documents_ajouter') }}" class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter manuel
+        </a>
+        <a href="{{ url_for('documents.documents_archivage', vue_fiche='lecture') }}"
+           class="btn btn-outline-secondary btn-sm"
+           title="Archiver les documents anciens">
+          <i class="bi bi-archive me-1"></i>Archivage
+        </a>
+      </div>
+    </div>
+
+    {% if carte_interne %}<details class="fiche-section"><summary>Filtres et recherche — {{ mode_labels.get(mode, mode) }}</summary>{% endif %}
+    <div class="row g-2 align-items-end ui-filter-form">
+      <div class="col-12 col-xl-7">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Scope</label>
+        <div class="d-flex flex-wrap gap-1" aria-label="Scope documentaire">
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', archive=fa, mode=mode) }}"
+             class="btn btn-sm {% if not filtre %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+            Tous
+          </a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', type='locataire', archive=fa, mode=mode) }}"
+             class="btn btn-sm {% if filtre=='locataire' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+            <i class="bi bi-person me-1"></i>Locataires
+          </a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', type='bien', archive=fa, mode=mode) }}"
+             class="btn btn-sm {% if filtre=='bien' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+            <i class="bi bi-houses me-1"></i>Biens
+          </a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', type='artisan', archive=fa, mode=mode) }}"
+             class="btn btn-sm {% if filtre=='artisan' %}btn-warning{% else %}btn-outline-secondary{% endif %}">
+            <i class="bi bi-tools me-1"></i>Artisans
+          </a>
+          <a href="{{ url_for('documents_liste', vue_fiche='lecture', type='regularisation', archive=fa, mode=mode) }}"
+             class="btn btn-sm {% if filtre=='regularisation' %}btn-info{% else %}btn-outline-secondary{% endif %}">
+            <i class="bi bi-receipt me-1"></i>Regularisation
+          </a>
+        </div>
+      </div>
+      <form class="col-12 col-md-6 col-xl-5" method="get">
+        {% if filtre %}<input type="hidden" name="type" value="{{ filtre }}">{% endif %}
+        <input type="hidden" name="archive" value="{{ fa }}">
+        <input type="hidden" name="mode" value="{{ mode }}">
+        {% if not filtre %}
+          <label class="form-label form-label-sm mb-1 fw-semibold">Societe</label>
+          <select name="entite" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">Toutes les sociétés</option>
+            {% for s in societes %}
+              <option value="{{ s['id_societe'] }}" {% if id_entite == s['id_societe'] %}selected{% endif %}>
+                {{ s['nom_societe'] }}
+              </option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <label class="form-label form-label-sm mb-1 fw-semibold">Entite</label>
+          <select name="entite" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">Toutes</option>
+            {% if filtre == 'locataire' %}
+              {% for l in locataires %}
+                <option value="{{ l['id_locataire'] }}" {% if id_entite == l['id_locataire'] %}selected{% endif %}>
+                  {{ l['identite_complete'] }}
+                </option>
+              {% endfor %}
+            {% elif filtre in ['bien', 'assurance', 'regularisation'] %}
+              {% for b in biens %}
+                <option value="{{ b['id_bien'] }}" {% if id_entite == b['id_bien'] %}selected{% endif %}>
+                  {{ b['adresse_complete'] }}
+                </option>
+              {% endfor %}
+            {% elif filtre == 'artisan' %}
+              {% for a in artisans %}
+                <option value="{{ a['id_artisan'] }}" {% if id_entite == a['id_artisan'] %}selected{% endif %}>
+                  {{ a['nom'] }}{% if a['metier'] %} ({{ a['metier'] }}){% endif %}
+                </option>
+              {% endfor %}
+            {% elif filtre == 'societe' %}
+              {% for s in societes %}
+                <option value="{{ s['id_societe'] }}" {% if id_entite == s['id_societe'] %}selected{% endif %}>
+                  {{ s['nom_societe'] }}
+                </option>
+              {% endfor %}
+            {% endif %}
+          </select>
+        {% endif %}
+      </form>
+      <form method="get" action="/recherche/documents"
+            class="col-12 col-xl-7 mt-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">
+          <i class="bi bi-search me-1"></i>Recherche dans le texte
+        </label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white border-end-0 text-muted">
+            <i class="bi bi-search"></i>
+          </span>
+          <input type="text" name="q" class="form-control border-start-0 ps-0"
+                 placeholder="Rechercher un bail, une facture, un nom..."
+                 value="{{ request.args.get('q', '') }}"
+                 autocomplete="off">
+          <button type="submit" class="btn btn-outline-primary">Rechercher</button>
+        </div>
+      </form>
+      <div class="col-12 col-xl-auto ms-xl-auto mt-2">
+        <a href="/recherche/documents" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-search me-1"></i>Recherche documentaire
+        </a>
+      </div>
+    </div>
+
+    <div class="ui-filter-summary" data-testid="documents-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtre or id_entite or fa != 'actifs' or afficher_archives or mode != 'tous' %}
+        {% if mode != 'tous' %}
+          <span class="ui-filter-pill">Mode: {{ mode_labels.get(mode, mode) }}</span>
+        {% endif %}
+        {% if filtre %}
+          <span class="ui-filter-pill">Scope: {{ type_labels.get(filtre, filtre) }}</span>
+        {% endif %}
+        {% if id_entite %}
+          <span class="ui-filter-pill">Entite: {{ filtre_documents.entite or id_entite }}</span>
+        {% endif %}
+        {% if fa != 'actifs' %}
+          <span class="ui-filter-pill">Vue: {{ archive_labels.get(fa, fa) }}</span>
+        {% elif afficher_archives %}
+          <span class="ui-filter-pill">Vue: archives legacy</span>
+        {% endif %}
+        <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='tous', archive='actifs') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Documents actifs - tous scopes</span>
+      {% endif %}
+    </div>
+    {% if carte_interne %}</details>{% endif %}
+  </div>
+</div>
+
+
+{% if docs %}
+<div class="card ui-table-card">
+  <div class="card-header d-flex justify-content-between align-items-start gap-2">
+    <div>
+      <div class="fw-semibold">Resultats</div>
+      <div class="text-muted small">
+        {{ pg.debut }}-{{ pg.fin }} sur {{ pg.total }} document{{ 's' if pg.total > 1 }}
+        - {{ mode_labels.get(mode, mode) }}{% if filtre %} / {{ type_labels.get(filtre, filtre) }}{% endif %}
+      </div>
+    </div>
+    <a href="{{ nav_url('documents.documents_ajouter') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Ajouter manuel
+    </a>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="documents-table-responsive">
+    <table class="table table-hover mb-0 sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Type</th>
+          <th data-col="1">Concernant</th>
+          <th data-col="2">Nom fichier</th>
+          <th data-col="3">Émission</th>
+          <th data-col="4">Expiration</th>
+          <th data-col="5">Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for d in docs %}
+        
+        
+        {% set is_niveau3 = d.get('chemin_fichier_absolu') and not d.get('chemin_fichier') %}
+        {% set has_chemin = d.get('chemin_fichier') or d.get('chemin_fichier_absolu') %}
+        {% set preview_source = ((d.get('chemin_fichier_absolu') or d.get('chemin_fichier') or d.get('nom_affiche') or d.get('nom_fichier') or '') | lower) %}
+        {% set is_pdf_preview = preview_source.endswith('.pdf') %}
+        {% set is_image_preview = preview_source.endswith('.jpg') or preview_source.endswith('.jpeg') or preview_source.endswith('.png') or preview_source.endswith('.gif') or preview_source.endswith('.webp') %}
+        {% set can_preview = has_chemin and (is_pdf_preview or is_image_preview) %}
+        
+        {% if is_niveau3 %}
+          {% set url_telecharger = url_for('documents.documents_telecharger_niveau3', id_document=d['id_document']) %}
+          {% set url_apercu_inline = url_for('documents.documents_apercu_niveau3', id_document=d['id_document']) %}
+        {% else %}
+          {% set url_telecharger = url_for('documents_telecharger', id_document=d['id_document']) %}
+          {% set url_apercu_inline = url_telecharger %}
+        {% endif %}
+        {% set nb_biens_lies = d.get('nb_biens_lies', 0) | int %}
+        {% set nb_locataires_lies = d.get('nb_locataires_lies', 0) | int %}
+        {% set a_liaison_nn = (nb_biens_lies + nb_locataires_lies) > 0 %}
+        {% set liaison_directe_resolue = d.get('liaison_directe_resolue', 0) | int %}
+        {% set types_liens_biens = d.get('types_liens_biens') or '' %}
+        {% set document_datee = d.get('document_datee', 1) | int %}
+        {% set ocr_disponible = d.get('ocr_disponible') %}
+        {% if d.get('source_dl') %}
+          {% set type_lien_lisible = 'Source fiche locataire' %}
+        {% elif a_liaison_nn %}
+          {% set type_lien_lisible = 'Liaison N-N' %}
+        {% elif liaison_directe_resolue %}
+          {% set type_lien_lisible = 'Rattachement direct' %}
+        {% else %}
+          {% set type_lien_lisible = 'Rattachement a verifier' %}
+        {% endif %}
+        {% if d.get('source_dl') %}
+          {% set provenance_lisible = 'Fiche locataire' %}
+        {% elif is_niveau3 %}
+          {% set provenance_lisible = 'Indexation niveau 3' %}
+        {% elif d.get('chemin_fichier') %}
+          {% set provenance_lisible = 'Upload application' %}
+        {% else %}
+          {% set provenance_lisible = 'Source non renseignee' %}
+        {% endif %}
+        <tr data-document-row="{{ d['id_document'] }}">
+          <td>
+            <span class="badge bg-light text-dark border">
+              {% if d['type_entite'] == 'locataire' %}
+                <i class="bi bi-person me-1 text-primary"></i>
+              {% elif d['type_entite'] == 'bien' %}
+                <i class="bi bi-houses me-1 text-success"></i>
+              {% elif d['type_entite'] == 'artisan' %}
+                <i class="bi bi-tools me-1 text-warning"></i>
+              {% elif d['type_entite'] == 'assurance' %}
+                <i class="bi bi-shield-check me-1 text-danger"></i>
+              {% elif d['type_entite'] == 'regularisation' %}
+                <i class="bi bi-receipt me-1 text-info"></i>
+              {% endif %}
+              {{ d['type_document'] }}
+            </span>
+            {% if d.get('source_dl') %}
+              <span class="badge bg-primary ms-1" title="Document issu de la fiche locataire">Fiche loc.</span>
+            {% endif %}
+            
+            {% if d.get('import_auto_non_revu') %}
+              <span class="badge bg-warning text-dark ms-1"
+                    title="Document créé par l'import automatique, non revu manuellement"
+                    data-testid="badge-import-auto-non-revu">
+                <i class="bi bi-robot me-1"></i>Importé auto
+              </span>
+            {% endif %}
+          </td>
+          
+          
+          {% set concernant_libelle = d['libelle_entite'] or d.get('nom_societe_via_nn') or d['id_entite'] or '—' %}
+          <td title="{{ concernant_libelle }}">
+            <div class="fw-semibold">{{ concernant_libelle|truncate(40) }}</div>
+            <div class="small text-muted">
+              <span class="me-2">Lien: {{ type_lien_lisible }}{% if types_liens_biens %} ({{ types_liens_biens }}){% endif %}</span>
+              {% if a_liaison_nn and not d.get('source_dl') %}
+                <span class="me-2">({{ nb_biens_lies }} bien{{ 's' if nb_biens_lies > 1 }}, {{ nb_locataires_lies }} locataire{{ 's' if nb_locataires_lies > 1 }})</span>
+              {% endif %}
+            </div>
+            <div class="small text-muted">Source: {{ provenance_lisible }}</div>
+          </td>
+          <td>
+            {% if has_chemin %}
+              <a href="{{ url_apercu_inline }}"
+                 target="_blank" rel="noopener" class="text-decoration-none"
+                 title="{{ d.get('nom_lisible') or d['nom_affiche'] or d['nom_fichier'] or 'Ouvrir dans un nouvel onglet' }}">
+                <i class="bi bi-box-arrow-up-right me-1"></i>{{ (d.get('nom_lisible') or d['nom_affiche'] or d['nom_fichier'] or 'Fichier')|truncate(72) }}
+              </a>
+            {% elif d['nom_fichier'] %}
+              <span class="text-muted small" title="{{ d.get('nom_lisible') or d['nom_fichier'] }}"><i class="bi bi-file-earmark me-1"></i>{{ (d.get('nom_lisible') or d['nom_fichier'])|truncate(72) }}</span>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          
+          <td class="text-muted small ui-date">
+            {% if d['date_emission'] %}
+              {% set date_emission = d['date_emission'] %}
+              {% if date_emission|length == 10 and '-' in date_emission %}
+                {{ date_emission[8:10] }}/{{ date_emission[5:7] }}/{{ date_emission[0:4] }}
+              {% else %}
+                {{ date_emission }}
+              {% endif %}
+            {% elif d.get('annee_document') %}
+              <span title="Année du document (date exacte non renseignée)">{{ d['annee_document'] }}</span>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            {% if d.get('validite_dpe') %}
+              {% if d.validite_dpe.echeance %}
+                <span class="ui-date">{{ d.validite_dpe.echeance.strftime('%d/%m/%Y') }}</span>
+                <div class="small text-muted">Échéance temporelle retenue</div>
+              {% else %}
+                <span class="text-warning">Date du DPE à qualifier</span>
+              {% endif %}
+              {% if d.date_expiration %}<div class="small text-muted">Échéance saisie : {{ d.date_expiration }}</div>{% endif %}
+            {% elif d['date_expiration'] %}
+              {% set date_expiration = d['date_expiration'] %}
+              <span class="ui-date {% if d['statut'] == 'Expiré' %}text-danger fw-semibold{% elif d['statut'] == 'À renouveler' %}text-warning fw-semibold{% endif %}">
+                {% if date_expiration|length == 10 and '-' in date_expiration %}
+                  {{ date_expiration[8:10] }}/{{ date_expiration[5:7] }}/{{ date_expiration[0:4] }}
+                {% else %}
+                  {{ date_expiration }}
+                {% endif %}
+              </span>
+            {% else %}
+              <span class="text-muted">Pas d'expiration</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if d.get('validite_dpe') %}
+              <span class="badge {% if d.validite_dpe.statut == 'valide' %}ui-status-green{% elif d.validite_dpe.statut == 'expire' %}ui-status-red{% else %}ui-status-yellow{% endif %}">
+                DPE temporel {{ 'expiré' if d.validite_dpe.statut == 'expire' else d.validite_dpe.statut }}
+              </span>
+              <div class="small text-muted" title="{{ d.validite_dpe.motif }}">Statut saisi : {{ d.statut or '—' }}</div>
+            {% else %}
+            <span class="badge {% if d['statut']=='Valide' %}ui-status-green{% elif d['statut']=='À renouveler' %}ui-status-yellow{% elif d['statut']=='Expiré' %}ui-status-red{% else %}ui-status-gray{% endif %}">
+              {{ d['statut'] }}
+            </span>
+            {% endif %}
+            {% if d.get('archive')|int == 1 %}
+              <span class="badge ui-status-gray mt-1">Archive</span>
+            {% endif %}
+            {% if not d.get('source_dl') and document_datee == 0 %}
+              <span class="badge ui-status-yellow mt-1">Sans date</span>
+            {% endif %}
+            {% if not d.get('source_dl') and ocr_disponible is not none and (ocr_disponible|int) == 0 %}
+              <span class="badge ui-status-yellow mt-1">Sans texte</span>
+            {% endif %}
+            {% if not d.get('source_dl') and not a_liaison_nn and not liaison_directe_resolue %}
+              <span class="badge ui-status-red mt-1">Lien a verifier</span>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            <div class="row-actions">
+            
+            
+            {% if can_preview %}
+              <button type="button"
+                      class="btn btn-sm btn-outline-secondary btn-action js-document-preview"
+                      data-bs-toggle="modal"
+                      data-bs-target="#documentPreviewModal"
+                      data-document-id="{{ d['id_document'] }}"
+                      data-document-name="{{ d.get('nom_lisible') or d['nom_affiche'] or d['nom_fichier'] or 'Fichier' }}"
+                      data-document-type="{{ d['type_document'] }}"
+                      data-document-url="{{ url_apercu_inline }}"
+                      data-preview-kind="{% if is_pdf_preview %}pdf{% else %}image{% endif %}"
+                      title="Apercu du document"
+                      aria-label="Apercu du document">
+                <i class="bi bi-eye"></i>
+              </button>
+            {% endif %}
+            {% if has_chemin %}
+              <a href="{{ url_telecharger }}"
+                 class="btn btn-sm btn-outline-primary btn-action"
+                 title="Telecharger le document"
+                 aria-label="Telecharger le document">
+                <i class="bi bi-download"></i>
+              </a>
+            {% endif %}
+            {% if not d.get('source_dl') %}
+              <a href="{{ nav_url('documents.documents_modifier', vue_fiche='lecture', id_document=d['id_document']) }}"
+                 class="btn btn-sm btn-outline-primary btn-action" title="Consulter la fiche" aria-label="Consulter la fiche">
+                <i class="bi bi-pencil"></i>
+              </a>
+            {% endif %}
+            
+            {% if d['statut'] == 'Archive' and not d.get('source_dl') %}
+              <form data-carte-formulaire="document:desarchiver:{{ d['id_document'] }}" data-carte-etat-saisie="propre" method="post"
+                    action="{{ url_for('documents_desarchiver', id_document=d['id_document']) }}"
+                    class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-success btn-action" title="Desarchiver"
+                        aria-label="Desarchiver ce document">
+                  <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+              </form>
+            {% endif %}
+            <form data-carte-formulaire="document:supprimer:{{ d['id_document'] }}" data-carte-etat-saisie="propre" method="post"
+                  action="{{ url_for('documents_supprimer', id_document=d['id_document']) }}"
+                  onsubmit="return confirm('Archiver ce document ? Il sera déplacé dans les archives et pourra être restauré.')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger btn-action" title="Archiver">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  {% with endpoint='documents_liste', args={'type': filtre, 'entite': id_entite, 'archive': fa, 'mode': mode} %}
+    {% include '_pagination.html' %}
+  {% endwith %}
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body text-center py-5">
+    <i class="bi bi-file-earmark-text display-4 d-block mb-2 text-muted"></i>
+    <div class="fw-semibold">Aucun document ne correspond aux filtres actifs.</div>
+    <div class="text-muted small mt-1">
+      {% if filtre or id_entite or fa != 'actifs' or afficher_archives or mode != 'tous' %}
+        Ajustez les filtres ou revenez a la vue active pour retrouver l'ensemble des pieces.
+      {% else %}
+        Importez un document ou ajoutez une piece manuellement pour alimenter la liste.
+      {% endif %}
+    </div>
+    <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+      <a href="{{ url_for('documents_liste', vue_fiche='lecture', mode='tous', archive='actifs') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+        <i class="bi bi-x-lg me-1"></i>Réinitialiser
+      </a>
+      <a href="/documents/importer" class="btn btn-primary btn-sm">
+        <i class="bi bi-upload me-1"></i>Importer
+      </a>
+      <a href="{{ nav_url('documents.documents_ajouter') }}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-plus-circle me-1"></i>Ajouter manuel
+      </a>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="documentPreviewModal" tabindex="-1" aria-labelledby="documentPreviewModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-1" id="documentPreviewModalLabel">Apercu du document</h5>
+          <div class="text-muted small" id="documentPreviewModalMeta">Selectionnez un document a previsualiser.</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body bg-light">
+        <div id="documentPreviewEmptyState" class="text-center text-muted py-5">
+          <i class="bi bi-file-earmark display-6 d-block mb-2"></i>
+          Aucun apercu charge.
+        </div>
+        <iframe id="documentPreviewFrame"
+                title="Apercu PDF du document"
+                class="w-100 border rounded bg-white d-none"
+                style="min-height: 70vh;"
+                loading="lazy"></iframe>
+        <img id="documentPreviewImage"
+             alt="Apercu du document"
+             class="img-fluid d-none mx-auto rounded border bg-white p-2"
+             style="max-height: 70vh;">
+      </div>
+      <div class="modal-footer">
+        <a id="documentPreviewOpenLink" href="#" target="_blank" rel="noopener" class="btn btn-outline-primary disabled" aria-disabled="true">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Ouvrir dans un nouvel onglet
+        </a>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const modalElement = document.getElementById('documentPreviewModal');
+  if (!modalElement) {
+    return;
+  }
+
+  const titleElement = document.getElementById('documentPreviewModalLabel');
+  const metaElement = document.getElementById('documentPreviewModalMeta');
+  const emptyState = document.getElementById('documentPreviewEmptyState');
+  const frameElement = document.getElementById('documentPreviewFrame');
+  const imageElement = document.getElementById('documentPreviewImage');
+  const openLinkElement = document.getElementById('documentPreviewOpenLink');
+
+  function resetPreview() {
+    titleElement.textContent = 'Apercu du document';
+    metaElement.textContent = 'Selectionnez un document a previsualiser.';
+    emptyState.classList.remove('d-none');
+
+    frameElement.classList.add('d-none');
+    frameElement.removeAttribute('src');
+
+    imageElement.classList.add('d-none');
+    imageElement.removeAttribute('src');
+
+    openLinkElement.setAttribute('href', '#');
+    openLinkElement.classList.add('disabled');
+    openLinkElement.setAttribute('aria-disabled', 'true');
+  }
+
+  modalElement.addEventListener('show.bs.modal', function (event) {
+    resetPreview();
+
+    const trigger = event.relatedTarget;
+    if (!trigger) {
+      return;
+    }
+
+    const documentName = trigger.getAttribute('data-document-name') || 'Document';
+    const documentType = trigger.getAttribute('data-document-type') || 'Type inconnu';
+    const documentUrl = trigger.getAttribute('data-document-url') || '';
+    const previewKind = trigger.getAttribute('data-preview-kind') || '';
+
+    titleElement.textContent = documentName;
+    metaElement.textContent = documentType;
+
+    if (!documentUrl) {
+      return;
+    }
+
+    openLinkElement.setAttribute('href', documentUrl);
+    openLinkElement.classList.remove('disabled');
+    openLinkElement.setAttribute('aria-disabled', 'false');
+    emptyState.classList.add('d-none');
+
+    if (previewKind === 'pdf') {
+      frameElement.src = documentUrl;
+      frameElement.classList.remove('d-none');
+      return;
+    }
+
+    if (previewKind === 'image') {
+      imageElement.src = documentUrl;
+      imageElement.classList.remove('d-none');
+      return;
+    }
+
+    emptyState.classList.remove('d-none');
+  });
+
+  modalElement.addEventListener('hidden.bs.modal', resetPreview);
+});
+</script>
+{% endblock %}

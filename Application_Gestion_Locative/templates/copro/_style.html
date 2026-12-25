@@ -1,0 +1,28 @@
+<style>
+  /* Contrôle du syndic : couleurs = rôles --gl-* de base.html, jamais de valeur en dur. */
+  .sy-pastille, .sy-ecart { display:inline-block; padding:.12rem .6rem; border-radius:999px; font-size:.8rem; font-weight:600; white-space:nowrap; }
+  .sy-pastille-conforme { background:var(--gl-succes); color:var(--gl-sur-succes); }
+  .sy-pastille-arrondi, .sy-ecart-arrondi { background:var(--gl-info); color:var(--gl-sur-info); }
+  .sy-pastille-ecart, .sy-ecart-definitif { background:var(--gl-erreur); color:var(--gl-sur-erreur); }
+  .sy-pastille-verifier, .sy-ecart-provisionnel { background:var(--gl-attention); color:var(--gl-sur-attention); }
+  .sy-pastille-manquante { background:var(--gl-neutre); color:var(--gl-sur-neutre); }
+  .sy-montant { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .sy-tuile { border:1px solid var(--gl-border); border-radius:.5rem; background:var(--gl-surface); padding:.5rem .9rem; min-width:9rem; }
+  .sy-tuile .sy-valeur { font-size:1.25rem; font-weight:700; color:var(--gl-text); }
+  .sy-tuile .sy-legende { font-size:.78rem; color:var(--gl-discret); }
+  .sy-tuile-ecart .sy-valeur { color:var(--gl-erreur); }
+  .sy-detail { border:1px solid var(--gl-border); border-radius:.5rem; background:var(--gl-surface); padding:.4rem .8rem; margin-bottom:.5rem; }
+  .sy-detail > summary { cursor:pointer; font-weight:600; }
+  .sy-bandeau-ecart { border-left:4px solid var(--gl-erreur); background:var(--gl-surface); color:var(--gl-text); border-radius:.25rem; padding:.5rem .9rem; margin-bottom:.75rem; }
+  .sy-bandeau-provision { border-left:4px solid var(--gl-attention); background:var(--gl-surface); color:var(--gl-text); border-radius:.25rem; padding:.5rem .9rem; margin-bottom:.75rem; }
+  .sy-bandeau-ecart ul, .sy-bandeau-provision ul { margin-bottom:0; }
+  .sy-nouvelle > summary { list-style:none; display:inline-block; cursor:pointer; }
+  .sy-nouvelle > summary::-webkit-details-marker { display:none; }
+  .sy-formulaire { border:1px solid var(--gl-border); border-radius:.5rem; background:var(--gl-surface); padding:.75rem; margin-top:.5rem; }
+  .sy-grille input { width:6rem; }
+  /* Barre « Base de calcul » / exercices : boutons secondaires aux rôles --gl-* (clair et sombre). */
+  html[data-theme] .sy-barre .btn-outline-secondary { --bs-btn-color:var(--gl-text); --bs-btn-bg:transparent; --bs-btn-border-color:var(--gl-border); --bs-btn-hover-color:var(--gl-text); --bs-btn-hover-bg:var(--gl-hover); --bs-btn-hover-border-color:var(--gl-discret); --bs-btn-active-color:var(--gl-text); --bs-btn-active-bg:var(--gl-surface-variante); --bs-btn-active-border-color:var(--gl-discret); }
+  html[data-theme] .sy-barre .btn-secondary { --bs-btn-color:var(--gl-text); --bs-btn-bg:var(--gl-surface-variante); --bs-btn-border-color:var(--gl-discret); --bs-btn-hover-color:var(--gl-text); --bs-btn-hover-bg:var(--gl-surface-variante); --bs-btn-hover-border-color:var(--gl-discret); --bs-btn-active-color:var(--gl-text); --bs-btn-active-bg:var(--gl-surface-variante); --bs-btn-active-border-color:var(--gl-discret); }
+  /* Entêtes de tableau en casse normale sur tout le module (le style commun les met en capitales). */
+  #contenu-principal table th { text-transform:none; letter-spacing:normal; }
+</style>

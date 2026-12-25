@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}TVA comptabilisée{% endblock %}
+{% block page_title %}TVA comptabilisée{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('tva_controle.controle', societe=ctx.id_societe, **({'exercice': ctx.exercice.id_exercice} if ctx.exercice else {})) }}" class="text-decoration-none">Contrôle de la TVA</a></li>
+<li class="breadcrumb-item active" aria-current="page">TVA comptabilisée</li>
+{% endblock %}
+{% block content %}
+{% set page = 'comptabilisee' %}
+{% set avec_exercice = false %}
+{% set ex = {'exercice': ctx.exercice.id_exercice} if ctx.exercice else {} %}
+<div data-testid="tva-comptabilisee" style="max-width:900px">
+  {% include 'tva_entete.html' %}
+  <p class="text-muted small">TVA collectée et TVA déductible d'une période, lues dans le grand livre ou la balance du cabinet. La période peut être un mois, un trimestre ou l'exercice entier ; les périodes d'un exercice ne doivent ni se chevaucher ni laisser de trou.</p>
+  {% if ctx.id_societe %}
+  <form method="post" action="{{ url_for('tva_controle.comptabilisee') }}" class="card card-body mb-4" id="formulaire-comptabilisee" data-testid="formulaire-comptabilisee">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+    <input type="hidden" name="remplace_id" value="{{ remplace_id }}">
+    {% if remplace_id %}<div class="alert alert-info py-2" data-testid="comptabilisee-remplacement">Remplacement de la saisie n° {{ remplace_id }} : la nouvelle ligne fera foi, l'ancienne restera dans l'historique.</div>{% endif %}
+    <div class="row g-2 mb-2">
+      <div class="col-md-3"><label class="form-label" for="cpt-debut">Début de période</label>
+        <input class="form-control" type="date" id="cpt-debut" name="periode_debut" value="{{ champs.periode_debut }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="cpt-fin">Fin de période</label>
+        <input class="form-control" type="date" id="cpt-fin" name="periode_fin" value="{{ champs.periode_fin }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="cpt-collectee">TVA collectée (€)</label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="cpt-collectee" name="collectee" value="{{ champs.collectee }}" autocomplete="off" required></div>
+      <div class="col-md-3"><label class="form-label" for="cpt-deductible">TVA déductible (€)</label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="cpt-deductible" name="deductible" value="{{ champs.deductible }}" autocomplete="off" required></div>
+    </div>
+    <div class="mb-3"><label class="form-label" for="cpt-origine">Origine</label>
+      <input class="form-control" type="text" id="cpt-origine" name="origine" value="{{ champs.origine }}" maxlength="200" autocomplete="off" placeholder="par exemple : grand livre du cabinet"></div>
+    <div><button type="submit" class="btn btn-success">{{ 'Enregistrer le remplacement' if remplace_id else 'Enregistrer' }}</button></div>
+  </form>
+
+  <h2 class="h5">TVA comptabilisée saisie</h2>
+  {% if not lignes %}
+  <div class="alert alert-info" role="status">Aucune TVA comptabilisée saisie pour cette société.</div>
+  {% else %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="liste-comptabilisee">
+        <thead><tr><th>Période</th><th class="text-end">Collectée</th><th class="text-end">Déductible</th><th class="text-end">TVA</th><th>Origine</th><th></th></tr></thead>
+        <tbody>
+          {% for l in lignes %}
+          <tr data-testid="ligne-comptabilisee" data-id="{{ l.id }}" data-en-vigueur="{{ '1' if l.id in ids_en_vigueur else '0' }}"{% if l.id not in ids_en_vigueur %} class="text-muted"{% endif %}>
+            <td>{{ date_fr(l.periode_debut) }} au {{ date_fr(l.periode_fin) }}</td>
+            <td class="text-end">{{ euros(l.collectee_centimes) }}</td>
+            <td class="text-end">{{ euros(l.deductible_centimes) }}</td>
+            <td class="text-end">{{ euros(l.collectee_centimes - l.deductible_centimes) }}</td>
+            <td>{{ l.origine }}</td>
+            <td class="text-end">
+              {% if l.annule_id %}<span class="small" data-testid="comptabilisee-annulation">annulation du n° {{ l.annule_id }} : {{ l.motif_annulation }}</span>
+              {% elif l.id in ids_annules %}<span class="small">annulée</span>
+              {% elif l.id in ids_en_vigueur %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tva_controle.comptabilisee', societe=ctx.id_societe, remplace=l.id, **ex) }}">Remplacer</a>
+              <form method="post" action="{{ url_for('tva_controle.comptabilisee') }}" class="d-flex flex-wrap gap-1 justify-content-end mt-1" data-testid="formulaire-annulation-comptabilisee">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="id_ligne" value="{{ l.id }}">
+                <input class="form-control form-control-sm w-auto" type="text" name="motif" maxlength="200" value="{{ annulation.motif if annulation.id == l.id|string else '' }}" placeholder="Motif de l'annulation" aria-label="Motif de l'annulation" autocomplete="off" required>
+                <button type="submit" class="btn btn-sm btn-outline-danger">Annuler cette saisie</button>
+              </form>
+              {% else %}<span class="small">remplacée</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

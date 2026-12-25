@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+{% block title %}Journal d'audit{% endblock %}
+{% block content %}
+{% from '_sections_globales.html' import section_globale with context %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <div>
+    {% if not (carte_interne and fiche_contexte) %}<h2 class="mb-0"><i class="bi bi-journal-text"></i> Journal d'audit</h2>{% endif %}
+    
+    <a href="{{ url_for('parametres.journal_actions_auto_page') }}" class="small">
+      <i class="bi bi-robot"></i> Voir uniquement les actions automatiques &rarr;
+    </a>
+  </div>
+  
+  {% call section_globale('Purger des entrées du journal') %}
+<form method="POST" action="{{ url_for('journal_purger') }}" id="formPurgerJournal"
+        class="d-flex flex-column align-items-end gap-1" data-carte-formulaire="journal-purger" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <label class="form-label mb-0 small text-muted">Purger &gt;</label>
+      <select name="nb_jours" id="selectNbJoursPurge" class="form-select form-select-sm" style="width:auto">
+        <option value="365">1 an</option>
+        <option value="180">6 mois</option>
+        <option value="90">3 mois</option>
+      </select>
+      <button type="submit" id="btnPurgerJournal" class="btn btn-sm btn-outline-danger" disabled>
+        Purger
+      </button>
+    </div>
+    <div class="small text-muted" id="apercuNbEntreesPurge">Chargement du nombre d'entrées concernées…</div>
+    <div class="form-check">
+      <input type="checkbox" name="confirmation_purge_journal" value="1"
+             class="form-check-input" id="confirmationPurgeJournal">
+      <label class="form-check-label small" for="confirmationPurgeJournal" id="labelConfirmationPurgeJournal">
+        Je confirme la suppression définitive de ces entrées du journal — cette action est irréversible.
+      </label>
+    </div>
+  </form>
+{% endcall %}
+
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card text-center border-primary">
+      <div class="card-body py-3">
+        <h4 class="card-title text-primary mb-0">{{ stats.actions_aujourdhui }}</h4>
+        <p class="text-muted small mb-0">Actions aujourd'hui</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card text-center border-info">
+      <div class="card-body py-3">
+        <h4 class="card-title text-info mb-0">{{ stats.actions_mois }}</h4>
+        <p class="text-muted small mb-0">Actions ce mois</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-secondary">
+      <div class="card-body py-3">
+        {% if stats.derniere_action %}
+        <div class="fw-semibold small">{{ stats.derniere_action.description }}</div>
+        <div class="text-muted small">{{ stats.derniere_action.date_action }}</div>
+        {% else %}
+        <span class="text-muted small">Aucune action enregistrée</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if stats.par_type %}
+<div class="mb-3">
+  {% for item in stats.par_type %}
+  <span class="badge bg-secondary me-1">{{ item.type_action }} ({{ item.nb }})</span>
+  {% endfor %}
+  <small class="text-muted ms-2">30 derniers jours</small>
+</div>
+{% endif %}
+
+
+<div class="card ui-filter-card mb-3">
+  <div class="card-body">
+<form class="row g-2 align-items-end ui-filter-form" method="GET">
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Entité</label>
+    <select name="entite_type" class="form-select form-select-sm">
+      <option value="">Toutes entités</option>
+      {% for e in ['locataire','bien','societe','flux','bail','document','quittance','systeme'] %}
+      <option value="{{ e }}" {% if filtre_entite == e %}selected{% endif %}>{{ e|capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Action</label>
+    <select name="type_action" class="form-select form-select-sm">
+      <option value="">Toutes actions</option>
+      {% for a in ['creation','modification','suppression','envoi_email','generation_bail',
+                   'signature_bail','revision_loyer','sortie','renouvellement_bail',
+                   'rapprochement','retour_arriere','backup'] %}
+      <option value="{{ a }}" {% if filtre_action == a %}selected{% endif %}>
+        {{ a|replace('_',' ')|capitalize }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Du</label>
+    <input type="date" name="date_debut" class="form-control form-control-sm"
+           value="{{ filtre_date_debut }}">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small mb-1">Au</label>
+    <input type="date" name="date_fin" class="form-control form-control-sm"
+           value="{{ filtre_date_fin }}">
+  </div>
+  <div class="col-md-1">
+    <label class="form-label small mb-1">Limite</label>
+    
+    <input type="number" name="limite" class="form-control form-control-sm"
+           value="{{ filtre_limite }}" min="10" step="1">
+  </div>
+  <div class="col-md-1">
+    <label class="form-label small mb-1">&nbsp;</label>
+    <button type="submit" class="btn btn-sm btn-primary w-100">
+      <i class="bi bi-funnel"></i> Filtrer
+    </button>
+  </div>
+  <div class="col-md-1">
+    <label class="form-label small mb-1">&nbsp;</label>
+    <a href="{{ url_for('journal_audit_page') }}" class="btn btn-sm btn-outline-secondary w-100">
+      Réinitialiser
+    </a>
+  </div>
+</form>
+<div class="ui-filter-summary" data-testid="journal-audit-filtres-actifs">
+  <span class="ui-filter-summary-label">Filtres actifs</span>
+  {% if filtre_entite %}
+    <span class="ui-filter-pill">Entite : {{ filtre_entite|capitalize }}</span>
+  {% endif %}
+  {% if filtre_action %}
+    <span class="ui-filter-pill">Action : {{ filtre_action|replace('_',' ')|capitalize }}</span>
+  {% endif %}
+  {% if filtre_date_debut %}
+    <span class="ui-filter-pill">Depuis : {{ filtre_date_debut }}</span>
+  {% endif %}
+  {% if filtre_date_fin %}
+    <span class="ui-filter-pill">Jusqu'a : {{ filtre_date_fin }}</span>
+  {% endif %}
+  {% if recherche %}
+    <span class="ui-filter-pill">Recherche : {{ recherche }}</span>
+  {% endif %}
+  {% if not filtre_entite and not filtre_action and not filtre_date_debut and not filtre_date_fin and not recherche %}
+    <span class="ui-filter-pill">Tous les evenements</span>
+  {% endif %}
+</div>
+  </div>
+</div>
+
+
+{% with endpoint='journal_audit_page', args={
+     'entite_type': filtre_entite or None,
+     'type_action': filtre_action or None,
+     'date_debut': filtre_date_debut or None,
+     'date_fin': filtre_date_fin or None,
+     'limite': filtre_limite} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+
+{% if entries %}
+
+<div class="small text-muted mb-2" data-testid="journal-audit-total-reel">
+  Affichage des {{ pg.total }} dernière(s) entrée(s) sur <strong>{{ total_reel }}</strong> au total.
+  {% if total_reel > pg.total %}
+  <span class="ms-1">
+    Élargir la limite (actuellement {{ filtre_limite }}) :
+    <a href="{{ url_for('parametres.journal_audit_page', entite_type=filtre_entite or None, type_action=filtre_action or None, date_debut=filtre_date_debut or None, date_fin=filtre_date_fin or None, q=recherche or None, limite=200, page=1) }}">200</a> ·
+    <a href="{{ url_for('parametres.journal_audit_page', entite_type=filtre_entite or None, type_action=filtre_action or None, date_debut=filtre_date_debut or None, date_fin=filtre_date_fin or None, q=recherche or None, limite=500, page=1) }}">500</a> ·
+    <a href="{{ url_for('parametres.journal_audit_page', entite_type=filtre_entite or None, type_action=filtre_action or None, date_debut=filtre_date_debut or None, date_fin=filtre_date_fin or None, q=recherche or None, limite=1000, page=1) }}">1000</a> ·
+    <a href="{{ url_for('parametres.journal_audit_page', entite_type=filtre_entite or None, type_action=filtre_action or None, date_debut=filtre_date_debut or None, date_fin=filtre_date_fin or None, q=recherche or None, limite=total_reel, page=1) }}">Toutes</a>
+  </span>
+  {% endif %}
+</div>
+<div class="card ui-table-card">
+<div class="table-responsive ui-table-scroll" data-testid="journal-audit-table-responsive">
+  <table class="table table-sm table-striped table-hover align-middle">
+    <thead class="table-dark">
+      <tr>
+        <th style="width:150px">Date</th>
+        <th style="width:120px">Action</th>
+        <th style="width:100px">Entité</th>
+        <th style="width:140px">ID</th>
+        <th>Description</th>
+        <th style="width:150px">Retour</th>
+        <th style="width:110px">IP</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in entries %}
+      <tr>
+        <td><small class="text-muted ui-date">{{ e.date_action }}</small></td>
+        <td>
+          {% if e.type_action == 'creation' %}
+            <span class="badge ui-status-green">Création</span>
+          {% elif e.type_action == 'modification' %}
+            <span class="badge bg-primary">Modification</span>
+          {% elif e.type_action == 'suppression' %}
+            <span class="badge ui-status-red">Suppression</span>
+          {% elif e.type_action == 'envoi_email' %}
+            <span class="badge bg-info text-dark">Email</span>
+          {% elif e.type_action == 'generation_bail' %}
+            <span class="badge bg-secondary">Bail généré</span>
+          {% elif e.type_action == 'signature_bail' %}
+            <span class="badge bg-dark">Bail signé</span>
+          {% elif e.type_action == 'revision_loyer' %}
+            <span class="badge ui-status-yellow">Révision</span>
+          {% elif e.type_action == 'sortie' %}
+            <span class="badge ui-status-red">Sortie</span>
+          {% elif e.type_action == 'renouvellement_bail' %}
+            <span class="badge ui-status-green">Renouvellement</span>
+          {% elif e.type_action == 'backup' %}
+            <span class="badge ui-status-gray">Backup</span>
+          {% elif e.type_action == 'retour_arriere' %}
+            <span class="badge ui-status-yellow">Retour arriere</span>
+          {% else %}
+            <span class="badge ui-status-gray">{{ e.type_action }}</span>
+          {% endif %}
+        </td>
+        <td><small>{{ e.entite_type|capitalize }}</small></td>
+        <td><small class="font-monospace text-muted">{{ e.entite_id }}</small></td>
+        <td>{{ e.description }}</td>
+        <td>
+          {% if e.get('retour_mode_suivi') %}
+          {% set retour = e.get('retour_mode_suivi') %}
+          <div class="row-actions justify-content-start">
+          <form method="post"
+                action="{{ url_for('parametres.journal_retour_mode_suivi', id_action=e.id_action) }}"
+                class="d-inline"
+                onsubmit="return confirm('Restaurer le reglage precedent de mode de suivi ?')" data-carte-formulaire="journal-mode-suivi:{{ e.id_action }}" data-carte-etat-saisie="propre">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="confirmation_retour_mode_suivi" value="1">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <button type="submit"
+                    class="btn btn-sm btn-outline-primary"
+                    title="Restaurer {{ retour.avant_label }}">
+              Revenir a l'ancien reglage
+            </button>
+          </form>
+          </div>
+          {% else %}
+          <span class="text-muted small">-</span>
+          {% endif %}
+        </td>
+        <td><small class="text-muted">{{ e.ip_source }}</small></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+</div>
+<div class="text-muted small">{{ entries|length }} entrée(s) affichée(s)</div>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-journal-x fs-2"></i>
+  <p class="mt-2">Aucune entrée dans le journal pour ces critères.</p>
+</div>
+{% endif %}
+{% with endpoint='journal_audit_page', args={
+     'q': recherche or None,
+     'entite_type': filtre_entite or None,
+     'type_action': filtre_action or None,
+     'date_debut': filtre_date_debut or None,
+     'date_fin': filtre_date_fin or None,
+     'limite': filtre_limite} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Mission R04 (acte 8) : résumé chiffré + case à cocher obligatoire avant purge ──
+(function () {
+  var select = document.getElementById('selectNbJoursPurge');
+  var apercu = document.getElementById('apercuNbEntreesPurge');
+  var checkbox = document.getElementById('confirmationPurgeJournal');
+  var bouton = document.getElementById('btnPurgerJournal');
+  var label = document.getElementById('labelConfirmationPurgeJournal');
+  if (!select || !apercu || !checkbox || !bouton) return;
+
+  var dernierNb = null;
+
+  function dateLimiteAffichee(nbJours) {
+    var d = new Date();
+    d.setDate(d.getDate() - nbJours);
+    var jj = String(d.getDate()).padStart(2, '0');
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var aaaa = d.getFullYear();
+    return jj + '/' + mm + '/' + aaaa;
+  }
+
+  function actualiserApercu() {
+    var nbJours = select.value;
+    apercu.textContent = 'Chargement du nombre d\'entrées concernées…';
+    checkbox.checked = false;
+    checkbox.disabled = true;
+    bouton.disabled = true;
+    dernierNb = null;
+
+    fetch('{{ url_for("parametres.journal_purger_apercu") }}?nb_jours=' + encodeURIComponent(nbJours))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data.ok) {
+          apercu.textContent = 'Impossible de calculer le nombre d\'entrées concernées.';
+          return;
+        }
+        dernierNb = data.nb_entrees;
+        var dateLimite = dateLimiteAffichee(parseInt(nbJours, 10));
+        apercu.textContent = data.nb_entrees + ' entrée(s) antérieure(s) au ' + dateLimite + ' seront concernées.';
+        label.textContent = 'Je confirme la suppression définitive de ' + data.nb_entrees +
+          ' entrée(s) du journal antérieures au ' + dateLimite + ' — cette action est irréversible.';
+        checkbox.disabled = false;
+      })
+      .catch(function () {
+        apercu.textContent = 'Impossible de calculer le nombre d\'entrées concernées (erreur technique).';
+      });
+  }
+
+  checkbox.addEventListener('change', function () {
+    bouton.disabled = !checkbox.checked;
+  });
+  select.addEventListener('change', actualiserApercu);
+  actualiserApercu();
+})();
+</script>
+{% endblock %}

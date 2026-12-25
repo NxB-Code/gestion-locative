@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block title %}Saisir une balance{% endblock %}
+{% block page_title %}Saisir une balance sans fichier{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('comptabilite_import.balances_liste') }}" class="text-decoration-none">Balance</a></li>
+<li class="breadcrumb-item active" aria-current="page">Saisie</li>
+{% endblock %}
+{% block content %}
+<div style="max-width:900px" data-testid="saisie-balance">
+  {% if erreur %}
+  <div class="alert alert-danger" role="alert" data-testid="saisie-balance-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}</div>
+  {% endif %}
+
+  {% if not champs.id_societe %}
+  <form method="get" action="{{ url_for('comptabilite_import.saisie_balance') }}" class="card card-body mb-3">
+    <label class="form-label" for="choix-societe">Pour quelle entité ?</label>
+    <div class="d-flex gap-2">
+      <select name="id_societe" id="choix-societe" class="form-select" required>
+        <option value="">Choisir…</option>
+        {% for s in societes %}<option value="{{ s.id_societe }}">{{ s.nom_societe }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Continuer</button>
+    </div>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('comptabilite_import.saisie_balance') }}" class="card card-body mb-3" id="formulaire-saisie-balance">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="row g-2 mb-3">
+      <div class="col-md-4">
+        <label class="form-label" for="champ-societe">Entité</label>
+        <select name="id_societe" id="champ-societe" class="form-select" required data-testid="champ-societe"
+                onchange="window.location.href='{{ url_for('comptabilite_import.saisie_balance') }}?id_societe=' + encodeURIComponent(this.value) + '&amp;nature=' + encodeURIComponent(document.getElementById('champ-nature').value)">
+          {% for s in societes %}<option value="{{ s.id_societe }}"{% if s.id_societe == champs.id_societe %} selected{% endif %}>{{ s.nom_societe }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label" for="champ-exercice">Exercice</label>
+        <select name="id_exercice" id="champ-exercice" class="form-select" required>
+          <option value="">Choisir…</option>
+          {% for e in exercices %}<option value="{{ e.id_exercice }}"{% if e.id_exercice == champs.id_exercice %} selected{% endif %}>du {{ e.date_debut[8:10] }}/{{ e.date_debut[5:7] }}/{{ e.date_debut[:4] }} au {{ e.date_fin[8:10] }}/{{ e.date_fin[5:7] }}/{{ e.date_fin[:4] }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="champ-nature">Balance de</label>
+        <select name="nature" id="champ-nature" class="form-select">
+          <option value="cloture"{% if champs.nature != 'ouverture' %} selected{% endif %}>clôture</option>
+          <option value="ouverture"{% if champs.nature == 'ouverture' %} selected{% endif %}>bilan d'ouverture</option>
+        </select>
+      </div>
+    </div>
+    <p class="text-muted small mb-2">Recopiez la balance du cabinet : une ligne par compte, montants en euros (1 234,56). Une cellule vide à côté d'un montant vaut 0 ; une ligne entièrement vide est ignorée.</p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle" id="lignes-saisie">
+        <thead><tr><th style="width:130px">Compte</th><th>Libellé</th><th style="width:150px" class="text-end">Débit</th><th style="width:150px" class="text-end">Crédit</th></tr></thead>
+        <tbody>
+          {% for l in lignes %}
+          <tr>
+            <td><input class="form-control form-control-sm" name="compte" value="{{ l[0] }}" inputmode="numeric" autocomplete="off" aria-label="Compte, ligne {{ loop.index }}"></td>
+            <td><input class="form-control form-control-sm" name="libelle" value="{{ l[1] }}" autocomplete="off" aria-label="Libellé, ligne {{ loop.index }}"></td>
+            <td><input class="form-control form-control-sm text-end saisie-montant" name="debit" value="{{ l[2] }}" inputmode="decimal" autocomplete="off" aria-label="Débit, ligne {{ loop.index }}"></td>
+            <td><input class="form-control form-control-sm text-end saisie-montant" name="credit" value="{{ l[3] }}" inputmode="decimal" autocomplete="off" aria-label="Crédit, ligne {{ loop.index }}"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="fw-bold"><td colspan="2" class="text-end">Totaux saisis</td><td class="text-end" id="total-debit">0,00</td><td class="text-end" id="total-credit">0,00</td></tr>
+          <tr><td colspan="2" class="text-end">Écart</td><td colspan="2" class="text-end" id="ecart-saisie">0,00</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-success">Enregistrer la balance</button>
+      <button type="button" class="btn btn-outline-secondary" id="ajouter-lignes">Ajouter 5 lignes</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('comptabilite_import.import_balance', id_societe=champs.id_societe) }}">Importer un fichier</a>
+    </div>
+  </form>
+  <script>
+  (function () {
+    var corps = document.querySelector('#lignes-saisie tbody');
+    if (!corps) { return; }
+    /* MÊMES règles que le serveur (`centimes_depuis_texte`) : 1234,56 · 1234.56 · milliers par groupes de trois (1 234,56),
+       au plus 12 chiffres d'euros, deux décimales au plus, signe en tête. Vide = 0 ; illisible (« 1 2,00 », « 12,3a »)
+       = null, affiché « ? » : jamais lu comme 0. */
+    var LISIBLE_SIMPLE = /^[+-]?\d{1,12}([.,]\d{1,2})?$/;
+    var LISIBLE_MILLIERS = /^[+-]?\d{1,3}([   ]\d{3})+([.,]\d{1,2})?$/;
+    function lire(texte) {
+      var t = String(texte || '').replace(/€/g, '').trim();
+      if (t === '') { return 0; }
+      var mil = LISIBLE_MILLIERS.test(t);
+      if (!LISIBLE_SIMPLE.test(t) && !mil) { return null; }
+      var signe = t.charAt(0) === '-' ? -1 : 1;
+      t = t.replace(/^[+-]/, '').replace(/[   ]/g, '').replace(',', '.');
+      var morceaux = t.split('.');
+      if (morceaux[0].length > 12) { return null; }
+      var centimes = parseInt(morceaux[0], 10) * 100 + parseInt(((morceaux[1] || '') + '00').slice(0, 2), 10);
+      return signe * centimes;
+    }
+    function fr(centimes) {
+      var signe = centimes < 0 ? '-' : '', c = Math.abs(centimes);
+      var entier = String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      return signe + entier + ',' + ('0' + (c % 100)).slice(-2);
+    }
+    function totaux() {
+      var illisible = false, d = 0, c = 0;
+      corps.querySelectorAll('tr').forEach(function (ligne) {
+        var champD = ligne.querySelector('input[name="debit"]'), champC = ligne.querySelector('input[name="credit"]');
+        var vd = lire(champD.value), vc = lire(champC.value);
+        champD.classList.toggle('is-invalid', vd === null);
+        champC.classList.toggle('is-invalid', vc === null);
+        if (vd === null || vc === null) { illisible = true; return; }
+        if (vd < 0 || vc < 0) {
+          /* MÊME règle que le serveur (`_separer_negatifs`) : un montant négatif est reporté dans l'autre colonne ; seul le
+             solde de la ligne compte, les totaux affichés sont donc ceux que le serveur enregistrera. */
+          var solde = vd - vc;
+          vd = solde >= 0 ? solde : 0;
+          vc = solde >= 0 ? 0 : -solde;
+        }
+        d += vd;
+        c += vc;
+      });
+      var ecart = document.getElementById('ecart-saisie');
+      if (illisible) {
+        document.getElementById('total-debit').textContent = '?';
+        document.getElementById('total-credit').textContent = '?';
+        ecart.textContent = '?';
+        ecart.className = 'text-end text-danger';
+        return;
+      }
+      document.getElementById('total-debit').textContent = fr(d);
+      document.getElementById('total-credit').textContent = fr(c);
+      ecart.textContent = fr(d - c);
+      ecart.className = 'text-end ' + (d === c ? 'text-success' : 'text-danger');
+    }
+    function renumeroter() {
+      var noms = {compte: 'Compte', libelle: 'Libellé', debit: 'Débit', credit: 'Crédit'};
+      corps.querySelectorAll('tr').forEach(function (ligne, rang) {
+        ligne.querySelectorAll('input').forEach(function (i) { i.setAttribute('aria-label', noms[i.name] + ', ligne ' + (rang + 1)); });
+      });
+    }
+    corps.addEventListener('input', totaux);
+    document.getElementById('ajouter-lignes').addEventListener('click', function () {
+      var modele = corps.querySelector('tr');
+      for (var k = 0; k < 5; k++) {
+        var ligne = modele.cloneNode(true);
+        ligne.querySelectorAll('input').forEach(function (i) { i.value = ''; i.classList.remove('is-invalid'); });
+        corps.appendChild(ligne);
+      }
+      renumeroter();
+    });
+    totaux();
+  })();
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

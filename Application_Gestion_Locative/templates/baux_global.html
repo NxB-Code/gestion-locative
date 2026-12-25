@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Baux{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+  {% if not (carte_interne and fiche_contexte) %}<h4 class="mb-0"><i class="bi bi-file-earmark-text me-2 text-primary"></i>Baux</h4>{% endif %}
+  <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalNouveauBail">
+    <i class="bi bi-plus-lg me-1"></i>Ajouter un bail
+  </button>
+</div>
+
+
+<div class="modal fade" id="modalNouveauBail" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title"><i class="bi bi-file-earmark-plus me-1"></i>Ajouter un bail</h6>
+        <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">Sélectionnez le locataire concerné :</p>
+        <select id="selectLocataireBail" class="form-select form-select-sm">
+          <option value="">— Choisir un locataire —</option>
+          {% for loc in locataires %}
+          <option value="{{ loc.id_locataire }}">{{ loc.identite_complete }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary btn-sm"
+                onclick="var v=document.getElementById('selectLocataireBail').value; if(v) naviguerDepuisFiche('/locataire/'+encodeURIComponent(v)+'/baux'); else alert('Veuillez sélectionner un locataire.');">
+          <i class="bi bi-arrow-right me-1"></i>Gérer les baux
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if carte_interne %}<details class="fiche-section"><summary>Filtres et indicateurs</summary>{% endif %}
+
+<div class="row g-3 mb-4">
+  {% set statuts = [
+    ('Signé',     'success',  'bi-check-circle-fill',  'Signés actifs'),
+    ('Importé',   'info',     'bi-upload',             'Importés actifs'),
+    ('Brouillon', 'warning',  'bi-pencil-square',      'Brouillons'),
+    ('Remplacé',  'secondary','bi-archive-fill',       'Archivés'),
+  ] %}
+  {% for st, color, icon, label in statuts %}
+  <div class="col-6 col-md-3">
+    <a href="{{ nav_url('baux_global') }}?statut={{ st }}"
+       class="text-decoration-none">
+      <div class="card border-{{ color }} h-100">
+        <div class="card-body py-3 text-center">
+          <i class="bi {{ icon }} text-{{ color }} fs-4"></i>
+          <div class="fw-bold fs-4 mt-1">{{ stats.get(st, 0) }}</div>
+          <div class="small text-muted">{{ label }}</div>
+        </div>
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+
+<div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
+  <a href="{{ nav_url('baux_global') }}"
+     class="btn btn-sm {{ 'btn-primary' if not statut_filtre else 'btn-outline-primary' }}">
+    Tous
+  </a>
+  {% for st, color, icon, label in [
+      ('Signé','success','','Signés'),
+      ('Importé','info','','Importés'),
+      ('Brouillon','warning','','Brouillons'),
+      ('Remplacé','secondary','','Archivés'),
+  ] %}
+  <a href="{{ nav_url('baux_global') }}?statut={{ st }}"
+     class="btn btn-sm {{ 'btn-' + color if statut_filtre == st else 'btn-outline-' + color }}">
+    {{ label }}
+    {% if stats.get(st, 0) %}
+      <span class="badge bg-white text-{{ color }} ms-1">{{ stats.get(st, 0) }}</span>
+    {% endif %}
+  </a>
+  {% endfor %}
+</div>
+
+{% with endpoint='baux_global', args={'q': recherche, 'statut': statut_filtre} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+{% if carte_interne %}</details>{% endif %}
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if baux %}
+    <table class="table table-hover mb-0 sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Locataire</th>
+          <th data-col="1">Bien</th>
+          <th data-col="2">Version</th>
+          <th data-col="3">Type</th>
+          <th data-col="4">Statut</th>
+          <th data-col="5">Date début</th>
+          <th data-col="6">Date fin</th>
+          <th data-col="7">Signé le</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in baux %}
+        {% set alerte_expiration = b['date_fin'] and b['date_fin'] <= (today_date[:7] + '-' + '01')|replace('-01','-' + '%02d'|format((today_date[8:]|int + 90))) %}
+        {% set statut_bail = b['statut'] or '' %}
+        <tr class="{{ 'table-success' if statut_bail in ['Signé','Signe','Actif','En cours'] else ('table-warning' if statut_bail=='Brouillon' else ('table-info' if statut_bail in ['Importé','Importe'] else '')) }}">
+          <td>
+            <a href="{{ nav_url('baux_liste', id_locataire=b['id_locataire']) }}"
+               class="text-decoration-none fw-semibold">
+              {{ b['identite_complete'] or b['id_locataire'] }}
+            </a>
+          </td>
+          <td class="small text-muted">{{ b['adresse_complete'] or b['id_bien_affecte'] or '—' }}</td>
+          <td><strong>v{{ b['version'] }}</strong></td>
+          <td>
+            {% if b['type_bail'] == 'Nouveau' %}<span class="badge bg-primary">Nouveau</span>
+            {% elif b['type_bail'] == 'Renouvellement' %}<span class="badge bg-info text-dark">Renouvellement</span>
+            {% elif b['type_bail'] == 'Importé' %}<span class="badge bg-secondary">Importé</span>
+            {% else %}<span class="badge bg-secondary">{{ b['type_bail'] }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if b['statut'] == 'Brouillon' %}<span class="badge bg-warning text-dark">Brouillon</span>
+            {% elif statut_bail in ['Signé','Signe','Actif','En cours'] %}<span class="badge bg-success">{{ statut_bail }}</span>
+            {% elif statut_bail in ['Importé','Importe'] %}<span class="badge bg-info text-dark">Importé</span>
+            {% elif statut_bail in ['Remplacé','Remplace','Renouvelé','Renouvele'] %}<span class="badge bg-secondary">{{ statut_bail }}</span>
+            {% elif statut_bail in ['Expiré','Expire'] %}<span class="badge bg-danger">Expiré</span>
+            {% endif %}
+          </td>
+          <td data-val="{{ b['date_debut'] or '' }}">{{ b['date_debut'] or '—' }}</td>
+          <td data-val="{{ b['date_fin'] or '' }}">
+            {{ b['date_fin'] or '—' }}
+            {% if b['date_fin'] and b['date_fin'] < today_date %}
+              <span class="badge bg-danger ms-1" title="Bail expiré">Expiré</span>
+            {% elif b['date_fin'] and b['date_fin'] <= (today_date[:8] + '%02d'|format(today_date[8:]|int + 90)) %}
+              <span class="badge bg-warning text-dark ms-1" title="Échéance dans moins de 3 mois">Bientôt</span>
+            {% endif %}
+          </td>
+          <td data-val="{{ b['date_signature'] or '' }}">
+            {% if b['date_signature'] %}
+              <span class="text-success small"><i class="bi bi-check-circle me-1"></i>{{ b['date_signature'] }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td style="white-space:nowrap">
+            <a href="{{ nav_url('baux_liste', id_locataire=b['id_locataire']) }}"
+               class="btn btn-outline-primary btn-action" title="Gérer les baux">
+              <i class="bi bi-folder2-open"></i>
+            </a>
+            {% if b['genere_app'] %}
+            <a href="{{ nav_url('bail_apercu', id_locataire=b['id_locataire']) }}?id_bail={{ b['id_bail'] }}"
+               class="btn btn-outline-secondary btn-action" title="Aperçu" target="_blank">
+              <i class="bi bi-eye"></i>
+            </a>
+            <a href="{{ nav_url('bail_telecharger', id_locataire=b['id_locataire']) }}?id_bail={{ b['id_bail'] }}"
+               class="btn btn-outline-success btn-action" title="Télécharger .docx">
+              <i class="bi bi-file-earmark-word"></i>
+            </a>
+            {% endif %}
+            {% if b['statut'] == 'Brouillon' %}
+            <button type="button" class="btn btn-success btn-action" title="Marquer signé"
+                    data-bs-toggle="modal" data-bs-target="#modalSigner{{ b['id_bail'] }}">
+              <i class="bi bi-pen"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+
+        {% if b['statut'] == 'Brouillon' %}
+        <div class="modal fade" id="modalSigner{{ b['id_bail'] }}" tabindex="-1">
+          <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h6 class="modal-title">Signer — {{ b['identite_complete'] }} v{{ b['version'] }}</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              {% set carte_cle = 'bail_signer:' ~ b.id_bail %}
+<form method="post" action="{{ url_for('bail_signer', id_bail=b['id_bail']) }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body">
+                  <label class="form-label form-label-sm">Date de signature</label>
+                  <input type="date" name="date_signature" class="form-control form-control-sm"
+                         value="{{ today_date }}">
+                </div>
+                <div class="modal-footer py-2">
+                  <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-check-circle me-1"></i>Confirmer
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted text-center py-5">
+      <i class="bi bi-file-earmark-x fs-2 d-block mb-2"></i>
+      Aucun bail{% if statut_filtre %} avec le statut « {{ statut_filtre }} »{% endif %}.
+    </p>
+    {% endif %}
+  </div>
+</div>
+
+{% with endpoint='baux_global', args={'q': recherche, 'statut': statut_filtre} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}

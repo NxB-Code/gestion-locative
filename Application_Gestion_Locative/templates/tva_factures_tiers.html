@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block title %}Factures au nom d'un tiers{% endblock %}
+{% block page_title %}Factures au nom d'un tiers{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('tva_controle.controle', societe=ctx.id_societe, **({'exercice': ctx.exercice.id_exercice} if ctx.exercice else {})) }}" class="text-decoration-none">Contrôle de la TVA</a></li>
+<li class="breadcrumb-item active" aria-current="page">Factures au nom d'un tiers</li>
+{% endblock %}
+{% block content %}
+{% set page = 'tiers' %}
+{% set avec_exercice = false %}
+<div data-testid="tva-tiers" style="max-width:960px">
+  {% include 'tva_entete.html' %}
+  <div data-testid="tva-tiers-corps">
+  {% if ctx.id_societe and not ctx.concernee %}
+  <div class="alert alert-info" role="status" data-testid="tva-non-assujettie">Non assujettie à la TVA : rien à vérifier pour {{ ctx.societe.nom_societe }}.</div>
+  {% elif not ctx.societes %}
+  <div class="alert alert-info" role="status" data-testid="tva-tiers-aucune-societe">Aucune société : rien à vérifier.</div>
+  {% elif ctx.id_societe %}
+  <p class="text-muted small mb-2" data-testid="tva-tiers-regle">La TVA d'une facture au nom d'un tiers n'est pas déductible (R-001), même pour une part de facture répartie : le logiciel compte la dépense TTC. Vérifiez qu'elle n'a pas été déduite sur une CA3 ; si elle l'a été, voyez votre comptable : elle se reverse sur la ligne 15 d'une CA3 suivante (R-095).</p>
+  {% if exploitant %}
+  <p class="text-muted small mb-2" data-testid="tva-tiers-exploitant">Une facture au nom de l'exploitant est au nom de l'entreprise : elle n'est pas « au nom d'un tiers ».</p>
+  {% endif %}
+  <p class="text-muted small mb-3" data-testid="tva-tiers-mention">Le logiciel guide ; il ne dépose ni ne modifie aucune CA3.</p>
+  {% if not lignes %}
+  <div class="alert alert-info" role="status" data-testid="tva-tiers-vide">Aucune dépense de cette société n'est sur une facture au nom d'un tiers.</div>
+  {% else %}
+  <ul class="list-group mb-3" data-testid="tva-tiers-liste">
+    {% for l in lignes %}
+    <li class="list-group-item" id="depense-{{ l.id_depense }}" data-testid="tva-tiers-ligne-{{ l.id_depense }}" data-etat="{{ 'verifiee' if l.verifiee_le else 'a_verifier' }}" data-famille="{{ l.famille }}" data-nature="{{ l.nature }}">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+          <span class="text-muted">{{ date_fr(l.date_depense) if l.date_depense else '—' }}</span>
+          <strong class="ms-2">{{ l.libelle }}</strong>
+          {% if l.fournisseur %}<span class="text-muted ms-2">{{ l.fournisseur }}</span>{% endif %}
+        </div>
+        <div class="text-end">{% if l.montant is none %}<strong data-testid="tva-tiers-montant-{{ l.id_depense }}">montant non renseigné</strong>{% else %}<strong data-testid="tva-tiers-montant-{{ l.id_depense }}">{{ euros(l.montant) }}</strong> <span class="small text-muted">TTC</span>{% endif %}</div>
+      </div>
+      <div class="mt-1 d-flex flex-wrap gap-1 align-items-center">
+        {% if l.verifiee_le %}<span class="badge text-bg-success" data-testid="tva-tiers-etat-{{ l.id_depense }}">Vérifié le {{ date_fr(l.verifiee_le) }}</span>
+        {% else %}<span class="badge text-bg-warning" data-testid="tva-tiers-etat-{{ l.id_depense }}">À vérifier</span>{% endif %}
+        {% if l.famille == 'part' %}<span class="badge text-bg-secondary" data-testid="tva-tiers-repartie-{{ l.id_depense }}">Facture répartie</span>{% endif %}
+        {% if l.nature == 'personne_exploitant' %}<span class="badge text-bg-info" data-testid="tva-tiers-nature-{{ l.id_depense }}">Au nom d'une personne : à vérifier</span>
+        {% else %}<span class="badge text-bg-danger" data-testid="tva-tiers-nature-{{ l.id_depense }}">TVA non déductible</span>{% endif %}
+      </div>
+      {% if l.nature == 'personne_exploitant' %}
+      <div class="small mt-1" data-testid="tva-tiers-exploitant-part-{{ l.id_depense }}">Facture au nom d'une personne : non déductible sauf si c'est l'exploitant lui-même.</div>
+      {% elif l.mention %}
+      <div class="small text-muted mt-1" data-testid="tva-tiers-mention-{{ l.id_depense }}">{{ l.mention }}</div>
+      {% endif %}
+      <div class="d-flex flex-wrap gap-3 align-items-center mt-2">
+        <form method="post" action="{{ url_for('tva_controle.tiers') }}" class="m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+          <input type="hidden" name="id_depense" value="{{ l.id_depense }}">
+          {% if l.verifiee_le %}
+          <input type="hidden" name="geste" value="annuler">
+          <button type="submit" class="btn btn-sm btn-outline-secondary" data-testid="tva-tiers-annuler-{{ l.id_depense }}">Annuler la vérification</button>
+          {% else %}
+          <input type="hidden" name="geste" value="verifier">
+          <button type="submit" class="btn btn-sm btn-success" data-testid="tva-tiers-verifier-{{ l.id_depense }}">{{ "Vérifié : c'est l'exploitant, ou TVA non déduite" if l.nature == 'personne_exploitant' else "Vérifié : TVA non déduite ou reversée" }}</button>
+          {% endif %}
+        </form>
+        {% if l.famille == 'part' %}
+        <a href="{{ url_for('factures_reparties.facture_etat', id_facture=l.id_facture) }}" data-testid="tva-tiers-lien-{{ l.id_depense }}">Facture refaite au nom de la société ? Ouvrir la facture répartie</a>
+        {% else %}
+        <a href="{{ url_for('depenses.depense_modifier', id_depense=l.id_depense) }}" data-testid="tva-tiers-lien-{{ l.id_depense }}">Facture refaite au nom de la société ? Modifier la dépense</a>
+        {% endif %}
+        <span class="small text-muted" data-testid="tva-tiers-lien-aide-{{ l.id_depense }}">seulement si la société est réellement le client de la prestation ; changer le nom sur la facture ne suffit pas</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+  </div>
+</div>
+{% endblock %}

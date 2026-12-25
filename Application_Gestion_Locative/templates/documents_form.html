@@ -1,0 +1,708 @@
+{% extends 'base.html' %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% block title %}{{ action }} un document{% endblock %}
+{% block page_title %}{{ action }} un document{% endblock %}
+{% block content %}
+
+{% if carte_interne and action == 'Modifier' %}
+<div class="fiche-resume mb-3">
+  <strong>{{ doc.get('nom_affiche') or doc.get('nom_fichier') or doc['id_document'] }}</strong>
+  <span class="ms-2">{{ doc.get('type_document') or 'Type à préciser' }} · {{ doc.get('statut') }}</span>
+  <p class="small mb-0">{{ doc['id_document'] }} · {{ doc.get('date_emission') or 'Date à préciser' }}</p>
+  {% if doc.get('chemin_fichier') %}
+  <a href="{{ url_for('documents.documents_telecharger', id_document=doc['id_document']) }}" target="_blank" rel="noopener noreferrer">Ouvrir le fichier</a>
+  {% elif doc.get('chemin_fichier_absolu') %}
+  <a href="{{ url_for('documents.documents_apercu_niveau3', id_document=doc['id_document']) }}" target="_blank" rel="noopener noreferrer">Aperçu du fichier</a>
+  <a href="{{ url_for('documents.documents_telecharger_niveau3', id_document=doc['id_document']) }}" target="_blank" rel="noopener noreferrer">Télécharger</a>
+  {% endif %}
+</div>
+<details id="document-edition" class="fiche-section" data-fiche-edition {% if fiche_mode != 'lecture' %}open{% endif %}>
+  <summary>Modifier le document et ses rattachements</summary>
+{% endif %}
+{% if action == 'Modifier' and fiche_mode == 'lecture' and doc %}
+{% set bouton_dep = bouton_depense_document(doc) %}
+{% if bouton_dep %}
+<p class="mb-3">
+  {% if bouton_dep.id_depense %}
+  <a class="btn btn-outline-primary" data-testid="document-bouton-depense" href="{{ url_for('depense_modifier', id_depense=bouton_dep.id_depense) }}">Voir la dépense</a>
+  {% else %}
+  <a class="btn btn-outline-primary" data-testid="document-bouton-depense" href="{{ url_for('depense_ajouter', depuis_document=doc['id_document']) }}">Créer la dépense depuis ce document</a>
+  {% endif %}
+</p>
+{% endif %}
+{% set bouton_syn = bouton_controle_syndic(doc) %}
+{% if bouton_syn %}
+<p class="mb-3">
+  {% if bouton_syn.deja %}
+  <a class="btn btn-outline-secondary" data-testid="document-bouton-controle" href="{{ url_for('copro.voir_appel' if bouton_syn.genre == 'appel' else 'copro.voir_releve', **({'id_appel': bouton_syn.deja} if bouton_syn.genre == 'appel' else {'id_releve': bouton_syn.deja})) }}">{{ 'Voir le contrôle de cet appel' if bouton_syn.genre == 'appel' else 'Voir le contrôle de ce relevé' }}</a>
+  {% else %}
+  <a class="btn btn-outline-secondary" data-testid="document-bouton-controle" href="{{ url_for('copro.depuis_document', id_document=doc['id_document']) }}">{{ 'Contrôler cet appel' if bouton_syn.genre == 'appel' else 'Contrôler ce relevé' }}</a>
+  {% endif %}
+</p>
+{% endif %}
+{% endif %}
+<div class="row g-3 ux-formulaire">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-body">
+
+    
+    <div id="docResumeBandeau" class="card bg-light border-primary mb-3">
+      <div class="card-body py-2 px-3">
+        <div class="row gx-3 small align-items-center">
+          <div class="col-md-auto">
+            <i class="bi bi-file-earmark-text text-primary me-1"></i>
+            <strong>Type :</strong> <span id="resumeType">—</span>
+          </div>
+          <div class="col-md-auto">
+            <i class="bi bi-calendar text-primary me-1"></i>
+            <strong>Date :</strong> <span id="resumeDate">—</span>
+          </div>
+          <div class="col-md-auto">
+            <i class="bi bi-cash-coin text-primary me-1"></i>
+            <strong>Montant :</strong> <span id="resumeMontant">—</span>
+          </div>
+          <div class="col-md-auto">
+            <i class="bi bi-building text-primary me-1"></i>
+            <strong>Société :</strong> <span id="resumeSociete">—</span>
+          </div>
+          <div class="col-md-auto">
+            <i class="bi bi-house-door text-primary me-1"></i>
+            <strong>Bien :</strong> <span id="resumeBien">—</span>
+          </div>
+          <div class="col-md-auto">
+            <i class="bi bi-person text-primary me-1"></i>
+            <strong>Locataire :</strong> <span id="resumeLocataire">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    {% if action == 'Modifier' and import_auto_non_revu %}
+    <div class="alert alert-warning d-flex align-items-center py-2 mb-3"
+         data-testid="alerte-document-import-auto-non-revu">
+      <i class="bi bi-robot me-2 fs-5"></i>
+      <div>
+        <strong>Document créé par l'import automatique, non revu manuellement.</strong>
+        <a href="{{ url_for('parametres.parametres_import_auto') }}" class="ms-1">
+          Voir le journal des imports automatiques
+        </a>
+      </div>
+    </div>
+    {% endif %}
+
+    
+    {% if action == 'Modifier' and auto_filled_info %}
+    <div id="carteAutoFillInfo" class="alert alert-info d-flex justify-content-between align-items-center py-2 mb-3">
+      <div>
+        <i class="bi bi-magic me-1"></i>
+        <strong>{{ auto_filled_info|length }} suggestion{{ 's' if auto_filled_info|length > 1 else '' }}</strong>
+        lue{{ 's' if auto_filled_info|length > 1 else '' }} dans le texte du document, <strong>non enregistrée{{ 's' if auto_filled_info|length > 1 else '' }}</strong>
+        tant que vous ne cliquez pas sur « Appliquer ».
+        <button type="button" class="btn btn-sm btn-link p-0 ms-2"
+                data-bs-toggle="modal" data-bs-target="#modalAutoFillDetail">
+          Voir le détail
+        </button>
+      </div>
+      <button type="button" id="btnResetAutoFill"
+              class="btn btn-sm btn-outline-secondary"
+              title="Revenir aux valeurs enregistrées (annule les suggestions appliquées)">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>Tout réinitialiser
+      </button>
+    </div>
+
+    
+    <div class="modal fade" id="modalAutoFillDetail" tabindex="-1"
+         aria-labelledby="modalAutoFillDetailLabel" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modalAutoFillDetailLabel">
+              <i class="bi bi-magic me-1"></i>Détail de l'auto-remplissage
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+          </div>
+          <div class="modal-body">
+            <p class="text-muted small">
+              Les valeurs suivantes sont des suggestions issues de l'analyse du document. Aucune n'est enregistrée tant que
+              vous ne cliquez pas sur « Appliquer » à côté du champ, puis sur « Modifier ». Vérifiez chaque valeur.
+            </p>
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th>Champ</th>
+                  <th>Valeur suggérée</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for info in auto_filled_info %}
+                <tr>
+                  <td><strong>{{ info.label }}</strong></td>
+                  <td><code>{{ info.valeur }}</code></td>
+                  <td class="text-muted small">{{ info.source }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    
+    <div id="zoneErreursClient"></div>
+
+    <form method="post" action="{{ document_action_url }}" enctype="multipart/form-data" data-form-document="1" data-nav-formulaire="{{ document_cle }}"
+          data-carte-formulaire="{{ document_cle }}" data-carte-etat-saisie="{{ document_etat }}">
+      {% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="retour" value="{{ retour }}">
+      
+      {% if alerte_doublon_document %}
+      <p class="form-check alert alert-warning py-2" data-carte-confirmation data-testid="document-autre-piece"><input class="form-check-input" type="checkbox" name="autre_piece_ok" id="autre_piece_ok" value="1"><label class="form-check-label" for="autre_piece_ok">C'est bien une autre pièce</label></p>
+      {% endif %}
+
+      
+      {% set contexte_ajout_connu = action == 'Ajouter' and rattachement_initial and rattachement_initial.id_entite %}
+      <div class="accordion" id="accordionDocument">
+
+        
+        <div class="accordion-item border-primary mb-2">
+          <h2 class="accordion-header" id="headingRattach">
+            <button class="accordion-button{% if contexte_ajout_connu %} collapsed{% endif %} bg-primary text-white fw-semibold"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#collapseRattach"
+                    aria-expanded="{{ 'false' if contexte_ajout_connu else 'true' }}"
+                    aria-controls="collapseRattach">
+              <i class="bi bi-link-45deg me-2"></i>Rattachements
+            </button>
+          </h2>
+          <div id="collapseRattach"
+               class="accordion-collapse collapse{% if not contexte_ajout_connu %} show{% endif %}"
+               aria-labelledby="headingRattach"
+               data-bs-parent="#accordionDocument">
+            <div class="accordion-body">
+
+              {% if action == 'Ajouter' and rattachement_initial and rattachement_initial.id_entite %}
+              <div id="documentContexteInitial" class="ux-document-context mb-3"
+                   data-context-societe="{{ rattachement_initial.societe or '' }}"
+                   data-context-bien="{{ rattachement_initial.bien or '' }}"
+                   data-context-locataire="{{ rattachement_initial.locataire or '' }}">
+                <span class="fw-semibold">Rattachement :</span>
+                {{ rattachement_initial.type_libelle }} — {{ rattachement_initial.libelle }}
+              </div>
+              {% endif %}
+
+              
+
+              
+              <hr class="my-3">
+              <div class="mb-1">
+                <span class="fw-semibold">
+                  <i class="bi bi-diagram-3 me-2"></i>Rattachements multiples
+                  <small class="text-muted fw-normal">(liaisons N-N)</small>
+                </span>
+              </div>
+
+              
+              <div class="mb-3">
+                <div class="form-check mb-2">
+                  <input class="form-check-input" type="checkbox" id="checkSocieteMulti"{% if societes_liees|length > 1 %} checked{% endif %}>
+                  <label class="form-check-label small" for="checkSocieteMulti">
+                    <i class="bi bi-collection me-1"></i>Sélection multi-sociétés
+                  </label>
+                </div>
+                <label class="form-label fw-semibold mb-1">
+                  <i class="bi bi-building me-1"></i>Société(s)
+                </label>
+                
+                <div id="zoneSocieteSimple"{% if societes_liees|length > 1 %} style="display:none;"{% endif %}>
+                  <select id="societeSimple" class="form-select form-select-sm">
+                    <option value="">— Toutes les sociétés —</option>
+                    {% for s in societes %}
+                      <option value="{{ s['id_societe'] }}"
+                              data-societe-nom-id="{{ s['id_societe'] }}"
+                              data-societe-nom="{{ s['nom_societe'] }}"
+                              {% if societes_liees|length == 1 and societes_liees[0] == s['id_societe'] %}selected{% endif %}>
+                        {{ s['nom_societe'] }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div id="zoneSocieteMulti"{% if societes_liees|length <= 1 %} style="display:none;"{% endif %}>
+                  <div class="border rounded p-2" style="max-height:140px; overflow-y:auto;">
+                    {% for s in societes %}
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox"
+                               name="societes_selection" value="{{ s['id_societe'] }}"
+                               id="socSel_{{ s['id_societe'] }}"
+                               data-societe-nom-id="{{ s['id_societe'] }}"
+                               data-societe-nom="{{ s['nom_societe'] }}"
+                               {% if (request.method == 'POST' and s['id_societe'] in request.form.getlist('societes_selection')) or (societes_liees|length > 1 and s['id_societe'] in societes_liees) %}checked{% endif %}>
+                        <label class="form-check-label small" for="socSel_{{ s['id_societe'] }}">
+                          {{ s['nom_societe'] }}
+                        </label>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </div>
+                <div class="form-text small">
+                  Filtre la liste des biens ci-dessous selon la/les société(s) sélectionnée(s).
+                </div>
+                {% if suggestions and suggestions.get('societe') %}
+                <div class="form-text small" data-suggestion-ligne="societe">
+                  <i class="bi bi-magic"></i> <span class="badge bg-info text-dark">Suggestion</span>
+                  société détectée dans le texte : <strong>{{ suggestions['societe']['libelle'] }}</strong>
+                  <button type="button" class="btn btn-sm btn-link p-0 ms-1"
+                          data-appliquer-suggestion="societe"
+                          data-valeur="{{ suggestions['societe']['valeur'] }}">Appliquer</button>
+                </div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold mb-2">
+                  <i class="bi bi-house-door me-1"></i>Biens associés
+                  {% if liaisons_biens %}
+                    <span class="badge bg-secondary">{{ liaisons_biens|length }}</span>
+                  {% endif %}
+                </label>
+                {% if biens %}
+                  <div id="listeBiensLies" class="border rounded p-2" style="max-height:180px; overflow-y:auto;">
+                    {% set liaisons_biens_ids = liaisons_biens|map(attribute='id_bien')|list %}
+                    {% for b in biens %}
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox"
+                               name="biens_lies" value="{{ b['id_bien'] }}"
+                               id="bienLie_{{ b['id_bien'] }}"
+                               data-societe-id="{{ b['id_societe'] or '' }}"
+                               {% if b['id_bien'] in liaisons_biens_ids %}checked{% endif %}>
+                        <label class="form-check-label" for="bienLie_{{ b['id_bien'] }}">
+                          <strong>{{ b['id_bien'] }}</strong>
+                          {% if b['type_lot'] %}
+                            <small class="text-muted">({{ b['type_lot'] }})</small>
+                          {% endif %}
+                          <br>
+                          <small class="fst-italic text-muted">{{ b['adresse_complete'] }}</small>
+                        </label>
+                      </div>
+                    {% endfor %}
+                  </div>
+                  <div class="form-text">
+                    Cochez les biens concernés par ce document (un document peut couvrir plusieurs biens).
+                  </div>
+                {% else %}
+                  <div class="text-muted fst-italic">Aucun bien disponible.</div>
+                {% endif %}
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-semibold mb-2">
+                  <i class="bi bi-people me-1"></i>Locataires associés
+                  {% if liaisons_locataires %}
+                    <span class="badge bg-secondary">{{ liaisons_locataires|length }}</span>
+                  {% endif %}
+                </label>
+                {% if locataires %}
+                  <div id="listeLocatairesLies" class="border rounded p-2" style="max-height:180px; overflow-y:auto;">
+                    {% set liaisons_loc_ids = liaisons_locataires|map(attribute='id_locataire')|list %}
+                    {% for l in locataires %}
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox"
+                               name="locataires_lies" value="{{ l['id_locataire'] }}"
+                               id="locLie_{{ l['id_locataire'] }}"
+                               data-bien-id="{{ l.get('id_bien_affecte') or '' }}"
+                               {% if l['id_locataire'] in liaisons_loc_ids %}checked{% endif %}>
+                        <label class="form-check-label" for="locLie_{{ l['id_locataire'] }}">
+                          <strong>{{ l['id_locataire'] }}</strong>
+                          <br>
+                          <small class="fst-italic text-muted">{{ l['identite_complete'] }}</small>
+                        </label>
+                      </div>
+                    {% endfor %}
+                  </div>
+                  <div class="form-text">
+                    Cochez les locataires concernés par ce document.
+                  </div>
+                {% else %}
+                  <div class="text-muted fst-italic">Aucun locataire disponible.</div>
+                {% endif %}
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="accordion-item border-info mb-2">
+          <h2 class="accordion-header" id="headingIdentif">
+            <button class="accordion-button{% if not contexte_ajout_connu %} collapsed{% endif %} bg-info text-dark fw-semibold"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#collapseIdentif"
+                    aria-expanded="{{ 'true' if contexte_ajout_connu else 'false' }}"
+                    aria-controls="collapseIdentif">
+              <i class="bi bi-file-earmark-text me-2"></i>Identification
+            </button>
+          </h2>
+          <div id="collapseIdentif"
+               class="accordion-collapse collapse{% if contexte_ajout_connu %} show{% endif %}"
+               aria-labelledby="headingIdentif"
+               data-bs-parent="#accordionDocument">
+            <div class="accordion-body">
+
+              
+              {% if lecture_ia and action == 'Modifier' and doc and doc.get('id_document') %}
+              <div class="mb-3 d-flex flex-column gap-2">
+                <button type="button" id="btnAnalyserGemma"
+                        class="btn btn-outline-info btn-sm align-self-start"
+                        data-document-id="{{ doc['id_document'] }}"
+                        data-bs-toggle="tooltip"
+                        data-bs-placement="top"
+                        title="Analyse IA locale par Gemma (Ollama) — pré-remplit les champs depuis le fichier">
+                  <i class="bi bi-robot me-1"></i>Analyser avec Gemma
+                </button>
+                <div id="zoneGemmaMessage"></div>
+              </div>
+              {% endif %}
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">
+                    Type de document <span class="text-danger">*</span>
+                  </label>
+                  
+                  {% set type_suggere = suggestions.get('type_document') if (action == 'Modifier' and suggestions) else '' %}
+                  <select name="type_document" class="form-select" id="typeDoc" required
+                          {% if type_suggere %}data-suggestion="{{ type_suggere }}"{% endif %}>
+                    <option value=""{% if action == 'Modifier' and not type_document_choisi %} selected{% endif %}>— Choisir —</option>
+                    {% if action == 'Modifier' %}
+                      {% for valeur_hl, libelle_hl, choisie_hl in type_options_hors_liste %}
+                    <option value="{{ valeur_hl }}"{% if choisie_hl %} selected{% endif %}>{{ libelle_hl }}</option>
+                      {% endfor %}
+                    {% elif type_document_effectif_label %}
+                    <option value="{{ type_document_effectif }}" selected>{{ type_document_effectif_label }}</option>
+                    {% endif %}
+                    {% for type_cle, (type_label, types_list) in tous_types.items() %}
+                    <optgroup label="{{ type_label }}" data-for="{{ type_cle }}">
+                      {% for t in types_list %}
+                      <option value="{{ t }}" {% if (type_document_choisi if action == 'Modifier' else type_document_effectif) == t %}selected{% endif %}>{{ t }}</option>
+                      {% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                  </select>
+                  {% if type_suggere %}
+                  <div class="form-text" data-suggestion-ligne="type_document">
+                    <i class="bi bi-magic"></i> <span class="badge bg-info text-dark">Suggestion</span>
+                    {{ type_suggere }}
+                    <button type="button" class="btn btn-sm btn-link p-0 ms-1"
+                            data-appliquer-suggestion="type_document"
+                            data-valeur="{{ type_suggere }}">Appliquer</button>
+                  </div>
+                  {% endif %}
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Fichier</label>
+                  <input type="file" name="fichier" class="form-control"
+                         accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls,.txt">
+                  {% if doc and doc.get('nom_affiche') %}
+                  <div class="form-text text-success">
+                    <i class="bi bi-paperclip me-1"></i>Fichier actuel :
+                    <a href="{{ url_for('documents_telecharger', id_document=doc['id_document']) }}" target="_blank">
+                      {{ doc['nom_affiche'] }}
+                    </a>
+                    <span class="text-muted">(laisser vide pour conserver)</span>
+                  </div>
+                  {% else %}
+                  <div class="form-text">PDF, JPG, PNG, DOCX, XLSX — max {{ taille_max_fichier_mo() }} Mo</div>
+                  {% endif %}
+                </div>
+                {% if not (doc and doc.get('nom_affiche')) %}
+                <div class="col-md-12">
+                  <label class="form-label fw-semibold">Ou référence manuelle (si pas de fichier numérique)</label>
+                  <input type="text" name="nom_fichier" class="form-control"
+                         value="{{ (doc['nom_fichier'] or '') if doc else '' }}"
+                         placeholder="ex: bail_dupont_2024.pdf (classeur physique)">
+                </div>
+                {% endif %}
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="accordion-item border-warning mb-2">
+          <h2 class="accordion-header" id="headingDates">
+            <button class="accordion-button collapsed bg-warning text-dark fw-semibold"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#collapseDates"
+                    aria-expanded="false"
+                    aria-controls="collapseDates">
+              <i class="bi bi-calendar me-2"></i>Dates &amp; statut
+            </button>
+          </h2>
+          <div id="collapseDates"
+               class="accordion-collapse collapse"
+               aria-labelledby="headingDates"
+               data-bs-parent="#accordionDocument">
+            <div class="accordion-body">
+
+              <div class="row g-3">
+                <div class="col-md-4">
+                  
+                  {% set date_suggeree = suggestions.get('date_emission') if (action == 'Modifier' and suggestions) else '' %}
+                  <label class="form-label fw-semibold">
+                    Date d'émission
+                  </label>
+                  <input type="date" name="date_emission" class="form-control"
+                         value="{{ (doc['date_emission'] or '') if doc else '' }}"
+                         {% if date_suggeree %}placeholder="{{ date_suggeree }}" data-suggestion="{{ date_suggeree }}"{% endif %}>
+                  {% if date_suggeree %}
+                  <div class="form-text" data-suggestion-ligne="date_emission">
+                    <i class="bi bi-magic"></i> <span class="badge bg-info text-dark">Suggestion</span>
+                    {{ date_suggeree }}
+                    <button type="button" class="btn btn-sm btn-link p-0 ms-1"
+                            data-appliquer-suggestion="date_emission"
+                            data-valeur="{{ date_suggeree }}">Appliquer</button>
+                  </div>
+                  {% endif %}
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">
+                    Date d'expiration
+                    <i class="bi bi-info-circle text-muted" style="font-size:.85rem"
+                       data-bs-toggle="tooltip"
+                       title="Laisser vide si le document n'expire pas (bail, titre de propriété…)"></i>
+                  </label>
+                  <input type="date" name="date_expiration" class="form-control"
+                         value="{{ (doc['date_expiration'] or '') if doc else '' }}" id="dateExp">
+                  <div class="form-text" id="expirationWarning"></div>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">Statut</label>
+                  
+                  <select name="statut" class="form-select">
+                    {{ options_choix(choix_document['statut']) }}
+                  </select>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="accordion-item border-success mb-2">
+          <h2 class="accordion-header" id="headingFinances">
+            <button class="accordion-button collapsed bg-success text-white fw-semibold"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#collapseFinances"
+                    aria-expanded="false"
+                    aria-controls="collapseFinances">
+              <i class="bi bi-cash-coin me-2"></i>Informations financières
+            </button>
+          </h2>
+          <div id="collapseFinances"
+               class="accordion-collapse collapse"
+               aria-labelledby="headingFinances"
+               data-bs-parent="#accordionDocument">
+            <div class="accordion-body">
+
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">
+                    Montant
+                  </label>
+                  {% set montant_suggere = suggestions.get('montant_euros') if (action == 'Modifier' and suggestions) else '' %}
+                  <div class="input-group">
+                    <input type="number" name="montant_euros" class="form-control"
+                           step="0.01" min="0"
+                           placeholder="{{ montant_suggere or 'ex : 850.00' }}"
+                           {% if montant_suggere %}data-suggestion="{{ montant_suggere }}"{% endif %}
+                           {% if request.method == 'POST' %}
+                           value="{{ request.form.get('montant_euros', '') }}"
+                           {% elif doc and doc.get('montant_cents') is not none %}
+                           value="{{ '%.2f'|format(doc['montant_cents'] / 100) }}"
+                           {% endif %}>
+                    <span class="input-group-text">€</span>
+                  </div>
+                  {% if montant_suggere %}
+                  <div class="form-text" data-suggestion-ligne="montant_euros">
+                    <i class="bi bi-magic"></i> <span class="badge bg-info text-dark">Suggestion</span>
+                    {{ montant_suggere }} €
+                    <button type="button" class="btn btn-sm btn-link p-0 ms-1"
+                            data-appliquer-suggestion="montant_euros"
+                            data-valeur="{{ montant_suggere }}">Appliquer</button>
+                  </div>
+                  {% endif %}
+                  <div class="form-text">Laisser vide si non applicable.</div>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">
+                    N° pièce / référence
+                  </label>
+                  {% set piece_suggeree = suggestions.get('numero_piece') if (action == 'Modifier' and suggestions) else '' %}
+                  <input type="text" name="numero_piece" class="form-control"
+                         maxlength="50"
+                         placeholder="{{ piece_suggeree or 'ex : FAC-2025-001' }}"
+                         {% if piece_suggeree %}data-suggestion="{{ piece_suggeree }}"{% endif %}
+                         {% if doc and doc.get('numero_piece') %}
+                         value="{{ doc['numero_piece'] }}"
+                         {% endif %}>
+                  {% if piece_suggeree %}
+                  <div class="form-text" data-suggestion-ligne="numero_piece">
+                    <i class="bi bi-magic"></i> <span class="badge bg-info text-dark">Suggestion</span>
+                    {{ piece_suggeree }}
+                    <button type="button" class="btn btn-sm btn-link p-0 ms-1"
+                            data-appliquer-suggestion="numero_piece"
+                            data-valeur="{{ piece_suggeree }}">Appliquer</button>
+                  </div>
+                  {% endif %}
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold">
+                    Locataire concerné
+                  </label>
+                  {% set locataire_suggere = suggestions.get('locataire_suggere') if (action == 'Modifier' and suggestions) else none %}
+                  <select name="locataire_suggere" class="form-select"
+                          {% if locataire_suggere %}data-suggestion="{{ locataire_suggere['valeur'] }}"{% endif %}>
+                    <option value="">— Aucun / non applicable —</option>
+                    {% for l in locataires %}
+                      <option value="{{ l['id_locataire'] }}">{{ l['identite_complete'] }}</option>
+                    {% endfor %}
+                  </select>
+                  {% if locataire_suggere %}
+                  <div class="form-text" data-suggestion-ligne="locataire_suggere">
+                    <i class="bi bi-magic"></i> <span class="badge bg-info text-dark">Suggestion</span>
+                    {{ locataire_suggere['libelle'] }}
+                    <button type="button" class="btn btn-sm btn-link p-0 ms-1"
+                            data-appliquer-suggestion="locataire_suggere"
+                            data-valeur="{{ locataire_suggere['valeur'] }}">Appliquer</button>
+                  </div>
+                  {% endif %}
+                  <div class="form-text">Aide à la saisie : ce choix n'est pas enregistré dans la fiche du document.</div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="accordion-item border-secondary mb-2">
+          <h2 class="accordion-header" id="headingNotes">
+            <button class="accordion-button collapsed bg-secondary text-white fw-semibold"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#collapseNotes"
+                    aria-expanded="false"
+                    aria-controls="collapseNotes">
+              <i class="bi bi-sticky me-2"></i>Notes
+            </button>
+          </h2>
+          <div id="collapseNotes"
+               class="accordion-collapse collapse"
+               aria-labelledby="headingNotes"
+               data-bs-parent="#accordionDocument">
+            <div class="accordion-body">
+
+              <div class="mb-3">
+                <label class="form-label fw-semibold">Notes</label>
+                <textarea name="notes" class="form-control" rows="3"
+                          placeholder="Numéro de police, observations…">
+{{- '\n' }}{{ (doc['notes'] or '') if doc else '' }}</textarea>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="d-flex gap-2 mt-3 ux-form-actions">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-check2 me-1"></i>{{ action }}
+        </button>
+        <a href="{{ nav_retour_url or retour or url_for('documents_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+
+    
+    <script type="application/json" id="dataSocietesBiens">{{ societes_biens|tojson }}</script>
+    <script type="application/json" id="dataBiensLocataires">{{ biens_locataires|tojson }}</script>
+
+      </div>
+    </div>
+  </div>
+
+  
+  {% if action == 'Modifier' and doc and doc.get('id_document') %}
+  <div class="col-lg-6">
+    <div class="card sticky-top" style="top:1rem; max-height:calc(100vh - 2rem);">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">
+          <i class="bi bi-eye me-1"></i>Aperçu du document
+        </span>
+        {% if doc.get('chemin_fichier_absolu') %}
+          <a href="{{ url_for('documents.documents_apercu_niveau3', id_document=doc['id_document']) }}"
+             target="_blank" class="btn btn-sm btn-outline-secondary"
+             title="Ouvrir dans un nouvel onglet">
+            <i class="bi bi-box-arrow-up-right"></i>
+          </a>
+        {% endif %}
+      </div>
+      <div class="card-body p-0" style="overflow:hidden;">
+        {% if doc.get('chemin_fichier_absolu') %}
+          
+          <iframe src="{{ url_for('documents.documents_apercu_niveau3', id_document=doc['id_document']) }}"
+                  style="width:100%; height:calc(100vh - 9rem); min-height:480px; border:0;"
+                  title="Aperçu du document"></iframe>
+        {% else %}
+          <div class="text-center text-muted p-5">
+            <i class="bi bi-file-earmark-x" style="font-size:3rem;"></i>
+            <p class="mt-3 mb-1 fw-semibold">Fichier non disponible pour aperçu</p>
+            <p class="mb-0 small">
+              {% if doc.get('nom_fichier') %}
+                Référence&nbsp;: <code>{{ doc['nom_fichier'] }}</code>
+              {% else %}
+                Aucun fichier numérique rattaché à ce document.
+              {% endif %}
+            </p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% if carte_interne and action == 'Modifier' %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+
+// Avertissement expiration (inchangé — Correction UX Form Doc 2026-04-20)
+document.getElementById('dateExp').addEventListener('change', function() {
+  const val  = this.value;
+  const warn = document.getElementById('expirationWarning');
+  if (!val) { warn.textContent = ''; return; }
+  const jours = Math.round((new Date(val) - new Date()) / 86400000);
+  if (jours < 0)       warn.innerHTML = '<span class="text-danger">⚠️ Document déjà expiré !</span>';
+  else if (jours < 30) warn.innerHTML = `<span class="text-warning">⚠️ Expire dans ${jours} jour(s)</span>`;
+  else if (jours < 60) warn.innerHTML = `<span class="text-info">ℹ️ Expire dans ${jours} jour(s)</span>`;
+  else                 warn.innerHTML = `<span class="text-success">✓ Valide encore ${jours} jour(s)</span>`;
+});
+</script>
+
+
+<script src="{{ url_for('static', filename='js/documents_form.js') }}"></script>
+{% endblock %}

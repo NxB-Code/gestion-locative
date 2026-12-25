@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Échéance du bail — {{ loc['identite_complete'] }}{% endblock %}
+{% block page_title %}Échéance du bail{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('locataires.locataires_liste') }}">Locataires</a></li>
+<li class="breadcrumb-item"><a href="{{ nav_url('locataires.locataires_modifier', id_locataire=loc['id_locataire']) }}">{{ loc['identite_complete'] }}</a></li>
+<li class="breadcrumb-item"><a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}">Baux</a></li>
+<li class="breadcrumb-item active">Échéance</li>
+{% endblock %}
+{% block content %}
+
+
+
+<div class="mb-3">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour aux baux
+  </a>{% endif %}
+</div>
+
+{% if not (carte_interne and fiche_contexte) %}<h4 class="mb-3">
+  <i class="bi bi-calendar2-check me-2 text-primary"></i>
+  Échéance du bail — <strong>{{ loc['identite_complete'] }}</strong>
+</h4>{% endif %}
+
+
+{% if bail_actuel %}
+<div class="card mb-4 border-primary" style="max-width:900px">
+  <div class="card-header bg-primary text-white py-2">
+    <i class="bi bi-file-text me-2"></i>
+    <strong>Bail en cours — version {{ bail_actuel['version'] }}</strong>
+    <span class="ms-3 fw-normal small">
+      {{ bail_actuel['date_debut'] or '—' }}
+      {% if bail_actuel['date_fin'] %} → {{ bail_actuel['date_fin'] }}{% endif %}
+    </span>
+  </div>
+  <div class="card-body py-2">
+    <div class="row g-2">
+      <div class="col-md-3">
+        <span class="text-muted small">Loyer HC</span><br>
+        <strong>{{ (loyer_appele or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Charges</span><br>
+        <strong>{{ (bail_actuel['charges_bail'] or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Régime</span><br>
+        <strong>{{ bail_actuel['regime_location'] or '—' }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Statut</span><br>
+        <strong>{{ bail_actuel['statut'] or '—' }}</strong>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-secondary" style="max-width:900px">
+  <i class="bi bi-info-circle me-1"></i>
+  Aucun bail en cours n'a été trouvé pour ce locataire. Créez d'abord le bail
+  initial avec l'assistant « Créer un bail ».
+</div>
+{% endif %}
+
+{% with id_loc_bail=loc['id_locataire'], retour_bail='echeance' %}{% include '_bail_reconstitue.html' %}{% endwith %}
+
+<div class="card mb-4" style="max-width:900px">
+  <div class="card-header fw-semibold py-2">
+    <i class="bi bi-signpost-split me-2"></i>À l'échéance, deux options légales
+  </div>
+  <div class="card-body">
+    <p class="text-muted">
+      À la fin d'un bail d'habitation, la loi prévoit deux façons de poursuivre
+      la location. Voici la différence pour vous aider à choisir :
+    </p>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+          <h6><i class="bi bi-envelope-paper me-1 text-primary"></i>Courrier d'information (reconduction tacite)</h6>
+          <p class="small mb-2">
+            Le bail se poursuit <strong>automatiquement</strong> aux mêmes conditions
+            (art. 10 / 25-7 loi du 6 juillet 1989). Ce courrier est un simple document
+            d'information envoyé au locataire : il <strong>ne crée pas un nouveau bail</strong>
+            et n'est pas obligatoire.
+          </p>
+          <ul class="small text-muted mb-0">
+            <li>Aucune nouvelle version de bail créée.</li>
+            <li>Le loyer reste identique (sauf indexation IRL annuelle).</li>
+            <li>À privilégier si rien ne change.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+          <h6><i class="bi bi-arrow-repeat me-1 text-primary"></i>Renouvellement structuré</h6>
+          <p class="small mb-2">
+            Vous créez une <strong>nouvelle version du bail</strong>, chaînée à la
+            précédente. C'est le bon choix si vous voulez réviser le loyer (indexation IRL)
+            ou modifier une clause.
+          </p>
+          <ul class="small text-muted mb-0">
+            <li>Nouvelle version de bail enregistrée et tracée.</li>
+            <li>Révision de loyer possible (loyer indexé pré-rempli).</li>
+            <li>À privilégier si le loyer ou une clause change.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="alert {{ 'alert-info' if recommandation == 'reconduction' else 'alert-primary' }}" style="max-width:900px">
+  <i class="bi bi-lightbulb me-1"></i>
+  <strong>Suggestion :</strong> {{ recommandation_motif }}
+  {% if irl_ctx and irl_ctx.commercial %}<a href="{{ irl_ctx.lien_references_commerciales }}" class="ms-1">Références du bail commercial</a>{% endif %}
+  <div class="small text-muted mt-1">
+    Ce n'est qu'une suggestion : les deux options restent accessibles ci-dessous.
+    Rien n'est déclenché automatiquement.
+  </div>
+</div>
+
+{% if not eligible_reconduction %}
+<div class="alert alert-warning py-2 small" style="max-width:900px">
+  <i class="bi bi-info-circle me-1"></i>
+  Le courrier de reconduction tacite n'est pas proposé pour l'instant : {{ motif_reconduction }}
+  Le renouvellement structuré reste possible si vous souhaitez formaliser une nouvelle version du bail.
+</div>
+{% endif %}
+
+
+<div class="d-flex flex-wrap gap-3" style="max-width:900px">
+  {% if eligible_reconduction %}
+  <a href="{{ nav_url('baux.acte_reconduction_tacite_apercu', id_locataire=loc['id_locataire']) }}"
+     class="btn {{ 'btn-primary' if recommandation == 'reconduction' else 'btn-outline-primary' }}">
+    <i class="bi bi-envelope-paper me-1"></i>Préparer le courrier d'information
+    {% if recommandation == 'reconduction' %}<span class="badge bg-light text-dark ms-1">recommandé</span>{% endif %}
+  </a>
+  {% endif %}
+  <a href="{{ nav_url('baux.bail_renouveler', id_locataire=loc['id_locataire']) }}"
+     class="btn {{ 'btn-primary' if recommandation == 'renouvellement' else 'btn-outline-primary' }}">
+    <i class="bi bi-arrow-repeat me-1"></i>Renouveler le bail (structuré)
+    {% if recommandation == 'renouvellement' %}<span class="badge bg-light text-dark ms-1">recommandé</span>{% endif %}
+  </a>
+</div>
+
+{% endblock %}

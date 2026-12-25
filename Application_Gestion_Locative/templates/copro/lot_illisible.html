@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import pastille with context %}
+{% block title %}Lot {{ lot.numero_lot }} — {{ lot.nom_copro }} — à vérifier{% endblock %}
+{% block page_title %}Lot {{ lot.numero_lot }} — à vérifier{% endblock %}
+{% block breadcrumb %}<nav aria-label="Retour" class="mb-3 small" data-testid="retour-synthese"><a href="{{ url_for('copro.synthese') }}" class="text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour au contrôle du syndic</a></nav>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+
+<h2 class="h5 mb-3" data-testid="lot-illisible-titre">Lot n° {{ lot.numero_lot }} — {{ lot.nom_copro }}</h2>
+{% if lot.nom_syndic %}<p class="text-muted small" data-testid="lot-illisible-syndic">Syndic : {{ lot.nom_syndic }}</p>{% endif %}
+
+<p class="alert alert-warning" role="status" data-testid="totaux-a-verifier">{% if non_controle %}À vérifier : les montants de ce lot ne sont pas calculés tant que la donnée en cause ne se lit pas.{% else %}À vérifier : les montants de ce lot ne sont pas calculés tant qu'une ligne est illisible.{% endif %}</p>
+
+{% if non_controle %}
+<p class="mb-2" data-testid="lot-non-controle">{{ non_controle }}</p>
+<p><a class="btn btn-sm btn-outline-secondary" href="{{ url_copro }}" data-testid="lot-non-controle-lien">Ouvrir la copropriété</a></p>
+{% endif %}
+
+{% if lignes %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header"><strong>Lignes illisibles</strong> <span class="text-muted small">({{ lignes|length }})</span></div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0" data-testid="lignes-illisibles">
+      <thead class="table-light"><tr><th>Ligne</th><th>Ce qui ne se lit pas</th><th>Pour la corriger</th></tr></thead>
+      <tbody>
+        {% for l in lignes %}
+        <tr data-testid="ligne-illisible-{{ l.cle }}">
+          <td>{{ l.nom }}</td>
+          <td>{{ l.champ }}</td>
+          <td>
+            {% if l.lien %}<a class="btn btn-sm btn-outline-secondary" href="{{ l.lien[0] }}">{{ l.lien[1] }}</a>{% endif %}
+            {% if l.renvoi %}<span class="small text-muted">{{ l.renvoi }}</span>{% endif %}
+            {% if l.suppression %}
+            <form method="post" action="{{ l.suppression[0] }}" class="d-inline" onsubmit='return confirm({{ (l.suppression[1] ~ " ? (" ~ l.suppression[2] ~ ")")|tojson }})'>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-secondary">{{ l.suppression[1] }}</button>
+              <span class="small text-muted">{{ l.suppression[2] }}</span>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

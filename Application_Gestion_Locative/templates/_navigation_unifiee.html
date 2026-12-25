@@ -1,0 +1,36 @@
+<header class="un-header no-print" data-testid="navigation-unifiee">
+  
+  <div class="un-barre">
+  {% include '_lien_retour.html' %}
+  <nav class="un-espaces" aria-label="Espaces du logiciel">
+    {% for groupe in navigation_groupes %}<a href="{{ url_for('parametres.portefeuille_visuel', id_societe=nav_societe_intention|default('')) if groupe.id == 'patrimoine' else nav_url('parametres.espace_navigation', espace=groupe.id, id_societe=nav_societe_intention|default('') if groupe.id != 'reglages' else '') }}"{% if nav_espace_actif == groupe.id %} aria-current="page"{% endif %}>{{ groupe.titre }}</a>{% endfor %}
+  </nav>
+  <div class="un-chrome">
+    <form action="{{ url_for('recherche') }}" method="get" id="searchForm" class="un-recherche" autocomplete="off" role="search">
+      <i class="bi bi-search un-recherche-icone" aria-hidden="true"></i>
+      <input type="text" name="q" id="searchInput" placeholder="Rechercher…" title="Bien, locataire, fonction…" aria-label="Rechercher dans le patrimoine et les fonctions" value="{{ request.args.get('q','') }}" oninput="fetchSuggestions(this.value)" aria-autocomplete="list" aria-expanded="false" aria-controls="searchSuggestions">
+      <div id="searchSuggestions" class="search-suggestions" role="listbox"></div>
+    </form>
+    <details class="un-favoris"><summary>Favoris</summary><nav id="un-favoris-liens" aria-label="Favoris"></nav></details>
+    <button type="button" class="un-theme" data-theme-toggle aria-pressed="true" title="Thème clair"><i class="bi bi-sun" data-theme-toggle-icon aria-hidden="true"></i><span class="visually-hidden" data-theme-toggle-label>Thème clair</span></button>
+  </div>
+  </div>
+  {% set _cov = (couverture_navigation or {}).get('domaines', {}) %}
+  {% set _cov_visibles = [] %}
+  {% for _dom in ['locatif', 'bancaire'] %}{% if _cov.get(_dom, {}).get('statut') in ['partiel', 'hors_perimetre'] %}{% set _ = _cov_visibles.append(_dom) %}{% endif %}{% endfor %}
+  {% if _cov_visibles %}
+  <div class="un-couverture" data-testid="navigation-couverture">
+    {% for _dom in _cov_visibles %}{% set _d = _cov[_dom] %}
+    <span class="un-couverture-ligne" data-testid="nav-couverture-{{ _dom }}" data-nav-domain="{{ _dom }}" data-nav-statut="{{ _d.statut }}" title="{{ _d.message }}"><span class="un-couverture-pastille" aria-hidden="true"></span>{% if _d.statut == 'partiel' %}Suivi {{ _dom }} partiel{% else %}Suivi {{ _dom }} absent{% endif %}</span>
+    {% endfor %}
+    <a class="un-couverture-corriger" href="{{ url_for('parametres.couverture_reelle') }}" title="Corriger le périmètre de suivi">corriger</a>
+  </div>
+  <style>.un-couverture{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 22px;background:var(--un-soft);border-top:1px solid var(--un-line);font-size:12px;color:var(--un-ink)}.un-couverture-ligne{display:inline-flex;align-items:center;gap:6px}.un-couverture-pastille{width:9px;height:9px;border-radius:50%;background:#d9902f}.un-couverture-ligne[data-nav-statut=hors_perimetre] .un-couverture-pastille{background:var(--un-muted)}.un-couverture-corriger{color:var(--un-accent);text-decoration:underline}</style>
+  {% endif %}
+</header>
+<script id="navigation-unifiee-data" type="application/json">{{ navigation_groupes|default([])|tojson }}</script>
+
+{% set _fonctions = {} %}{% for _g in navigation_groupes|default([]) %}{% set _ = _fonctions.update({_g.id: nav_url('parametres.espace_navigation', espace=_g.id) if _g.id == 'patrimoine' else nav_url('parametres.espace_navigation', espace=_g.id, vue='fonctions')}) %}{% endfor %}
+<script id="navigation-menus-data" type="application/json">{{ {'rubriques': navigation_sous_groupes|default({}), 'fonctions': _fonctions}|tojson }}</script>
+
+<template id="navigation-liens-modeles">{% for _g in navigation_groupes|default([]) %}{% for _l in _g.liens %}<a data-un-groupe="{{ _g.id }}" data-un-lien="{{ _l.id }}" href="{{ _l.url }}"{% if _l.precision %} title="{{ _l.precision }}"{% endif %}>{{ _l.libelle }}</a>{% endfor %}{% if _fonctions.get(_g.id) %}<a data-un-groupe="{{ _g.id }}" data-un-fonctions="{{ _g.id }}" href="{{ _fonctions[_g.id] }}">Toutes les fonctions de {{ _g.titre }}</a>{% endif %}{% endfor %}</template>

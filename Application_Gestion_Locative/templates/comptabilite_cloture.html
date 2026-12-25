@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Clôture{% endblock %}
+{% block page_title %}Clôture{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Clôture</li>
+{% endblock %}
+{% block content %}
+
+<div data-testid="cloture" style="max-width:1200px">
+  
+  {% if module_actif('compta_ailleurs') %}
+  <p class="small mb-3 no-print" data-testid="cloture-liens-voisins">
+    <a href="{{ url_for('comptabilite_import.faits_cloture', id_societe=societe.id_societe if societe else None) }}" data-testid="cloture-lien-faits">Faits de clôture</a>
+    <span aria-hidden="true"> · </span>
+    <a href="{{ url_for('comptabilite_import.taxe_fonciere', id_societe=societe.id_societe if societe else None) }}" data-testid="cloture-lien-taxe-fonciere">Taxe foncière</a>
+  </p>
+  {% endif %}
+  <div class="d-flex flex-wrap gap-2 mb-3 no-print" role="group" aria-label="Société" data-testid="cloture-choix-societe">
+    {% for s in societes %}
+    <a class="btn btn-sm {{ 'btn-primary' if societe and s.id_societe == societe.id_societe else 'btn-outline-secondary' }}"
+       href="{{ url_for('comptabilite_import.cloture_liste', id_societe=s.id_societe) }}"{% if societe and s.id_societe == societe.id_societe %} aria-current="page"{% endif %}>{{ s.nom_societe }}</a>
+    {% endfor %}
+  </div>
+
+  {% if not societe %}
+  <div class="alert alert-info" role="status" data-testid="cloture-aucune-societe">Choisissez une société.</div>
+  {% else %}
+  
+  <p class="small mb-3 no-print" data-testid="cloture-comptes-exercices">Créer un exercice ou changer son statut :
+    <a href="{{ url_for('comptabilite.socle_comptes_exercices', id_societe=societe.id_societe) }}" data-testid="cloture-lien-comptes-exercices">Comptes et exercices</a></p>
+  {% if not exercices %}
+  <div class="alert alert-info" role="status" data-testid="cloture-aucun-exercice">Aucun exercice pour cette société : choisissez ou créez l'exercice dans
+    <a class="alert-link" href="{{ url_for('comptabilite.socle_comptes_exercices') }}" data-testid="cloture-lien-exercices">Comptes et exercices</a>.</div>
+  {% else %}
+  <div class="d-flex flex-wrap gap-2 mb-3 no-print" role="group" aria-label="Exercice" data-testid="cloture-choix-exercice">
+    {% for e in exercices %}
+    <a class="btn btn-sm {{ 'btn-primary' if exercice and e.id_exercice == exercice.id_exercice else 'btn-outline-secondary' }}"
+       href="{{ url_for('comptabilite_import.cloture_liste', id_societe=societe.id_societe, id_exercice=e.id_exercice, connaissance_au=arrete or None) }}"{% if exercice and e.id_exercice == exercice.id_exercice %} aria-current="page"{% endif %}>{{ date_fr(e.date_debut) }} au {{ date_fr(e.date_fin) }}</a>
+    {% endfor %}
+  </div>
+  {% if not exercice %}
+  <div class="alert alert-info" role="status" data-testid="cloture-choisir-exercice">Choisissez l'exercice, ou créez-le dans
+    <a class="alert-link" href="{{ url_for('comptabilite.socle_comptes_exercices') }}" data-testid="cloture-lien-exercices">Comptes et exercices</a>.</div>
+  {% else %}
+  <form method="get" action="{{ url_for('comptabilite_import.cloture_liste') }}" class="d-flex flex-wrap gap-2 align-items-end mb-3 no-print" data-testid="formulaire-arrete">
+    <input type="hidden" name="id_societe" value="{{ societe.id_societe }}">
+    <input type="hidden" name="id_exercice" value="{{ exercice.id_exercice }}">
+    <div><label class="form-label small mb-0" for="connaissance_au">Comptes arrêtés le <span class="text-muted">(vide = information complète)</span></label>
+      <input class="form-control form-control-sm" type="date" id="connaissance_au" name="connaissance_au" value="{{ brut_arrete }}"></div>
+    <button type="submit" class="btn btn-sm btn-outline-secondary">Afficher</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()" data-testid="cloture-imprimer">Imprimer la liste pour le cabinet</button>
+  </form>
+  {% if erreur_arrete %}<div class="alert alert-warning py-2" data-testid="cloture-erreur-arrete">{{ erreur_arrete }}</div>
+  {% elif message %}
+  <div class="alert alert-warning" role="status" data-testid="cloture-non-calculee">{{ message }}
+    {% if lien_exercices %}<a class="alert-link ms-2" href="{{ url_for('comptabilite.socle_comptes_exercices') }}" data-testid="cloture-lien-exercices">Ouvrir « Comptes et exercices »</a>{% endif %}</div>
+  {% else %}
+  <h2 class="h5" data-testid="cloture-titre">{{ societe.nom_societe }} : exercice du {{ date_fr(exercice.date_debut) }} au {{ date_fr(exercice.date_fin) }}</h2>
+  <p class="text-muted small mb-3" data-testid="cloture-arrete">Comptes arrêtés le : {% if arrete %}{{ date_fr(arrete) }}{% else %}information complète{% endif %}. Aucune écriture n'est passée : cette liste se compare à ce que le cabinet a passé.</p>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle" data-testid="cloture-liste">
+      <thead><tr><th>Poste</th><th>État</th><th class="text-end">Montant estimé</th><th>Base</th><th>Compte</th><th class="text-end">Solde balance</th><th class="text-end">Écart</th><th>Règle</th><th>Question</th><th>Remarque</th></tr></thead>
+      <tbody>
+        {% for l in lignes %}
+        <tr data-testid="cloture-ligne" data-statut="{{ l.statut }}" data-poste="{{ l.poste }}">
+          <td>{% if l.lien %}<a href="{{ liens[l.lien] }}" data-testid="cloture-lien" data-lien="{{ l.lien }}">{{ l.poste }}</a>{% else %}{{ l.poste }}{% endif %}</td>
+          <td><span class="badge {{ statuts[l.statut][1] }}">{{ statuts[l.statut][0] }}</span></td>
+          <td class="text-end" data-testid="cloture-montant">{% if l.montant_estime_centimes is not none %}{{ euros(l.montant_estime_centimes) }}{% else %}—{% endif %}</td>
+          <td class="small">{{ l.base }}</td>
+          <td>{{ l.compte_propose or '—' }}</td>
+          <td class="text-end" data-testid="cloture-solde">{% if l.solde_balance_centimes is not none %}{{ euros(l.solde_balance_centimes) }}{% elif l.sans_balance %}<span class="small text-muted" data-testid="cloture-sans-balance">pas de balance importée</span>{% else %}—{% endif %}</td>
+          <td class="text-end" data-testid="cloture-ecart">{% if l.ecart_centimes is not none %}{{ euros(l.ecart_centimes) }}{% else %}—{% endif %}</td>
+          <td class="small">{{ l.regle or '—' }}{% if l.degre %} <span class="text-muted">({{ l.degre }})</span>{% endif %}</td>
+          <td class="small">{{ l.question }}</td>
+          <td class="small">{{ l.remarque }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

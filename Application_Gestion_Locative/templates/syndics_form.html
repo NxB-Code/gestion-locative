@@ -1,0 +1,210 @@
+{% extends 'base.html' %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% block title %}{{ action }} un syndic{% endblock %}
+{% block page_title %}{{ action }} un syndic{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('syndics.syndics_liste') }}">Syndics</a></li>
+<li class="breadcrumb-item active">{{ action }}</li>
+{% endblock %}
+{% block content %}
+
+<div style="max-width:860px">
+  {% if carte_interne and fiche_mode == 'lecture' and fiche_tiers_persistant %}{% include '_vc06_tiers_resume.html' %}<details class="fiche-section" data-fiche-edition><summary>Modifier la fiche complète</summary>{% endif %}
+<form method="post" action="{{ fiche_action_url }}" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ fiche_cle }}" data-carte-etat-saisie="{{ fiche_etat_saisie }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="retour" value="{{ retour or '' }}">
+    <input type="hidden" name="id_bien_retour" value="{{ id_bien_retour or '' }}">
+
+    <div class="accordion" id="accordionSyndic">
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-primary text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-syn-identite"
+             aria-expanded="true" aria-controls="collapse-syn-identite" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-buildings me-2"></i>Identite</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-syn-identite" class="collapse show">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-7">
+                <label class="form-label fw-semibold">Nom du cabinet syndic <span class="text-danger">*</span></label>
+                <input type="text" name="nom" class="form-control" required maxlength="200"
+                       placeholder="Ex : Syndicex, Gerimmo, syndic benevole Residence..."
+                       value="{{ syndic['nom'] if syndic and syndic['nom'] is not none else '' }}">
+              </div>
+              <div class="col-md-5">
+                <label class="form-label fw-semibold">Type de syndic</label>
+                <select name="forme_juridique" class="form-select">
+                  {{ options_choix(choix['forme_juridique']) }}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">N° SIRET</label>
+                <input type="text" name="siret" class="form-control" maxlength="20"
+                       placeholder="14 chiffres"
+                       value="{{ syndic['siret'] if syndic and syndic['siret'] is not none else '' }}">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">N° carte professionnelle G</label>
+                <input type="text" name="numero_carte_pro_g" class="form-control" maxlength="50"
+                       placeholder="Carte G - gestion immobiliere"
+                       value="{{ syndic['numero_carte_pro_g'] if syndic and syndic['numero_carte_pro_g'] is not none else '' }}">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">N° registre national des coproprietes</label>
+                <input type="text" name="numero_registre_copros" class="form-control" maxlength="20"
+                       placeholder="Format AB12345"
+                       value="{{ syndic['numero_registre_copros'] if syndic and syndic['numero_registre_copros'] is not none else '' }}">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Statut</label>
+                <select name="statut" class="form-select">
+                  {{ options_choix(choix['statut']) }}
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Date debut relation</label>
+                <input type="date" name="date_debut_relation" class="form-control"
+                       min="{{ plancher_date() }}"
+                       value="{{ syndic['date_debut_relation'] if syndic and syndic['date_debut_relation'] is not none else '' }}">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Date fin relation</label>
+                <input type="date" name="date_fin_relation" class="form-control"
+                       value="{{ syndic['date_fin_relation'] if syndic and syndic['date_fin_relation'] is not none else '' }}">
+                <div class="form-text">Laisser vide si relation en cours.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-info text-dark d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-syn-contact"
+             aria-expanded="false" aria-controls="collapse-syn-contact" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-person-lines-fill me-2"></i>Contact &amp; Coordonnees</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-syn-contact" class="collapse{% if request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Gestionnaire d'immeuble dedie</label>
+                <input type="text" name="contact_principal" class="form-control" maxlength="200"
+                       placeholder="Nom de votre interlocuteur"
+                       value="{{ syndic['contact_principal'] if syndic and syndic['contact_principal'] is not none else '' }}">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Fonction / Titre</label>
+                <input type="text" name="contact_fonction" class="form-control" maxlength="100"
+                       placeholder="Ex : Gestionnaire de copropriete"
+                       value="{{ syndic['contact_fonction'] if syndic and syndic['contact_fonction'] is not none else '' }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Telephone</label>
+                <input type="tel" name="telephone" class="form-control"
+                       placeholder="06 00 00 00 00"
+                       value="{{ syndic['telephone'] if syndic and syndic['telephone'] is not none else '' }}">
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">Email</label>
+                <input type="email" name="email" class="form-control"
+                       placeholder="exemple08@example.invalid"
+                       value="{{ syndic['email'] if syndic and syndic['email'] is not none else '' }}">
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-semibold">Adresse postale</label>
+                <input type="text" name="adresse" class="form-control" maxlength="300"
+                       placeholder="N° rue, ville, code postal"
+                       value="{{ syndic['adresse'] if syndic and syndic['adresse'] is not none else '' }}">
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">URL portail extranet copropriete</label>
+                <input type="url" name="portail_url" class="form-control" maxlength="300"
+                       placeholder="https://extranet.syndicex.fr"
+                       value="{{ syndic['portail_url'] if syndic and syndic['portail_url'] is not none else '' }}">
+                <div class="form-text">Extranet Syndicex, Gerimmo, Syndifictif, etc.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Identifiant portail</label>
+                <input type="text" name="portail_identifiant" class="form-control" maxlength="100"
+                       placeholder="Login de connexion"
+                       value="{{ syndic['portail_identifiant'] if syndic and syndic['portail_identifiant'] is not none else '' }}">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-success text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-syn-honoraires"
+             aria-expanded="false" aria-controls="collapse-syn-honoraires" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-currency-euro me-2"></i>Honoraires</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-syn-honoraires" class="collapse{% if request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-5">
+                <label class="form-label fw-semibold">Honoraires forfaitaires syndic (EUR/an)</label>
+                <input type="number" name="honoraires_syndic_annuel_centimes" class="form-control"
+                       step="0.01" min="0"
+                       placeholder="Ex : 1200.00"
+                       value="{{ request.form.get('honoraires_syndic_annuel_centimes', '') if request.method == 'POST' else ((syndic['honoraires_syndic_annuel_centimes'] / 100)|round(2) if syndic and syndic.get('honoraires_syndic_annuel_centimes') is not none else '') }}">
+                <div class="form-text">Saisir en euros. Stocke en centimes.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item">
+        <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-syn-notes"
+             aria-expanded="false" aria-controls="collapse-syn-notes" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-journal-text me-2"></i>Notes</span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-syn-notes" class="collapse{% if request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <label class="form-label fw-semibold">Notes libres</label>
+            <textarea name="notes" class="form-control" rows="4"
+                      placeholder="Informations particulieres, historique de la relation...">{{ syndic['notes'] if syndic and syndic['notes'] is not none else '' }}</textarea>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="ux-form-actions d-flex gap-2 flex-wrap mt-3">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check2 me-1"></i>{{ action }}
+      </button>
+      {% if syndic and syndic.get('id_syndic') %}
+        <a href="{{ nav_url('syndics.syndic_detail', id_syndic=syndic['id_syndic']) }}"
+           class="btn btn-outline-secondary">Annuler</a>
+      {% else %}
+        <a href="{{ nav_url('syndics.syndics_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+      {% endif %}
+    </div>
+  </form>
+{% if carte_interne and fiche_mode == 'lecture' and fiche_tiers_persistant %}</details>{% endif %}
+</div>
+
+{% endblock %}

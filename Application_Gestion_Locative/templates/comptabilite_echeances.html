@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block title %}Calendrier des échéances{% endblock %}
+{% block page_title %}Calendrier des échéances{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Calendrier des échéances</li>
+{% endblock %}
+{% block content %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('comptabilite.calendrier_echeances') }}" class="row g-2 align-items-end" data-testid="echeances-filtre">
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="ech-millesime">Millésime</label>
+        <select id="ech-millesime" name="millesime" class="form-select form-select-sm">
+          {% for m in millesimes %}
+            <option value="{{ m }}" {% if m == millesime %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label small mb-1" for="ech-societe">Entité</label>
+        <select id="ech-societe" name="id_societe" class="form-select form-select-sm">
+          <option value="">Toutes les entités</option>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>{{ s.nom_societe }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary btn-sm">Afficher</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<p class="text-muted small mb-3">
+  Dates tirées du référentiel des entités. Une date « à confirmer » n'a pas de source sûre.
+  Le logiciel ne dépose aucune déclaration et n'envoie rien au cabinet.
+</p>
+
+{% if message %}
+  <div class="alert alert-warning border" role="alert" data-testid="echeances-message">{{ message }}</div>
+{% endif %}
+{% if probleme %}
+  <div class="alert alert-warning border" role="alert" data-testid="echeances-probleme">{{ probleme }}</div>
+{% elif donnees %}
+
+  {% if not donnees.etabli %}
+    <div class="alert alert-info border" role="status" data-testid="echeances-non-etabli">
+      Le calendrier de {{ donnees.millesime }} n'est pas encore établi à partir du référentiel : aucune date n'est affichée.
+    </div>
+  {% endif %}
+
+  {% if not donnees.nb_societes_actives %}
+    <p class="text-muted" data-testid="echeances-aucune-societe">Aucune société active : créez une société pour voir son calendrier.</p>
+  {% endif %}
+
+  {% for e in donnees.entites %}
+  <section class="card mb-3" data-entite="{{ e.cle }}">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <strong>{{ e.nom }}</strong>
+      <a class="small ms-auto" href="{{ url_for('comptabilite.declarations_deposees_vue', id_societe=e.id_societe) }}">Déclarations déposées</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr><th>Échéance</th><th>Date limite</th><th>État</th><th>Dépôt</th><th>Précision</th></tr>
+        </thead>
+        <tbody>
+        {% for l in e.lignes %}
+          <tr data-echeance="{{ l.id }}">
+            <td data-champ="echeance">{{ l.echeance }}
+              <div class="small text-muted">{{ l.formulaire }} · {{ l.id }}{% if l.date_ref %} · {{ l.date_ref }}{% endif %}</div>
+            </td>
+            <td data-champ="date">{{ l.date_fr }}</td>
+            <td data-champ="statut"><span class="badge {% if l.statut == 'certaine' %}bg-success{% elif l.statut == 'probable' %}bg-primary{% elif l.statut == 'sans_objet' %}bg-light text-muted border{% else %}bg-secondary{% endif %}">{{ l.statut_libelle }}</span></td>
+            <td data-champ="depot" data-etat="{{ l.depot_code }}">{% if l.depot_code in ('registre', 'referentiel') %}<span class="badge bg-success">{{ l.depot }}</span>{% elif l.depot_code in ('a_venir', 'delai_teleprocedure') %}<span class="badge bg-secondary">{{ l.depot }}</span>{% elif l.depot_code == 'non_enregistre' %}<span class="badge bg-warning text-dark">{{ l.depot }}</span>{% else %}{{ l.depot }}{% endif %}</td>
+            <td data-champ="precision" class="small">{{ l.precision }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endfor %}
+
+  {% for s in donnees.sans_calendrier %}
+  
+  <section class="card mb-3" data-societe="{{ s.id_societe }}" data-testid="societe-sans-calendrier" data-motif="{{ s.motif }}">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <strong>{{ s.nom }}</strong>
+    </div>
+    <div class="card-body">
+      <p class="mb-2" data-champ="motif">Le logiciel n'établit pas le calendrier de cette société : {{ s.texte_motif }}. Aucune échéance n'est affichée pour elle.</p>
+      <a class="small" href="{{ url_for('societes.societes_modifier', id_societe=s.id_societe) }}" data-testid="societe-sans-calendrier-lien">Ouvrir la fiche de la société</a>
+    </div>
+  </section>
+  {% endfor %}
+{% endif %}
+
+{% endblock %}

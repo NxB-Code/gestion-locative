@@ -1,0 +1,86 @@
+
+
+
+{% macro justif_revision(id_unique, rev, cap_texte="Loi Pouvoir d'Achat (dispositif temporaire)") %}
+  {% if rev.val_ref and rev.val_last and rev.loyer_base and rev.nouveau_loyer %}
+  {% set plafonne = rev.plafonne_irl or rev.plafonne_encadrement %}
+  <span class="d-inline-block">
+    <a href="#justif-rev-{{ id_unique }}" role="button"
+       class="badge text-decoration-none {% if plafonne %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}"
+       data-bs-toggle="collapse" aria-expanded="false" aria-controls="justif-rev-{{ id_unique }}"
+       title="Voir le détail du calcul de la révision">
+      <i class="bi bi-calculator me-1"></i>Détail du calcul
+      <i class="bi bi-chevron-down ms-1" style="font-size:.7rem"></i>
+    </a>
+    <div class="collapse mt-1" id="justif-rev-{{ id_unique }}">
+      <div class="card card-body py-2 px-3 small border-secondary-subtle" style="max-width:520px">
+        <div class="font-monospace">
+          {{ rev.loyer_base|montant_fr }}
+          × ({{ "%.2f"|format(rev.val_last) }} ÷ {{ "%.2f"|format(rev.val_ref) }})
+          =
+          {% if plafonne and rev.nouveau_loyer_theorique %}
+            <span class="text-decoration-line-through text-muted">{{ rev.nouveau_loyer_theorique|montant_fr }}</span>
+            → <strong>{{ rev.nouveau_loyer|montant_fr }}</strong>
+          {% else %}
+            <strong>{{ rev.nouveau_loyer|montant_fr }}</strong>
+          {% endif %}
+        </div>
+        {% if rev.plafonne_irl and not rev.is_commercial %}
+          <div class="text-warning-emphasis mt-1">
+            <i class="bi bi-shield-exclamation me-1"></i>Plafonné à +{{ "%.1f"|format(rev.variation_pct) }} % —
+            {{ cap_texte }}
+          </div>
+        {% endif %}
+        {% if rev.plafonne_encadrement %}
+          <div class="text-warning-emphasis mt-1">
+            <i class="bi bi-exclamation-triangle me-1"></i>Plafonné — encadrement zone tendue
+            (loyer max légal : {{ rev.nouveau_loyer|montant_fr }}).
+          </div>
+        {% endif %}
+        <div class="text-muted border-top pt-1 mt-1">
+          <i class="bi bi-info-circle me-1"></i>Loyer HC × (indice nouveau ÷ indice de référence).
+        </div>
+      </div>
+    </div>
+  </span>
+  {% endif %}
+{% endmacro %}
+
+{% macro badge_calcule(id_unique, libelle="Calculé automatiquement", lignes=[], formule=none, estimation=false) %}
+<span class="d-inline-block">
+  <a href="#detail-calc-{{ id_unique }}" role="button"
+     class="badge text-decoration-none {% if estimation %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}"
+     data-bs-toggle="collapse" aria-expanded="false" aria-controls="detail-calc-{{ id_unique }}"
+     title="Cliquez pour voir le détail du calcul">
+    {% if estimation %}
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ libelle }}
+    {% else %}
+      <i class="bi bi-calculator me-1"></i>{{ libelle }}
+    {% endif %}
+    <i class="bi bi-chevron-down ms-1" style="font-size:.7rem"></i>
+  </a>
+  <div class="collapse mt-1" id="detail-calc-{{ id_unique }}">
+    <div class="card card-body py-2 px-3 small {% if estimation %}border-warning{% else %}border-secondary-subtle{% endif %}" style="max-width:480px">
+      {% if estimation %}
+        <div class="text-warning fw-semibold mb-1">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>Estimation forfaitaire — à vérifier
+        </div>
+      {% endif %}
+      {% if lignes %}
+        <ul class="mb-1 ps-3">
+          {% for ligne in lignes %}
+            <li>{{ ligne }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="text-muted fst-italic">Détail indisponible.</div>
+      {% endif %}
+      {% if formule %}
+        <div class="text-muted border-top pt-1 mt-1">
+          <i class="bi bi-info-circle me-1"></i>{{ formule }}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</span>
+{% endmacro %}

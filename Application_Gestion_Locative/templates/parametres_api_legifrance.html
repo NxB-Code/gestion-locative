@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}API Legifrance legacy{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  {% if not (carte_interne and fiche_contexte) %}<h2 class="mb-0">Configuration API PISTE - Legifrance (legacy)</h2>{% endif %}
+  <a href="{{ url_for('textes_juridiques_liste') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-journal-bookmark me-1"></i>Textes juridiques
+  </a>
+</div>
+
+<div class="alert alert-light border mb-4">
+  <div class="d-flex gap-2 align-items-start">
+    <i class="bi bi-info-circle fs-5 text-primary"></i>
+    <div>
+      <strong>Optionnelle</strong> - le registre local des textes juridiques fonctionne sans cette API.
+      Cette page sert seulement si vous souhaitez lancer ponctuellement un controle via PISTE.
+    </div>
+  </div>
+</div>
+
+<div class="alert {% if api_ok %}alert-secondary{% else %}alert-light{% endif %} mb-4">
+  {% if api_ok %}
+    <strong>Cles enregistrees</strong> - aucun test reseau n'est lance automatiquement a l'ouverture de la page.
+  {% else %}
+    <strong>API non configuree</strong> - vous pouvez laisser cette section vide si vous utilisez seulement le registre local.
+  {% endif %}
+</div>
+
+{% if test_resultat %}
+<div class="alert {% if test_resultat.ok %}alert-success{% else %}alert-warning{% endif %} mb-4">
+  {{ test_resultat.message }}
+</div>
+{% endif %}
+
+<div class="row g-4 form-with-sticky-actions">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-key me-1"></i>Cles d'acces PISTE
+      </div>
+      <div class="card-body">
+        <form method="POST" data-carte-formulaire="parametres-legifrance" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Client ID (PISTE)</label>
+            <input type="text" name="piste_client_id" class="form-control font-monospace"
+                   value="{{ client_id }}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                   autocomplete="off">
+            <div class="form-text">Trouvable dans PISTE > Mes Applications > votre application</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Client Secret (PISTE)</label>
+            <input type="password" name="piste_client_secret" class="form-control font-monospace"
+                   value="{{ client_secret }}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                   autocomplete="new-password">
+            <div class="form-text">Gardez ce secret confidentiel. Jamais de commit dans Git.</div>
+          </div>
+          <div class="d-flex gap-2 flex-wrap form-sticky-actions">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-floppy me-1"></i>Enregistrer
+            </button>
+            <a href="{{ url_for('parametres_api_legifrance', action='tester') }}" class="btn btn-outline-secondary">
+              <i class="bi bi-plug me-1"></i>Tester la connexion
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card mt-3 border-info">
+      <div class="card-header bg-info bg-opacity-10">
+        <i class="bi bi-file-earmark-text me-1"></i>Alternative - fichier <code>.env</code>
+      </div>
+      <div class="card-body">
+        <p class="small mb-2">Creez un fichier <code>.env</code> a la racine du projet :</p>
+        <pre class="bg-light border rounded p-2 small mb-0">PISTE_CLIENT_ID=votre-client-id
+PISTE_CLIENT_SECRET=votre-client-secret</pre>
+        <div class="form-text mt-2">
+          Le fichier <code>.env</code> est prioritaire sur les cles saisies ici.
+          N'ajoutez jamais ce fichier dans un depot Git public.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-question-circle me-1"></i>Quand l'utiliser ?
+      </div>
+      <div class="card-body">
+        <ul class="mb-0">
+          <li class="mb-2">Le registre local suffit pour les rappels operationnels et la verification mensuelle.</li>
+          <li class="mb-2">PISTE peut servir a lancer un controle ponctuel, jamais obligatoire pour consulter la liste.</li>
+          <li class="mb-0">Les liens publics Legifrance restent la source officielle a ouvrir manuellement.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card mt-3">
+      <div class="card-header">
+        <i class="bi bi-shield-lock me-1"></i>Informations techniques
+      </div>
+      <div class="card-body small">
+        <p class="mb-1"><strong>Token URL :</strong>
+          <code>https://oauth.piste.gouv.fr/api/oauth/token</code></p>
+        <p class="mb-1"><strong>API Base :</strong>
+          <code>https://api.piste.gouv.fr/dila/legifrance/lf-engine-app</code></p>
+        <p class="mb-1"><strong>Grant type :</strong> <code>client_credentials</code></p>
+        <p class="mb-0"><strong>Scope :</strong> <code>openid</code></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

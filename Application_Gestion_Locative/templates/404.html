@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page introuvable — Gestion Locative</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/5.3.2/css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css') }}">
+  <style>
+    body { background: #f8f9fa; }
+  </style>
+</head>
+<body>
+<div class="d-flex flex-column align-items-center justify-content-center text-center"
+     style="min-height:100vh; padding:2rem">
+  <div style="font-size:5rem;line-height:1" class="mb-3">🔍</div>
+  <h1 class="display-5 fw-bold mb-2">404 — Page introuvable</h1>
+  <p class="text-muted mb-4" style="max-width:420px">
+    La page que vous cherchez n'existe pas ou a été déplacée.<br>
+    Vérifiez l'URL ou revenez au tableau de bord.
+  </p>
+  <div class="d-flex gap-2">
+    <a href="/" class="btn btn-primary">
+      <i class="bi bi-house me-1"></i>Tableau de bord
+    </a>
+    <a href="javascript:history.back()" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i>Page précédente
+    </a>
+  </div>
+</div>
+</body>
+</html>

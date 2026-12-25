@@ -1,0 +1,414 @@
+{% extends 'base.html' %}
+{% block title %}Comptes et exercices{% endblock %}
+{% block page_title %}Comptes et exercices{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Comptes et exercices</li>
+{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+<style>
+  :root { --ligne-a-faire-fond: rgba(255,193,7,.14); --ligne-a-faire-barre: #d39e00; }
+  [data-theme="dark"] { --ligne-a-faire-fond: rgba(255,193,7,.10); --ligne-a-faire-barre: #ffc107; }
+  tr.ligne-a-faire > td { --bs-table-bg: var(--ligne-a-faire-fond); }
+  tr.ligne-a-faire > td:first-child { box-shadow: inset 4px 0 0 var(--ligne-a-faire-barre); }
+</style>
+
+{% macro badge_statut(statut) -%}
+  {% set labels = {
+    'ouvert': 'Prêt',
+    'clos': 'Clos',
+    'a_verifier': 'À vérifier',
+    'pret': 'Prêt',
+    'manquant': 'Manquant'
+  } %}
+  <span class="badge {% if statut == 'ouvert' or statut == 'pret' %}bg-success{% elif statut == 'clos' %}bg-dark{% elif statut == 'a_verifier' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+    {{ labels.get(statut or 'manquant', 'Manquant') }}
+  </span>
+{%- endmacro %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('comptabilite.socle_comptes_exercices') }}" class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label small mb-1">Société</label>
+        {% if carte_interne and vc05_societe_fixe %}<input type="hidden" name="id_societe" value="{{ vc05_societe.id_societe }}"><span class="form-control-plaintext py-0">{{ vc05_societe.nom_societe or vc05_societe.id_societe }}</span>{% else %}<select name="id_societe" class="form-select form-select-sm" required>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>
+              {{ s.nom_societe }}
+            </option>
+          {% endfor %}
+        </select>{% endif %}
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-funnel me-1"></i>Afficher
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if socle %}
+  {% macro date_fr(d) -%}{{ d[8:10] }}/{{ d[5:7] }}/{{ d[:4] }}{%- endmacro %}
+  {% set creer_possible = creable is not none and not creable.refus %}
+  {% set compte_seul = creable is not none and creable.compte_a_creer and not creer_possible %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <strong>{{ socle.societe.nom_societe }}</strong>
+      <span class="badge bg-secondary ms-2">{{ socle.societe.forme_juridique or 'forme non renseignée' }}</span>
+      <span class="badge bg-secondary ms-1">{{ socle.societe.regime_fiscal_2026 or socle.societe.regime_fiscal or 'régime non renseigné' }}</span>
+    </div>
+    <div class="card-body border-bottom" data-testid="socle-creation">
+      {% if creable is none %}
+        <div class="alert alert-warning border mb-0" data-testid="socle-creation-indisponible">
+          L'exercice à créer n'a pas pu être calculé : rechargez la page ; si le message revient, le détail est dans le journal du logiciel.
+        </div>
+      {% elif creer_possible %}
+        <div class="alert {{ 'alert-warning' if creable.compte_a_creer else 'alert-light' }} border mb-3" data-testid="socle-prochain-exercice">
+          Prochain exercice à créer : {{ creable.annee }}, du {{ date_fr(creable.debut) }} au {{ date_fr(creable.fin) }}.
+          {% if creable.compte_a_creer %}Aucun compte bancaire n'est encore enregistré pour cette société : un compte bancaire provisoire, à compléter, sera créé en même temps.{% endif %}
+          Aucun mouvement bancaire n'est rattaché automatiquement.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" data-testid="socle-bouton-creer-exercice"
+                data-bs-toggle="modal" data-bs-target="#modalInitialiserSocle2026">
+          <i class="bi bi-plus-circle me-1"></i>{{ libelle_bouton_creer_exercice(creable.annee) }}
+        </button>
+      {% else %}
+        <div class="alert alert-light border mb-0" data-testid="socle-creation-refus">{{ creable.refus.message }}</div>
+      {% endif %}
+      {% if compte_seul %}
+        <div class="alert alert-warning border mt-3 mb-3">
+          Aucun compte bancaire actif n'est enregistré pour cette société. Vous pouvez ajouter un compte bancaire provisoire, à compléter, sans créer d'exercice.
+        </div>
+        <button type="button" class="btn btn-outline-primary btn-sm" data-testid="socle-bouton-compte-provisoire"
+                data-bs-toggle="modal" data-bs-target="#modalCompteProvisoire">
+          <i class="bi bi-plus-circle me-1"></i>{{ libelle_bouton_compte_provisoire }}
+        </button>
+      {% endif %}
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Compte</th>
+              <th>Banque</th>
+              <th>Référence</th>
+              <th>Compte comptable</th>
+              <th>Journal</th>
+              <th class="text-center">Actif</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in socle.comptes %}
+              <tr>
+                <td>
+                  <strong>{{ c.libelle or c.id_compte }}</strong>
+                  <div class="text-muted small">{{ c.id_compte }}</div>
+                </td>
+                <td>{{ c.banque or '-' }}</td>
+                <td>{{ c.iban_masque or c.reference_interne or '-' }}</td>
+                <td>{{ c.compte_comptable }}</td>
+                <td>{{ c.journal or '-' }}</td>
+                <td class="text-center">
+                  {% if c.actif %}{{ badge_statut('pret') }}{% else %}{{ badge_statut('manquant') }}{% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="6" class="text-muted small p-3">Aucun compte bancaire actif pour cette société.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  {% if creer_possible %}
+  <div class="modal fade" id="modalInitialiserSocle2026" tabindex="-1" aria-labelledby="modalInitialiserSocle2026Label" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form class="ux-formulaire" data-nav-formulaire="vc05-{{ url_for('comptabilite.socle_creer_exercice', id_societe=filtre_id_societe) }}" method="post" action="{{ url_for('comptabilite.socle_creer_exercice', id_societe=filtre_id_societe) }}" data-carte-formulaire="vc05-{{ url_for('comptabilite.socle_creer_exercice', id_societe=filtre_id_societe) }}" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="confirmation_metier" value="1">
+          <input type="hidden" name="annee" value="{{ creable.annee }}">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modalInitialiserSocle2026Label">{{ libelle_bouton_creer_exercice(creable.annee) }}</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-2">
+              Cette action crée l'exercice {{ creable.annee }}, du {{ date_fr(creable.debut) }} au {{ date_fr(creable.fin) }}{% if creable.compte_a_creer %}, ainsi qu'un compte bancaire provisoire, à compléter{% endif %}.
+            </p>
+            <p class="mb-0 text-muted small">
+              L'exercice est créé « à vérifier » : passez-le à « ouvert » avec « Mettre à jour » quand ses dates sont justes. Aucun mouvement bancaire n'y est rattaché automatiquement.
+            </p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="bi bi-check2-circle me-1"></i>Confirmer la création
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if compte_seul %}
+  <div class="modal fade" id="modalCompteProvisoire" tabindex="-1" aria-labelledby="modalCompteProvisoireLabel" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form class="ux-formulaire" data-nav-formulaire="vc05-{{ url_for('comptabilite.socle_creer_compte_provisoire', id_societe=filtre_id_societe) }}" method="post" action="{{ url_for('comptabilite.socle_creer_compte_provisoire', id_societe=filtre_id_societe) }}" data-carte-formulaire="vc05-{{ url_for('comptabilite.socle_creer_compte_provisoire', id_societe=filtre_id_societe) }}" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="confirmation_metier" value="1">
+          <div class="modal-header">
+            <h5 class="modal-title" id="modalCompteProvisoireLabel">{{ libelle_bouton_compte_provisoire }}</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-2">
+              Cette action crée un compte bancaire provisoire pour cette société, à compléter avec sa banque et sa référence. Aucun exercice n'est créé.
+            </p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="bi bi-check2-circle me-1"></i>Confirmer l'ajout du compte
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  
+  <div class="modal fade" id="modalConfirmerExercice" tabindex="-1" aria-labelledby="modalConfirmerExerciceLabel" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalConfirmerExerciceLabel">Confirmer la modification de l'exercice</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">Exercice : <strong id="mExoLibelle"></strong></p>
+          <ul class="mb-2" id="mExoDiffListe"></ul>
+          <p class="mb-0 text-muted small" id="mExoAvertissement"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnConfirmerExercice">
+            <i class="bi bi-check2-circle me-1"></i>Confirmer la modification
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <strong>Exercices comptables</strong>
+      <a class="small" href="{{ url_for('comptabilite.declarations_deposees_vue', id_societe=filtre_id_societe) }}">Déclarations déposées</a>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Libellé</th>
+              <th>Début</th>
+              <th>Fin</th>
+              <th>Statut</th>
+              <th>Régime</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in socle.exercices %}
+              <tr{% if request.args.get('a_faire') == 'valider_exercice' and request.args.get('id') == e.id_exercice %} class="ligne-a-faire" data-a-faire-cible="1"{% endif %}>
+                <td>
+                  <strong>{{ e.libelle or e.id_exercice }}</strong>
+                  <div class="text-muted small">{{ e.id_exercice }}</div>
+                </td>
+                <td>{{ e.date_debut }}</td>
+                <td>{{ e.date_fin }}</td>
+                <td>
+                  {% set ec = (etat_cloture or {}).get(e.id_exercice) %}
+                  {% if ec and ec.etat == 'verrouille' %}
+                    <span class="badge bg-dark" data-testid="badge-cloture">Saisie verrouillée</span>
+                    <a class="small ms-1" data-testid="lien-detail-cloture" href="{{ url_for('comptabilite.exercice_cloture', id_societe=filtre_id_societe, id_exercice=e.id_exercice) }}">Détail</a>
+                  {% elif ec and ec.etat == 'arrete' %}
+                    <span class="badge bg-dark" data-testid="badge-cloture">Comptes arrêtés le {{ ec.arrete_fr }}</span>
+                    <a class="small ms-1" data-testid="lien-detail-cloture" href="{{ url_for('comptabilite.exercice_cloture', id_societe=filtre_id_societe, id_exercice=e.id_exercice) }}">Détail</a>
+                  {% else %}
+                    {{ badge_statut(e.statut) }}
+                  {% endif %}
+                  {% if ec and e.statut == 'ouvert' %}
+                    <a class="btn btn-sm btn-outline-dark ms-1" data-testid="lien-verrouiller" href="{{ url_for('comptabilite.exercice_cloture', id_societe=filtre_id_societe, id_exercice=e.id_exercice) }}">Verrouiller la saisie…</a>
+                  {% endif %}
+                </td>
+                <td>{{ e.regime_fiscal or '-' }}</td>
+                <td class="text-end">
+                  
+                  <form data-nav-formulaire="vc05-{{ url_for('comptabilite.socle_modifier_exercice', id_societe=filtre_id_societe, id_exercice=e.id_exercice) }}" method="post" id="formExercice-{{ e.id_exercice }}"
+                        action="{{ url_for('comptabilite.socle_modifier_exercice', id_societe=filtre_id_societe, id_exercice=e.id_exercice) }}" data-carte-formulaire="vc05-{{ url_for('comptabilite.socle_modifier_exercice', id_societe=filtre_id_societe, id_exercice=e.id_exercice) }}" data-carte-etat-saisie="propre"
+                        class="ux-formulaire row g-1 align-items-center justify-content-end exercice-form"
+                        data-libelle="{{ e.libelle or e.id_exercice }}"
+                        data-statut-avant="{{ e.statut }}"
+                        data-debut-avant="{{ e.date_debut }}"
+                        data-fin-avant="{{ e.date_fin }}"
+                        data-regime-avant="{{ e.regime_fiscal or '' }}">
+{% include '_navigation_champs.html' %}
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-auto">
+                      <input type="date" name="date_debut" class="form-control form-control-sm champ-exercice-debut"
+                             value="{{ e.date_debut }}" required pattern="\d{4}-\d{2}-\d{2}">
+                    </div>
+                    <div class="col-auto">
+                      <input type="date" name="date_fin" class="form-control form-control-sm champ-exercice-fin"
+                             value="{{ e.date_fin }}" required pattern="\d{4}-\d{2}-\d{2}">
+                    </div>
+                    <div class="col-auto">
+                      <select name="statut" class="form-select form-select-sm champ-exercice-statut">
+                        <option value="ouvert" {% if e.statut == 'ouvert' %}selected{% endif %}>Ouvert</option>
+                        <option value="clos" {% if e.statut == 'clos' %}selected{% endif %}>Clos</option>
+                        <option value="a_verifier" {% if e.statut == 'a_verifier' %}selected{% endif %}>À vérifier</option>
+                      </select>
+                    </div>
+                    <div class="col-auto">
+                      <input type="text" name="regime_fiscal" class="form-control form-control-sm champ-exercice-regime"
+                             value="{{ e.regime_fiscal or '' }}" placeholder="Régime fiscal">
+                    </div>
+                    <div class="col-auto">
+                      <button type="submit" class="btn btn-sm btn-outline-primary btn-modifier-exercice">
+                        Mettre à jour
+                      </button>
+                    </div>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="6" class="text-muted small p-3">Aucun exercice comptable pour cette société.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3" data-testid="socle-lignes-releve">
+    <div class="card-header"><strong>Lignes du relevé bancaire</strong> <span class="text-muted small">(les 100 plus récentes) — le trombone joint la facture, l'avis ou le relevé à la ligne</span></div>
+    <div class="card-body p-0">
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr><th>Date</th><th>Libellé</th><th class="text-end">Montant</th><th>Statut</th><th class="text-end">Pièces</th></tr>
+          </thead>
+          <tbody>
+            {% for l in lignes_releve %}
+              <tr>
+                <td class="text-nowrap">{{ l.date_operation }}</td>
+                <td>{{ l.libelle }}<div class="text-muted small">{{ l.id_ligne }}</div></td>
+                <td class="text-end text-nowrap">{{ ((0 - (l.montant|int|abs)) if l.sens == 'debit' else l.montant)|montant_fr }}</td>
+                <td>{{ l.statut }}</td>
+                <td class="text-end text-nowrap">{% with tp_type='ligne_bancaire', tp_id=l.id_ligne, tp_pieces=pieces_lignes.get(l.id_ligne, []) %}{% include '_trombone_pieces.html' %}{% endwith %}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5" class="text-muted small p-3">Aucune ligne de relevé importée pour cette société.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% else %}
+  {% if erreur_socle %}
+    <div class="alert alert-warning border">{{ erreur_socle }}</div>
+  {% else %}
+    <div class="alert alert-light border">Aucune société sélectionnée.</div>
+  {% endif %}
+{% endif %}
+
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Mission R04 (acte 7) : modal de confirmation avant modification d'un exercice ──
+(function () {
+  var modalEl = document.getElementById('modalConfirmerExercice');
+  if (!modalEl) return;
+  var modal = new bootstrap.Modal(modalEl);
+  var formCible = null;
+
+  document.querySelectorAll('form.exercice-form').forEach(function (form) {
+    form.addEventListener('submit', function (evt) {
+      if (form.dataset.confirme === '1') return; // déjà confirmé, revalidation après clic modal
+
+      evt.preventDefault();
+      formCible = form;
+
+      var libelle = form.dataset.libelle;
+      var statutAvant = form.dataset.statutAvant;
+      var debutAvant  = form.dataset.debutAvant;
+      var finAvant    = form.dataset.finAvant;
+      var regimeAvant = form.dataset.regimeAvant;
+
+      var statutApres = form.querySelector('.champ-exercice-statut').value;
+      var debutApres  = form.querySelector('.champ-exercice-debut').value;
+      var finApres    = form.querySelector('.champ-exercice-fin').value;
+      var regimeApres = form.querySelector('.champ-exercice-regime').value;
+
+      var annee = (debutApres || debutAvant || '').slice(0, 4);
+
+      document.getElementById('mExoLibelle').textContent = libelle;
+      var liste = document.getElementById('mExoDiffListe');
+      liste.innerHTML = '';
+
+      function ajouterSiChange(label, avant, apres) {
+        if (avant === apres) return;
+        var li = document.createElement('li');
+        /* SEC-CODEQL A : textes posés par textContent / createTextNode (les valeurs viennent des champs de la page). */
+        var fort = document.createElement('strong');
+        fort.textContent = apres || '—';
+        li.appendChild(document.createTextNode(label + ' : ' + (avant || '—') + ' → '));
+        li.appendChild(fort);
+        liste.appendChild(li);
+      }
+      ajouterSiChange('Statut', statutAvant, statutApres);
+      ajouterSiChange('Date début', debutAvant, debutApres);
+      ajouterSiChange('Date fin', finAvant, finApres);
+      ajouterSiChange('Régime fiscal', regimeAvant, regimeApres);
+      if (!liste.children.length) {
+        var liInchange = document.createElement('li');
+        liInchange.textContent = 'Aucun changement détecté.';
+        liste.appendChild(liInchange);
+      }
+
+      document.getElementById('mExoAvertissement').textContent =
+        'Cette modification affecte tous les rattachements bancaires et calculs de synthèse de l\'année ' + annee + '.';
+
+      modal.show();
+    });
+  });
+
+  document.getElementById('btnConfirmerExercice').addEventListener('click', function () {
+    if (!formCible) return;
+    formCible.dataset.confirme = '1';
+    modal.hide();
+    // CHASSE-V2 7 : requestSubmit() repasse par les contrôles d'envoi de la page (submit() les sautait, d'où la question du
+    // navigateur) ; la marque est ôtée aussitôt : une correction après refus repasse par la confirmation.
+    formCible.requestSubmit();
+    delete formCible.dataset.confirme;
+  });
+})();
+</script>
+{% endblock %}

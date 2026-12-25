@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark" data-bs-theme="dark" data-niveau-affichage="{{ niveau_affichage|default('complet') }}" data-densite-carte="{{ densite_carte|default('confort') }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Gestion Locative{% endblock %}</title>
+  <link href="{{ url_for('static', filename='vendor/bootstrap/5.3.2/css/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='vendor/bootstrap-icons/1.11.3/font/bootstrap-icons.css') }}" rel="stylesheet">
+  <script>
+    // SEC-CODEQL-4 : UNE règle d'adresse locale, appelée partout (même règle que `rediriger_localement` côté serveur) :
+    // une chaîne, une seule barre oblique de tête, aucune barre oblique inverse, aucun caractère de contrôle.
+    function adresseLocaleSure(url) {
+      return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')
+        && url.indexOf('\\') === -1 && !/[\u0000-\u001f\u007f]/.test(url);
+    }
+    function naviguerDepuisFiche(url) {
+      if (adresseLocaleSure(url) && (!window.carteInterneNaviguer || !window.carteInterneNaviguer(url))) window.location.assign(url);
+    }
+    function rechargerDepuisFiche() {
+      if (!window.carteInterneRecharger || !window.carteInterneRecharger()) window.location.reload();
+    }
+    (function() {
+      var key = 'gestionLocativeTheme';
+      try {
+        var theme = localStorage.getItem(key);
+        if (theme === 'dark' || theme === 'light') {
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.setAttribute('data-bs-theme', theme);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme:light;
+      /* Direction D « Données et analyse », jumeau clair. */
+      --gl-bg:#f5f6f7;
+      --gl-surface:#ffffff;
+      --gl-surface-2:#f0f2f4;
+      --gl-surface-3:#f0f2f4;
+      --gl-text:#14181b;
+      --gl-text-soft:#2e353b;
+      --gl-text-muted:#5b646c;
+      --gl-border:#dde1e5;
+      --gl-border-soft:#e8ebee;
+      --gl-link:#2f6b47;
+      --gl-hover:#eef3f0;
+      --gl-primary-soft:#e6f0e9;
+      --gl-primary-border:#2f6b47;
+      --gl-card-shadow:none;
+      --gl-sidebar-bg:#1a2035;
+      --gl-sidebar-brand-bg:#111827;
+      --gl-sidebar-border:#2d3a55;
+      --gl-sidebar-link:#a0aec0;
+      --gl-sidebar-heading:#718096;
+      --gl-sidebar-hover:#2d3a55;
+      --gl-sticky-bg:rgba(255,255,255,.96);
+      --gl-sticky-shadow:0 -4px 18px rgba(20,24,27,.08);
+      --gl-focus:rgba(47,107,71,.25);
+      --gl-table-scroll-shadow:rgba(20,24,27,.14);
+      /* Rôles de couleur (palette à la Material Design) : chaque fond a sa couleur « sur-… » ; contraste >= 4,5:1 vérifié par test. */
+      --gl-sur-surface:#14181b;
+      --gl-surface-variante:#f0f2f4;
+      --gl-sur-surface-variante:#14181b;
+      --gl-primaire:#2f6b47;
+      --gl-sur-primaire:#ffffff;
+      --gl-erreur:#b91c1c;
+      --gl-sur-erreur:#ffffff;
+      --gl-attention:#fcd34d;
+      --gl-sur-attention:#1a1500;
+      --gl-succes:#15803d;
+      --gl-sur-succes:#ffffff;
+      --gl-info:#0369a1;
+      --gl-sur-info:#ffffff;
+      --gl-neutre:#5b646c;
+      --gl-sur-neutre:#ffffff;
+      --gl-discret:#5b646c;
+      /* Textes chiffrés sur surface ou surface-variante (montants, états) ; un cran plus sombres que le vert et l'orange de la palette pour tenir 4,5:1 sur la variante. */
+      --gl-positif:#157a3b;
+      --gl-negatif:#b91c1c;
+      --gl-alerte:#a84d08;
+      /* Fond des mini-barres (revenus / dépenses) : élément graphique, pas de texte. */
+      --gl-piste:#e8ebee;
+      /* Mêmes rôles en triplets r,g,b pour les utilitaires Bootstrap (bg-*, text-*, opacités) ; égalité aux hexadécimaux vérifiée par test. */
+      --gl-bg-rgb:245,246,247;
+      --gl-text-rgb:20,24,27;
+      --gl-link-rgb:47,107,71;
+      --gl-primaire-rgb:47,107,71;
+      --gl-erreur-rgb:185,28,28;
+      --gl-attention-rgb:252,211,77;
+      --gl-succes-rgb:21,128,61;
+      --gl-info-rgb:3,105,161;
+      --gl-neutre-rgb:91,100,108;
+    }
+    /* Le thème sombre ne vaut qu'à l'écran : sur papier, les rôles reprennent le jumeau clair (texte foncé, aucun texte clair sur feuille blanche). */
+    @media screen {
+    [data-theme="dark"] {
+      color-scheme:dark;
+      /* Direction D « Données et analyse », sombre. */
+      --gl-bg:#0b0d0e;
+      --gl-surface:#131619;
+      --gl-surface-2:#181c20;
+      --gl-surface-3:#181c20;
+      --gl-text:#e6e8ea;
+      --gl-text-soft:#c4cacf;
+      --gl-text-muted:#9ba3ab;
+      --gl-border:#23282d;
+      --gl-border-soft:#1d2125;
+      --gl-link:#a8d5b5;
+      --gl-hover:#1c2126;
+      --gl-primary-soft:#18241d;
+      --gl-primary-border:#6f9e7c;
+      --gl-card-shadow:none;
+      --gl-sidebar-bg:#0b1120;
+      --gl-sidebar-brand-bg:#020617;
+      --gl-sidebar-border:#1f2a44;
+      --gl-sidebar-link:#b6c2d4;
+      --gl-sidebar-heading:#8794a8;
+      --gl-sidebar-hover:#1e293b;
+      --gl-sticky-bg:rgba(19,22,25,.96);
+      --gl-sticky-shadow:0 -4px 18px rgba(0,0,0,.4);
+      --gl-focus:rgba(168,213,181,.28);
+      --gl-table-scroll-shadow:rgba(0,0,0,.5);
+      --gl-sur-surface:#e6e8ea;
+      --gl-surface-variante:#181c20;
+      --gl-sur-surface-variante:#e6e8ea;
+      --gl-primaire:#a8d5b5;
+      --gl-sur-primaire:#0b0d0e;
+      --gl-erreur:#f87171;
+      --gl-sur-erreur:#0b0d0e;
+      --gl-attention:#fcd34d;
+      --gl-sur-attention:#1a1500;
+      --gl-succes:#4ade80;
+      --gl-sur-succes:#0b0d0e;
+      --gl-info:#7dd3fc;
+      --gl-sur-info:#0b0d0e;
+      --gl-neutre:#9ba3ab;
+      --gl-sur-neutre:#0b0d0e;
+      --gl-discret:#9ba3ab;
+      --gl-positif:#4ade80;
+      --gl-negatif:#f87171;
+      --gl-alerte:#fcd34d;
+      --gl-piste:#1f2428;
+      --gl-bg-rgb:11,13,14;
+      --gl-text-rgb:230,232,234;
+      --gl-link-rgb:168,213,181;
+      --gl-primaire-rgb:168,213,181;
+      --gl-erreur-rgb:248,113,113;
+      --gl-attention-rgb:252,211,77;
+      --gl-succes-rgb:74,222,128;
+      --gl-info-rgb:125,211,252;
+      --gl-neutre-rgb:155,163,171;
+    }
+    }
+    body { background:var(--gl-bg); color:var(--gl-text); font-size:.92rem; }
+    .sidebar { width:230px; height:100vh; background:var(--gl-sidebar-bg); position:fixed; top:0; left:0; z-index:100; display:flex; flex-direction:column; }
+    .sidebar .brand { flex-shrink:0; padding:.8rem 1rem; background:var(--gl-sidebar-brand-bg); color:#fff; font-weight:700; font-size:1rem; border-bottom:1px solid var(--gl-sidebar-border); display:flex; align-items:center; gap:.5rem; }
+    .sidebar .nav-scroll { flex:1 1 0; overflow-y:auto; overflow-x:hidden; padding-bottom:.75rem; }
+    .sidebar .nav-scroll::-webkit-scrollbar { width:4px; }
+    .sidebar .nav-scroll::-webkit-scrollbar-track { background:transparent; }
+    .sidebar .nav-scroll::-webkit-scrollbar-thumb { background:var(--gl-sidebar-border); border-radius:4px; }
+    .sidebar .nav-scroll::-webkit-scrollbar-thumb:hover { background:#3d4d6a; }
+    .sidebar .nav-link { color:var(--gl-sidebar-link); padding:.38rem 1rem; border-radius:6px; margin:.05rem .5rem; transition:all .15s; font-size:.9rem; display:flex; align-items:center; gap:.4rem; }
+    .sidebar .nav-link:hover, .sidebar .nav-link.active { color:#fff; background:var(--gl-sidebar-hover); }
+    .sidebar .nav-link i { width:1.2rem; flex-shrink:0; }
+    .nav-link-note { color:var(--gl-sidebar-heading); font-size:.68rem; font-weight:700; white-space:nowrap; }
+    .sidebar .nav-link:hover .nav-link-note,
+    .sidebar .nav-link.active .nav-link-note { color:#d5ddec; }
+    /* Correctif visuel (post-R13/R14) : le badge de couverture vit sur sa propre
+       ligne sous le titre de rubrique — une seule ligne de texte, sans majuscules
+       héritées, jamais de repli en « bulle » ni de chevauchement du libellé. */
+    .nav-coverage-line { order:3; flex-basis:100%; display:flex; align-items:center; gap:.35rem; margin-top:.18rem; min-width:0; }
+    .nav-coverage-badge { display:inline-flex; align-items:center; padding:.05rem .45rem; border-radius:999px; border:1px solid transparent; font-size:.62rem; line-height:1.3; font-weight:500; white-space:nowrap; text-transform:none; letter-spacing:normal; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+    .nav-coverage-partial { color:#f8e2a0; border-color:rgba(248,226,160,.35); background:rgba(245,158,11,.16); }
+    .nav-coverage-out { color:#cbd5e1; border-color:rgba(203,213,225,.26); background:rgba(148,163,184,.12); }
+    .nav-coverage-fix { font-size:.62rem; color:#93c5fd; text-decoration:underline; white-space:nowrap; text-transform:none; letter-spacing:normal; }
+    .nav-coverage-fix:hover { color:#fff; }
+    /* Rubriques collapsibles */
+    .nav-section-toggle {
+      font-size:.65rem; text-transform:uppercase; color:var(--gl-sidebar-heading); padding:.5rem 1rem .3rem;
+      letter-spacing:.08em; cursor:pointer; display:flex; align-items:center; justify-content:space-between;
+      flex-wrap:wrap; user-select:none; transition:color .15s; margin-top:.2rem;
+    }
+    .nav-section-toggle:hover { color:var(--gl-sidebar-link); }
+    .nav-section-toggle .chevron { font-size:.7rem; transition:transform .2s; order:2; margin-left:auto; }
+    .nav-section-toggle.collapsed .chevron { transform:rotate(-90deg); }
+    /* Section Favoris fixe */
+    .nav-section-fixed {
+      font-size:.65rem; text-transform:uppercase; color:#f6ad55; padding:.5rem 1rem .3rem;
+      letter-spacing:.08em; margin-top:.2rem; display:flex; align-items:center; gap:.3rem;
+    }
+    /* Contenu de rubrique */
+    .nav-section-body { overflow:hidden; transition:max-height .25s ease; }
+    .nav-section-body.collapsed { max-height:0 !important; }
+    /* Étoile favoris */
+    .fav-btn { margin-left:auto; opacity:0; font-size:.8rem; background:none; border:none;
+      padding:0 2px; line-height:1; cursor:pointer; color:var(--gl-sidebar-heading); transition:opacity .1s,color .1s;
+      flex-shrink:0; }
+    .nav-link:hover .fav-btn { opacity:1; }
+    .fav-btn.is-fav { opacity:1 !important; color:#f6ad55; }
+    .fav-btn:hover { color:#f6ad55 !important; transform:scale(1.2); }
+    /* Lien dans la section favoris (pas d'étoile) */
+    #fav-list .nav-link { padding-right:.6rem; }
+    .main-content { margin-left:230px; padding:1.5rem; }
+    .topbar { background:var(--gl-surface); border-bottom:1px solid var(--gl-border); padding:.65rem 1.5rem; margin:-1.5rem -1.5rem .75rem; display:flex; align-items:center; gap:.75rem; }
+    /* AV-10c : le bandeau IA (#bandeau-ia-statut, sticky top:0) precede la
+       .topbar dans le flux de .main-content. La topbar remonte visuellement
+       de -1.5rem (desktop) via marge negative pour occuper tout le padding
+       du conteneur — sans compensation, elle recouvre le bas du bandeau des
+       que celui-ci est affiche par le JS (recherche/boutons a moitie caches).
+       Ce margin-bottom neutralise exactement cette remontee : la topbar
+       s'arrete desormais au bord inferieur du bandeau, jamais par-dessus. */
+    .ui-bandeau-ia { margin-bottom:1.5rem; }
+    .search-suggestions {
+      position:absolute;
+      top:calc(100% + 4px);
+      left:0;
+      z-index:9999;
+      display:none;
+      max-height:min(380px, 62vh);
+      overflow-y:auto;
+    }
+    .search-suggestion {
+      display:flex;
+      align-items:flex-start;
+      gap:.6rem;
+      padding:.58rem .72rem;
+      color:var(--gl-text);
+      text-decoration:none;
+      border-bottom:1px solid var(--gl-border-soft);
+    }
+    .search-suggestion:hover,
+    .search-suggestion.is-active {
+      background:var(--gl-hover);
+      color:var(--gl-text);
+    }
+    .search-suggestion-icon { font-size:1rem; min-width:1.15rem; }
+    .search-suggestion-main { min-width:0; flex:1 1 auto; }
+    .search-suggestion-title {
+      display:flex;
+      flex-wrap:wrap;
+      gap:.35rem;
+      align-items:center;
+      font-size:.84rem;
+      font-weight:700;
+    }
+    .search-suggestion-title span:last-child { overflow-wrap:anywhere; }
+    .search-suggestion-context { font-size:.75rem; color:var(--gl-text-muted); overflow-wrap:anywhere; }
+    .search-suggestion-action { font-size:.72rem; color:var(--gl-link); white-space:nowrap; margin-top:.1rem; }
+    /* AV-26 : largeur minimale garantie pour la recherche globale — evite que
+       le placeholder soit tronque quand le titre de page (h6 voisin) est long
+       et grignote l'espace du formulaire flex-grow-1. Desactive en mobile
+       (cf. media query 767.98px) ou le form repasse en pleine largeur. */
+    .ui-search-form { min-width:200px; flex-shrink:1; }
+    
+    .usage-tier,
+    .usage-tier-badge {
+      display:inline-flex;
+      align-items:center;
+      gap:.32rem;
+      max-width:100%;
+      border:1px solid var(--gl-border);
+      border-radius:999px;
+      background:var(--gl-surface);
+      color:var(--gl-text-soft);
+      line-height:1.2;
+      overflow-wrap:anywhere;
+      white-space:normal;
+    }
+    .usage-tier { padding:.28rem .58rem; }
+    .usage-tier-badge {
+      padding:.18rem .48rem;
+      font-size:.76rem;
+      font-weight:700;
+    }
+    .usage-tier-current { border-color:#a7f3d0; background:#ecfdf5; color:#065f46; }
+    .usage-tier-advanced { border-color:#bfdbfe; background:#eff6ff; color:#1e40af; }
+    .usage-tier-out { border-color:#fde68a; background:#fffbeb; color:#92400e; }
+    [data-theme="dark"] .usage-tier-current { border-color:#047857; background:#052e1b; color:#bbf7d0; }
+    [data-theme="dark"] .usage-tier-advanced { border-color:#1d4ed8; background:#172554; color:#bfdbfe; }
+    [data-theme="dark"] .usage-tier-out { border-color:#a16207; background:#422006; color:#fde68a; }
+    .card { border:none; background:var(--gl-surface); color:var(--gl-text); box-shadow:var(--gl-card-shadow); border-radius:10px; }
+    .card-header { background:var(--gl-surface); border-bottom:1px solid var(--gl-border-soft); color:var(--gl-text); font-weight:600; }
+    /* AV-03 : 'orange' (db/gestion.py paliers impayés/contentieux) n'a pas de classe Bootstrap native. */
+    .bg-orange { background-color:#fd7e14!important; color:#000!important; }
+    .text-orange { color:#fd7e14!important; }
+    .stat-card { border-radius:10px; padding:1.2rem; color:#fff; }
+    .stat-card .number { font-size:2rem; font-weight:700; }
+    .stat-card .label { font-size:.8rem; opacity:.85; }
+    .kpi-link .stat-card { transition: transform .15s ease, box-shadow .15s ease; }
+    .kpi-link:hover .stat-card { transform: translateY(-3px); box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: pointer; }
+    .badge-statut { font-size:.75rem; }
+    .table { --bs-table-color:var(--gl-text); --bs-table-bg:var(--gl-surface); --bs-table-border-color:var(--gl-border-soft); }
+    .table th { font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--gl-text-muted); background:var(--gl-surface-3); }
+    .btn-action { padding:.25rem .5rem; font-size:.8rem; }
+    .mobile-nav-toggle, .mobile-nav-close { display:none; }
+    .sidebar-backdrop { display:none; }
+    body.sidebar-open { overflow:hidden; }
+    .ui-filter-card .card-body { padding:.75rem; }
+    .ui-filter-form { row-gap:.65rem; }
+    .ui-filter-form .form-label { color:var(--gl-text-muted); }
+    .ui-filter-actions, .ui-primary-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+    .ui-primary-actions { justify-content:flex-end; }
+    .ui-filter-summary {
+      display:flex;
+      align-items:center;
+      flex-wrap:wrap;
+      gap:.4rem;
+      min-width:0;
+      margin-top:.65rem;
+      padding-top:.65rem;
+      border-top:1px solid var(--gl-border-soft);
+      color:var(--gl-text-muted);
+    }
+    .ui-filter-summary-label {
+      font-size:.78rem;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.04em;
+      color:var(--gl-text-muted);
+    }
+    .ui-filter-pill {
+      display:inline-flex;
+      align-items:center;
+      max-width:100%;
+      min-width:0;
+      padding:.2rem .5rem;
+      border:1px solid var(--gl-border);
+      border-radius:999px;
+      background:var(--gl-surface-2);
+      color:var(--gl-text-soft);
+      font-size:.8rem;
+      line-height:1.2;
+      overflow-wrap:anywhere;
+      white-space:normal;
+    }
+    .ui-table-scroll {
+      width:100%;
+      max-width:100%;
+      overflow-x:auto;
+      overflow-y:hidden;
+      -webkit-overflow-scrolling:touch;
+      /* Ombres de defilement (AV-12) : indiquent qu'il reste des colonnes
+         cachees a gauche/droite sans JS, via 2 fonds fixes au conteneur
+         (attachment:scroll) qui percent seulement quand le fond "local"
+         (attachment:local, colle au contenu qui defile) ne les recouvre pas
+         entierement — i.e. quand on n'est pas au tout debut / tout a la fin. */
+      background:
+        linear-gradient(to right,  var(--gl-surface) 30%, transparent) local,
+        linear-gradient(to left,   var(--gl-surface) 30%, transparent) local,
+        linear-gradient(to right,  var(--gl-table-scroll-shadow), transparent) scroll,
+        linear-gradient(to left,   var(--gl-table-scroll-shadow), transparent) scroll;
+      background-repeat:no-repeat;
+      background-size:40px 100%, 40px 100%, 14px 100%, 14px 100%;
+      background-position:left center, right center, left center, right center;
+    }
+    .ui-table-card .table-responsive { border-radius:10px; }
+    .ui-table-card .table { min-width:760px; }
+    .ui-table-card td, .ui-table-card th { vertical-align:middle; }
+    .row-actions { display:flex; align-items:center; justify-content:flex-end; gap:.25rem; flex-wrap:nowrap; }
+    .row-actions .btn-action {
+      width:2rem;
+      height:2rem;
+      padding:0;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+    }
+    .row-actions form { margin:0; }
+    .row-actions .dropdown-menu { min-width:12rem; }
+    .row-actions .dropdown-item { display:flex; align-items:center; gap:.5rem; font-size:.88rem; }
+    .row-actions .dropdown-item i { width:1rem; text-align:center; }
+    .ui-status-green { background:var(--gl-succes)!important; color:var(--gl-sur-succes)!important; }
+    .ui-status-yellow { background:var(--gl-attention)!important; color:var(--gl-sur-attention)!important; }
+    .ui-status-red { background:var(--gl-erreur)!important; color:var(--gl-sur-erreur)!important; }
+    .ui-status-gray { background:var(--gl-neutre)!important; color:var(--gl-sur-neutre)!important; }
+    .ui-amount, .ui-date {
+      white-space:nowrap;
+      font-variant-numeric:tabular-nums;
+    }
+    .ui-amount { text-align:right; }
+    .form-sticky-actions {
+      position:sticky;
+      bottom:0;
+      z-index:20;
+      margin:1rem 0 1.5rem;
+      padding:.75rem;
+      background:var(--gl-sticky-bg);
+      border:1px solid var(--gl-border);
+      border-radius:8px;
+      box-shadow:var(--gl-sticky-shadow);
+      backdrop-filter:blur(4px);
+    }
+    .form-with-sticky-actions { padding-bottom:0; }
+    /* Tri de tableaux */
+    .table-sort-button { font:inherit; color:inherit; background:transparent; border:0; padding:0; text-align:inherit; }
+    .table-sort-button:focus-visible { outline:3px solid var(--gl-link); outline-offset:4px; }
+    table.sortable th[data-col] { cursor:pointer; user-select:none; white-space:nowrap; }
+    table.sortable th[data-col]:hover { background:var(--gl-primary-soft); color:var(--gl-link); }
+    table.sortable th[data-col]::after { content:' ⇅'; opacity:.3; font-size:.75em; }
+    table.sortable th[data-col].sort-asc::after  { content:' ▲'; opacity:1; color:var(--gl-link); }
+    table.sortable th[data-col].sort-desc::after { content:' ▼'; opacity:1; color:var(--gl-link); }
+    table.sortable th[data-col].sort-asc,
+    table.sortable th[data-col].sort-desc { color:var(--gl-link); background:var(--gl-primary-soft); }
+    .alert { border-radius:8px; }
+    .theme-toggle { min-width:2.25rem; white-space:nowrap; }
+    .theme-toggle i { line-height:1; }
+    .form-control, .form-select, .input-group-text {
+      background-color:var(--gl-surface);
+      color:var(--gl-text);
+      border-color:var(--gl-border);
+    }
+    .form-control::placeholder { color:var(--gl-text-muted); opacity:1; }
+    .form-control:focus, .form-select:focus {
+      background-color:var(--gl-surface);
+      color:var(--gl-text);
+      border-color:var(--gl-primary-border);
+      box-shadow:0 0 0 .2rem var(--gl-focus);
+    }
+    [data-theme="dark"] .text-muted { color:var(--gl-discret)!important; }
+    [data-theme="dark"] .text-dark { color:var(--gl-text)!important; }
+    [data-theme="dark"] .border,
+    [data-theme="dark"] .border-top,
+    [data-theme="dark"] .border-end,
+    [data-theme="dark"] .border-bottom,
+    [data-theme="dark"] .border-start {
+      border-color:var(--gl-border)!important;
+    }
+    [data-theme="dark"] .dropdown-menu,
+    [data-theme="dark"] .modal-content,
+    [data-theme="dark"] .list-group-item,
+    [data-theme="dark"] .accordion-item,
+    [data-theme="dark"] .accordion-button {
+      background-color:var(--gl-surface);
+      color:var(--gl-text);
+      border-color:var(--gl-border);
+    }
+    [data-theme="dark"] .dropdown-item { color:var(--gl-text); }
+    [data-theme="dark"] .dropdown-item:hover,
+    [data-theme="dark"] .dropdown-item:focus,
+    [data-theme="dark"] .accordion-button:not(.collapsed) {
+      background-color:var(--gl-hover);
+      color:var(--gl-text);
+    }
+    [data-theme="dark"] .modal-header,
+    [data-theme="dark"] .modal-footer {
+      border-color:var(--gl-border);
+    }
+    [data-theme="dark"] .breadcrumb,
+    [data-theme="dark"] .breadcrumb a {
+      color:var(--gl-text-muted);
+    }
+    [data-theme="dark"] .badge.bg-light,
+    [data-theme="dark"] .badge.text-bg-light {
+      background-color:var(--gl-surface-2)!important;
+      color:var(--gl-text)!important;
+      border-color:var(--gl-border)!important;
+    }
+    [data-theme="dark"] .btn-outline-secondary {
+      --bs-btn-color:#cbd5e1;
+      --bs-btn-border-color:#64748b;
+      --bs-btn-hover-color:#fff;
+      --bs-btn-hover-bg:#334155;
+      --bs-btn-hover-border-color:#94a3b8;
+      --bs-btn-active-color:#fff;
+      --bs-btn-active-bg:#475569;
+      --bs-btn-active-border-color:#94a3b8;
+    }
+    /* QA-F6 (FAIL-015 / P4-VIS-002) : seul .btn-outline-secondary avait une
+       surcharge sombre ; .btn-outline-primary et .btn-outline-info (boutons
+       d'en-tete icone-seule, ex. synthese fiscale consolidee) restaient sur
+       les couleurs Bootstrap par defaut, insuffisamment contrastees en theme
+       sombre. Meme mecanisme (variables --bs-btn-*) que le bloc ci-dessus. */
+    [data-theme="dark"] .btn-outline-primary {
+      --bs-btn-color:var(--gl-link);
+      --bs-btn-border-color:var(--gl-primary-border);
+      --bs-btn-hover-color:#fff;
+      --bs-btn-hover-bg:var(--gl-primary-border);
+      --bs-btn-hover-border-color:var(--gl-primary-border);
+      --bs-btn-active-color:#fff;
+      --bs-btn-active-bg:#2563eb;
+      --bs-btn-active-border-color:var(--gl-primary-border);
+    }
+    [data-theme="dark"] .btn-outline-info {
+      --bs-btn-color:#67e8f9;
+      --bs-btn-border-color:#22d3ee;
+      --bs-btn-hover-color:#0f172a;
+      --bs-btn-hover-bg:#22d3ee;
+      --bs-btn-hover-border-color:#67e8f9;
+      --bs-btn-active-color:#0f172a;
+      --bs-btn-active-bg:#67e8f9;
+      --bs-btn-active-border-color:#67e8f9;
+    }
+    [data-theme="dark"] .btn-close { filter:invert(1) grayscale(100%) brightness(200%); }
+    [data-theme="dark"] .alert-success { --bs-alert-color:#bbf7d0; --bs-alert-bg:#052e1b; --bs-alert-border-color:#166534; }
+    [data-theme="dark"] .alert-primary { --bs-alert-color:#bfdbfe; --bs-alert-bg:#172554; --bs-alert-border-color:#1d4ed8; }
+    [data-theme="dark"] .alert-info { --bs-alert-color:#bae6fd; --bs-alert-bg:#082f49; --bs-alert-border-color:#0369a1; }
+    [data-theme="dark"] .alert-warning { --bs-alert-color:#fde68a; --bs-alert-bg:#422006; --bs-alert-border-color:#a16207; }
+    [data-theme="dark"] .alert-danger { --bs-alert-color:#fecaca; --bs-alert-bg:#450a0a; --bs-alert-border-color:#991b1b; }
+    [data-theme="dark"] .alert-secondary,
+    [data-theme="dark"] .alert-light {
+      --bs-alert-color:var(--gl-text);
+      --bs-alert-bg:var(--gl-surface-2);
+      --bs-alert-border-color:var(--gl-border);
+    }
+    @media (max-width: 767.98px) {
+      .sidebar {
+        width:min(86vw, 290px);
+        z-index:1045;
+        transform:translateX(-105%);
+        transition:transform .2s ease;
+        box-shadow:8px 0 24px rgba(15,23,42,.32);
+      }
+      body.sidebar-open .sidebar { transform:translateX(0); }
+      .sidebar-backdrop {
+        display:block;
+        position:fixed;
+        inset:0;
+        z-index:1040;
+        background:rgba(15,23,42,.45);
+        opacity:0;
+        pointer-events:none;
+        transition:opacity .2s ease;
+      }
+      body.sidebar-open .sidebar-backdrop { opacity:1; pointer-events:auto; }
+      .mobile-nav-toggle { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; }
+      .mobile-nav-close { display:inline-flex; margin-left:auto; }
+      .main-content { margin-left:0; padding:.75rem; max-width:100%; box-sizing:border-box; }
+      .topbar { margin:-.75rem -.75rem .55rem; padding:.55rem .75rem; flex-wrap:wrap; align-items:flex-start; }
+      .ui-bandeau-ia { margin-bottom:.75rem; }
+      .topbar h6 { min-width:0!important; flex:1 1 auto; padding-top:.2rem; }
+      .topbar form { order:3; flex:1 1 100%; max-width:none!important; min-width:0!important; margin:.25rem 0 0!important; }
+      .topbar .ms-auto { margin-left:0!important; flex-wrap:wrap; }
+      .card-header.d-flex { flex-wrap:wrap; align-items:flex-start!important; gap:.35rem; }
+      .ui-filter-card .card-body { padding:.75rem; }
+      .ui-filter-actions, .ui-primary-actions { width:100%; }
+      .ui-filter-actions .btn:not(.btn-icon-only), .ui-primary-actions .btn { flex:1 1 auto; justify-content:center; }
+      .ui-filter-summary { align-items:flex-start; }
+      .ui-filter-summary .btn { width:100%; justify-content:center; }
+      .ui-table-card .table { min-width:680px; font-size:.82rem; }
+      .ui-table-card .table th, .ui-table-card .table td { white-space:nowrap; }
+      .row-actions { justify-content:flex-start; }
+      .form-sticky-actions {
+        margin-left:-.25rem;
+        margin-right:-.25rem;
+        margin-bottom:.75rem;
+        padding-bottom:calc(.75rem + env(safe-area-inset-bottom, 0px));
+      }
+      .form-with-sticky-actions {
+        padding-bottom:calc(6rem + env(safe-area-inset-bottom, 0px));
+      }
+      .main-content form .card-header.d-flex { gap:.35rem .5rem; }
+      .main-content form .card-header.d-flex > span,
+      .main-content form .card-header.d-flex > div:not(.btn-group) {
+        min-width:0;
+        flex:1 1 12rem;
+        overflow-wrap:anywhere;
+      }
+      .main-content form .card-header .badge {
+        white-space:normal;
+        overflow-wrap:anywhere;
+      }
+      .main-content form .card-header .btn,
+      .main-content form .card-header .btn-group,
+      .main-content form .card-header.d-flex > .bi-chevron-down {
+        flex:0 0 auto;
+      }
+      .main-content form .card-header.d-flex > .bi-chevron-down { margin-left:auto; }
+      .main-content form .accordion-button {
+        white-space:normal;
+        overflow-wrap:anywhere;
+        align-items:flex-start;
+        gap:.5rem;
+      }
+      .main-content form .accordion-button > i:first-child {
+        flex:0 0 auto;
+        margin-top:.15rem;
+      }
+      .main-content form .accordion-button::after {
+        flex:0 0 auto;
+        margin-left:auto;
+      }
+    }
+    @media print {
+      .sidebar, .topbar, .btn, .no-print, .alert:not(.force-print), nav, .sidebar-backdrop, .form-sticky-actions { display:none!important; }
+      .main-content { margin:0!important; padding:.5cm!important; }
+      body { background:#fff!important; font-size:9pt; }
+      .card { box-shadow:none!important; border:1px solid #ccc!important; border-radius:0!important; }
+      .card-header { background:#f4f6f9!important; border-bottom:1px solid #ccc!important; padding:.3em .6em!important; }
+      .table th { background:#f4f6f9!important; color:#333!important; font-size:7.5pt!important; padding:.3em .5em!important; }
+      .table td { font-size:8pt!important; padding:.3em .5em!important; }
+      .badge { border:1px solid #999!important; background:#fff!important; color:#333!important; }
+      .stat-card { display:none!important; }
+      a { color:#000!important; text-decoration:none!important; }
+      .table { border-collapse:collapse!important; width:100%!important; }
+      .table th, .table td { border:1px solid #ddd!important; }
+      thead { display: table-header-group; }
+      tr { page-break-inside: avoid; }
+      h5, h6 { font-size:10pt!important; }
+      @page { margin:1.5cm; }
+      .print-title-bar { display:flex!important; justify-content:space-between; margin-bottom:.8em; padding-bottom:.4em; border-bottom:2px solid #1a2035; }
+    }
+    .nav-separator {
+      border-top: 1px solid rgba(255,255,255,0.1);
+      margin: 0.4rem 1rem;
+    }
+    /* Mode "Vérifications avancées" — visuellement distinct du quotidien (Décision D1) */
+    .nav-section-expert {
+      margin-top:.5rem;
+      padding-top:.5rem;
+      border-top:1px dashed rgba(245,158,11,.35);
+    }
+    .nav-section-toggle.nav-section-toggle-expert {
+      color:#f6c453;
+    }
+    .nav-section-toggle.nav-section-toggle-expert:hover { color:#ffdd8a; }
+    .nav-section-body-expert {
+      background:rgba(245,158,11,.06);
+      border-left:2px solid rgba(245,158,11,.3);
+      margin:0 .5rem;
+      border-radius:0 0 6px 6px;
+    }
+    /* Note "Où est passé X ?" */
+    .nav-migration-link {
+      display:flex; align-items:center; gap:.35rem;
+      color:var(--gl-sidebar-heading); font-size:.72rem;
+      padding:.5rem 1rem; text-decoration:none; background:none; border:none; width:100%;
+      cursor:pointer;
+    }
+    .nav-migration-link:hover { color:var(--gl-sidebar-link); }
+    /* ===== Rôles de couleur : texte « sur-… » de chaque fond, dans les deux thèmes (lot palette) ===== */
+    [data-theme] .badge.bg-warning, [data-theme] .badge.text-bg-warning,
+    [data-theme] .bg-warning, [data-theme] .text-bg-warning, [data-theme] .ui-status-yellow {
+      background-color:var(--gl-attention)!important; color:var(--gl-sur-attention)!important;
+    }
+    [data-theme] .badge.bg-info, [data-theme] .badge.text-bg-info, [data-theme] .bg-info, [data-theme] .text-bg-info {
+      background-color:var(--gl-info)!important; color:var(--gl-sur-info)!important;
+    }
+    [data-theme] .bg-warning .text-muted, [data-theme] .bg-warning .text-dark, [data-theme] .bg-info .text-muted,
+    [data-theme] .bg-info .text-dark { color:inherit!important; }
+    /* Thème sombre : fonds « clairs » Bootstrap -> surface-variante ; les cellules lisent --bs-table-*, pas background-color du tfoot. */
+    [data-theme="dark"] .table-light, [data-theme="dark"] thead.table-light, [data-theme="dark"] tfoot.table-light,
+    [data-theme="dark"] tr.table-light, [data-theme="dark"] .bg-light, [data-theme="dark"] .bg-white {
+      --bs-table-bg:var(--gl-surface-variante);
+      --bs-table-color:var(--gl-sur-surface-variante);
+      --bs-table-border-color:var(--gl-border);
+      --bs-table-striped-bg:var(--gl-surface-variante);
+      --bs-table-hover-bg:var(--gl-hover);
+      background-color:var(--gl-surface-variante)!important;
+      color:var(--gl-sur-surface-variante)!important;
+    }
+    [data-theme="dark"] .table-light > :not(caption) > * > * {
+      background-color:var(--gl-surface-variante);
+      color:var(--gl-sur-surface-variante);
+      box-shadow:none;
+    }
+    /* Texte secondaire sur ces fonds (les deux thèmes) : --gl-discret, >= 4,5:1 sur surface et surface-variante. */
+    .table-light .text-muted, .bg-light .text-muted, .bg-white .text-muted, .table-light.text-muted,
+    .bg-light.text-muted, .bg-white.text-muted, [data-theme="dark"] .table-light .text-muted,
+    [data-theme="dark"] .bg-light .text-muted, [data-theme="dark"] .bg-white .text-muted {
+      color:var(--gl-discret)!important;
+    }
+  </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/navigation_arborescence.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fiche_contextuelle.css') }}">
+{% if carte_interne %}
+<style>body.layout-carte-interne .main-content { margin:0; padding:1rem; }</style>
+{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/navigation_unifiee.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme_d.css') }}">
+</head>
+<body class="{{ 'layout-carte-interne' if carte_interne else 'layout-unifiee' }}"{% if carte_interne and carte_actualiser %} data-carte-interne-actualiser="1"{% endif %}>
+{% if mode_demo %}<div class="bandeau-demo" role="status" style="position:sticky;top:0;z-index:2000;height:28px;line-height:28px;background:#c2410c;color:#fff;text-align:center;font-weight:700;font-size:.85rem;letter-spacing:.04em;">DÉMONSTRATION — données fictives</div><style>.sidebar{top:28px !important;height:calc(100vh - 28px) !important;}</style>{% endif %}{% if bandeau_base %}<div class="bandeau-base bandeau-base-{{ bandeau_base.genre }}" role="status" style="position:sticky;top:0;z-index:2000;height:28px;line-height:28px;background:{{ '#5b21b6' if bandeau_base.genre == 'preuve' else '#b91c1c' }};color:#fff;text-align:center;font-weight:700;font-size:.85rem;letter-spacing:.04em;">{{ bandeau_base.texte }}</div><style>.sidebar{top:28px !important;height:calc(100vh - 28px) !important;}</style>{% endif %}{% include '_bandeau_restauration.html' %}
+{% if not carte_interne %}{% include '_navigation_unifiee.html' %}{% if lecture_ia %}{% include '_bandeau_ia_statut.html' ignore missing %}{% endif %}{% endif %}
+<div class="main-content" id="contenu-principal">
+{% if carte_interne %}{% include '_lien_retour.html' %}{% endif %}
+{% if not espace_operationnel|default(false) %}
+{% if nav_scope %}<p class="un-portee" data-nav-portee="{{ nav_scope.niveau }}">{{ nav_scope.libelle }}</p>{% endif %}
+
+<div class="gl-entete-page"><h1 class="un-page-title">{% block page_title %}{% endblock %}</h1><div class="gl-outils-page" data-outils-page hidden></div></div>
+{% endif %}
+
+  {% if request.args.get('origine') == 'portefeuille' and not nav_retour_url %}
+  {% set type_retour = request.args.get('portefeuille_type') %}
+  {% set id_retour = request.args.get('portefeuille_id') %}
+  {% set filtres_retour = {'mois_debut': request.args.get('portefeuille_mois_debut', ''), 'mois_fin': request.args.get('portefeuille_mois_fin', ''), 'tri': request.args.get('portefeuille_tri', 'mois_facturation'), 'ordre': request.args.get('portefeuille_ordre', 'DESC'), 'page': request.args.get('portefeuille_page', '1')} %}
+  {% if id_retour and type_retour in ('bien', 'locataire') %}
+    {% set cible_retour = url_for('parametres.portefeuille_bien', id_bien=id_retour, id_societe=request.args.get('portefeuille_societe', ''), rubrique=request.args.get('portefeuille_rubrique', 'apercu'), **filtres_retour) if type_retour == 'bien' else url_for('parametres.portefeuille_locataire', id_locataire=id_retour, id_societe=request.args.get('portefeuille_societe', ''), rubrique=request.args.get('portefeuille_rubrique', 'apercu'), **filtres_retour) %}
+    <p class="mb-3"><a href="{{ cible_retour }}" data-testid="retour-portefeuille">← Retour au dossier</a></p>
+  {% else %}<p class="mb-3"><a href="{{ url_for('parametres.portefeuille_visuel', id_societe=request.args.get('portefeuille_societe', '')) }}" data-testid="retour-portefeuille">← Retour au portefeuille</a></p>{% endif %}
+  {% endif %}
+  
+  {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div id="messages-flash">{% endif %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }} alert-dismissible fade show mb-3" role="alert">
+        
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}{% if messages %}</div>{% endif %}
+  {% endwith %}
+
+  {% if not carte_interne %}
+  {% block breadcrumb %}
+  <nav aria-label="Fil d'Ariane" class="global-breadcrumb mb-3">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item">
+        <a href="{{ url_for('parametres.portefeuille_visuel') }}" class="text-decoration-none">
+          <i class="bi bi-house me-1"></i>Patrimoine
+        </a>
+      </li>
+      {% block breadcrumb_items %}{% endblock %}
+    </ol>
+  </nav>
+  {% endblock %}
+
+  {% endif %}
+  {% include '_fiche_contexte.html' %}
+  {% block content %}{% endblock %}
+<script>
+/* Direction D — outils de page : la recherche locale (_recherche.html) monte dans la ligne du titre, en petit ;
+   les filtres (carte .ui-filter-card, ou sélecteurs Société / Mois des espaces) vont TOUJOURS dans un bouton
+   « Filtres » qui ouvre un panneau (demande du bailleur, 21/10). Les formulaires sont déplacés tels quels
+   (mêmes champs, mêmes envois). Rien en carte interne, ni pour un bloc rangé dans un volet, un onglet ou une fenêtre. */
+(function () {
+  var outils = document.querySelector('[data-outils-page]');
+  if (!outils || document.body.classList.contains('layout-carte-interne')) return;
+  var contenu = document.getElementById('contenu-principal');
+  var libre = function (el) { return !el.closest('details, .tab-pane, .modal, .collapse, .accordion, [data-outils-fixe]'); };
+  var CHAMPS = 'select, textarea, input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"])';
+  /* Seule une VRAIE carte de filtres monte : un <form> GET .ui-filter-form avec au moins un champ ; ni envoi POST,
+     ni fichier à importer, ni en-tête de carte, ni carte de simple contexte (résumé seul). Sinon tout reste en place. */
+  var estFiltre = function (c) {
+    var f = c.querySelector('form.ui-filter-form');
+    return f && f.querySelector(CHAMPS) && !c.querySelector('form[method="post" i], input[type="file"], .card-header');
+  };
+  var tous = function (sel, garde) { return Array.prototype.filter.call(contenu.querySelectorAll(sel), garde || libre); };
+  var recherche = tous('.gl-recherche-locale')[0];
+  var carte = tous('.ui-filter-card', function (c) { return libre(c) && estFiltre(c); })[0];
+  /* Espaces opérationnels : sélecteur de société (en-tête) et choix du mois ou recherche (barre). */
+  var filtres = (carte ? [carte] : []).concat(tous('.eo-entete form.eo-contexte, .eo-barre form.eo-periode'));
+  if (!recherche && !filtres.length) return;
+  if (recherche) outils.appendChild(recherche);
+  var actions = document.createElement('div');
+  actions.className = 'gl-outils-actions';
+  if (carte) {
+    carte.querySelectorAll('.ui-primary-actions').forEach(function (zone) {
+      zone.querySelectorAll('a, button[type="button"]').forEach(function (b) { actions.appendChild(b); });
+      if (!zone.children.length) zone.remove();
+    });
+  }
+  if (filtres.length) {
+    /* Filtres actifs = champs choisis dans l'adresse de la page (une valeur par défaut, comme l'année en cours, ne compte pas). */
+    var demande = new URLSearchParams(window.location.search);
+    var actifs = 0;
+    filtres.forEach(function (bloc) {
+      bloc.querySelectorAll(CHAMPS).forEach(function (c) { if (c.name && demande.get(c.name)) actifs += 1; });
+    });
+    var volet = document.createElement('details');
+    volet.className = 'gl-filtres' + (actifs ? ' gl-filtres-actifs' : '');
+    var bouton = document.createElement('summary');
+    bouton.innerHTML = '<i class="bi bi-funnel" aria-hidden="true"></i> Filtres' + (actifs ? ' <span class="gl-filtres-nombre">' + actifs + '</span>' : '');
+    var panneau = document.createElement('div');
+    panneau.className = 'gl-filtres-panneau';
+    filtres.forEach(function (bloc) { panneau.appendChild(bloc); });
+    volet.appendChild(bouton);
+    volet.appendChild(panneau);
+    outils.appendChild(volet);
+    document.addEventListener('click', function (e) { if (!volet.contains(e.target)) volet.open = false; });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') volet.open = false; });
+  }
+  if (actions.children.length) outils.appendChild(actions);
+  outils.hidden = false;
+})();
+/* Direction D — bandeaux d'explication repliés (bailleur, 21/10) : un bandeau bleu « info » devient une ligne fine
+   « ⓘ … » qui l'ouvre au clic. Restent toujours ouverts : alertes orange/rouges, messages après une action
+   (fermables), bandeaux avec formulaire ou bouton, bandeaux tenus à jour par un script (ayant un id). */
+(function () {
+  document.querySelectorAll('#contenu-principal .alert.alert-info:not(.alert-dismissible):not([id])').forEach(function (bandeau) {
+    if (bandeau.matches('.force-print') || bandeau.closest('.lettre-papier, details, .modal, .gl-filtres-panneau, [data-aide-fixe]')) return;
+    if (bandeau.querySelector('form, button, input, select, textarea, [id]')) return;
+    var resume = bandeau.textContent.replace(/\s+/g, ' ').trim();
+    /* Un bandeau qui donne un ÉTAT (montant, écart, obligation, avertissement) reste ouvert : seules les explications se replient. */
+    if (!resume || /€|\d+,\d{2}|rembours|obligation|attention|avertissement|écart|ecart|doublon|dette|trop-per|diffère|differe|manqu|erreur|bloqu/i.test(resume)) return;
+    var aide = document.createElement('details');
+    aide.className = 'gl-aide';
+    var ligne = document.createElement('summary');
+    ligne.title = 'Afficher l’explication';
+    ligne.innerHTML = '<i class="bi bi-info-circle" aria-hidden="true"></i><span class="gl-aide-resume"></span>';
+    ligne.querySelector('.gl-aide-resume').textContent = resume;
+    bandeau.parentNode.insertBefore(aide, bandeau);
+    aide.appendChild(ligne);
+    aide.appendChild(bandeau);
+  });
+  /* À l'impression, tout bandeau replié est déplié (le papier montre tout), puis remis comme avant. */
+  var replies = [];
+  window.addEventListener('beforeprint', function () {
+    replies = Array.prototype.filter.call(document.querySelectorAll('details.gl-aide'), function (d) { return !d.open; });
+    replies.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { replies.forEach(function (d) { d.open = false; }); replies = []; });
+})();
+/* Direction D — montants de synthèse à l'euro (bailleur, 21/10) : cartes d'indicateurs et tableaux marqués
+   .gl-montants-arrondis. Affichage seulement (arrondi au plus proche, ,50 vers le haut) ; le montant exact
+   reste au survol ; les lignes de détail (paiements, dépenses, déclarations) gardent leurs centimes. */
+(function () {
+  var MONTANT = /^([−-])?\s*(\d{1,3}(?:[\s  ]\d{3})*|\d+),(\d{2})\s*€$/;
+  var arrondir = function (el) {
+    var brut = el.textContent.trim();
+    var m = brut.match(MONTANT);
+    if (!m) return;
+    var sep = (m[2].match(/[\s  ]/) || [' '])[0];
+    var centimes = parseInt(m[2].replace(/\D/g, ''), 10) * 100 + parseInt(m[3], 10);
+    var euros = String(Math.floor((centimes + 50) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+    el.textContent = (m[1] || '') + euros + ' €';
+    if (!el.title) el.title = brut;
+  };
+  document.querySelectorAll('#contenu-principal .stat-card .number, #contenu-principal [data-ux-section="secondary-kpi"] .fw-bold, ' +
+    '#contenu-principal .gl-montant-global').forEach(arrondir);
+  /* Tables de synthèse : leurs propres cellules (corps et pied), jamais celles d'une table de détail imbriquée. */
+  document.querySelectorAll('#contenu-principal table.gl-montants-arrondis').forEach(function (table) {
+    table.querySelectorAll('tbody td, tbody th, tfoot td, tfoot th').forEach(function (cellule) {
+      if (cellule.closest('table') === table) arrondir(cellule);
+    });
+  });
+})();
+/* Direction D — lignes de tableau basses : un texte simple trop long (adresse, libellé) tient sur une ligne,
+   coupé par « … », le texte complet au survol. Le contenu et le tri (qui lit le texte de la cellule) ne changent pas. */
+(function () {
+  document.querySelectorAll('#contenu-principal .ui-table-card table td').forEach(function (td) {
+    if (td.children.length || td.textContent.trim().length <= 32) return;
+    td.classList.add('gl-cellule-longue');
+    if (!td.title) td.title = td.textContent.trim().replace(/\s+/g, ' ');
+  });
+})();
+</script>
+</div>
+
+<script>
+(function() {
+  var key = 'gestionLocativeTheme';
+  var root = document.documentElement;
+
+  function storedTheme() {
+    try {
+      var theme = localStorage.getItem(key);
+      if (theme === 'dark' || theme === 'light') return theme;
+    } catch (e) {}
+    return 'dark';
+  }
+
+  function applyTheme(theme) {
+    var isDark = theme === 'dark';
+    root.setAttribute('data-theme', theme);
+    root.setAttribute('data-bs-theme', theme);
+
+    var toggle = document.querySelector('[data-theme-toggle]');
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+      toggle.setAttribute('aria-label', isDark ? 'Activer le theme clair' : 'Activer le theme sombre');
+      toggle.setAttribute('title', isDark ? 'Thème clair' : 'Thème sombre');
+    }
+
+    var icon = document.querySelector('[data-theme-toggle-icon]');
+    if (icon) {
+      icon.classList.toggle('bi-moon-stars', !isDark);
+      icon.classList.toggle('bi-sun', isDark);
+    }
+
+    var label = document.querySelector('[data-theme-toggle-label]');
+    if (label) label.textContent = isDark ? 'Thème clair' : 'Thème sombre';
+  }
+
+  applyTheme(storedTheme());
+
+  document.querySelector('[data-theme-toggle]')?.addEventListener('click', function() {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem(key, next); } catch (e) {}
+    applyTheme(next);
+  });
+})();
+</script>
+
+<div class="modal fade" id="confirmation-page-modale" tabindex="-1" aria-modal="true" role="dialog"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="background:var(--gl-surface);color:var(--gl-text);"><div class="modal-body" data-confirmation-message style="white-space:pre-line;"></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-confirmation-annuler>Annuler</button><button type="button" class="btn btn-primary" data-confirmation-ok>Confirmer</button></div></div></div></div>
+<script src="{{ url_for('static', filename='vendor/bootstrap/5.3.2/js/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/confirmation_page.js') }}"></script>
+<script>
+// ── Recherche globale avec suggestions ────────────────────────────────────
+let searchTimer = null;
+let searchActiveIndex = -1;
+
+function searchBoxEls() {
+  return {
+    form: document.getElementById('searchForm'),
+    input: document.getElementById('searchInput'),
+    box: document.getElementById('searchSuggestions')
+  };
+}
+
+function escapeHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, function(ch) {
+    return ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[ch];
+  });
+}
+
+function setSearchOpen(open) {
+  const {input, box} = searchBoxEls();
+  if (!box) return;
+  box.style.display = open ? 'block' : 'none';
+  if (input) input.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (!open) searchActiveIndex = -1;
+}
+
+function setActiveSuggestion(index) {
+  const {box} = searchBoxEls();
+  if (!box) return;
+  const links = Array.from(box.querySelectorAll('.search-suggestion'));
+  if (!links.length) return;
+  searchActiveIndex = (index + links.length) % links.length;
+  links.forEach((link, i) => {
+    const active = i === searchActiveIndex;
+    link.classList.toggle('is-active', active);
+    link.setAttribute('aria-selected', active ? 'true' : 'false');
+    if (active) link.scrollIntoView({block: 'nearest'});
+  });
+}
+
+function fetchSuggestions(q) {
+  const {box, form} = searchBoxEls();
+  clearTimeout(searchTimer);
+  if (!box || !form || !q || q.length < 2) { setSearchOpen(false); return; }
+  searchTimer = setTimeout(() => {
+    const params = new URLSearchParams({q});
+    const societe = form.querySelector('[name="id_societe"]');
+    if (societe && societe.value) params.set('id_societe', societe.value);
+    fetch(`${form.action}?${params.toString()}`, {
+      headers: {'X-Requested-With': 'XMLHttpRequest'}
+    })
+    .then(r => r.json())
+    .then(items => {
+      if (!items.length) { setSearchOpen(false); return; }
+      box.innerHTML = items.map((item, index) => {
+        const typeIcon = item.type === 'locataire' ? 'bi-person'
+                       : item.type === 'bien'      ? 'bi-houses'
+                       : item.type === 'flux'      ? 'bi-cash-stack'
+                       : item.type === 'document'  ? 'bi-file-earmark-text'
+                       : item.type === 'depense'   ? 'bi-receipt'
+                       : item.type === 'travaux'   ? 'bi-tools'
+                       : item.type === 'sinistre'  ? 'bi-exclamation-triangle'
+                       : item.type === 'artisan'   ? 'bi-person-workspace'
+                       : item.type === 'societe'   ? 'bi-building'
+                       : item.type === 'action'    ? 'bi-lightning-charge'
+                       :                             'bi-dot';
+        const typeLabel = escapeHtml(item.type_label || item.type || '');
+        const label = escapeHtml(item.libelle || item.label || '');
+        const context = escapeHtml(item.contexte || item.sub || '');
+        const action = escapeHtml(item.action || 'Ouvrir');
+        const statut = escapeHtml(item.statut || '');
+        const archive = item.archive ? '<span class="badge bg-secondary">Archive</span>' : '';
+        const statutBadge = statut && !item.archive ? `<span class="badge bg-light text-dark border">${statut}</span>` : '';
+        return `<a href="${escapeHtml(item.url || '#')}" class="search-suggestion" role="option" data-search-index="${index}" aria-selected="false">
+          <i class="bi ${typeIcon} text-primary search-suggestion-icon"></i>
+          <span class="search-suggestion-main">
+            <span class="search-suggestion-title"><span class="badge text-bg-light border">${typeLabel}</span><span>${label}</span>${archive}${statutBadge}</span>
+            <span class="search-suggestion-context">${context}</span>
+          </span>
+          <span class="search-suggestion-action">${action}</span>
+        </a>`;
+      }).join('');
+      setSearchOpen(true);
+      setActiveSuggestion(0);
+    })
+    .catch(() => { setSearchOpen(false); });
+  }, 220);
+}
+
+document.addEventListener('mouseover', e => {
+  const link = e.target.closest?.('.search-suggestion');
+  if (link && link.dataset.searchIndex) setActiveSuggestion(Number(link.dataset.searchIndex));
+});
+
+document.addEventListener('click', e => {
+  const {form} = searchBoxEls();
+  if (!form?.contains(e.target)) setSearchOpen(false);
+});
+
+document.getElementById('searchInput')?.addEventListener('keydown', e => {
+  const {form, box} = searchBoxEls();
+  const links = box ? Array.from(box.querySelectorAll('.search-suggestion')) : [];
+  if (e.key === 'ArrowDown' && links.length) {
+    e.preventDefault();
+    setActiveSuggestion(searchActiveIndex + 1);
+  } else if (e.key === 'ArrowUp' && links.length) {
+    e.preventDefault();
+    setActiveSuggestion(searchActiveIndex - 1);
+  } else if (e.key === 'Escape') {
+    setSearchOpen(false);
+  } else if (e.key === 'Enter') {
+    if (box?.style.display !== 'none' && links[searchActiveIndex]) {
+      e.preventDefault();
+      window.location.href = links[searchActiveIndex].href;
+    } else {
+      setSearchOpen(false);
+      form?.submit();
+    }
+  }
+});
+</script>
+
+<script>
+(function(){
+  // Extrait la valeur brute d'une cellule (data-val > texte)
+  function cellVal(cell) {
+    return ((cell && (cell.dataset.val || cell.textContent)) || '').trim();
+  }
+  // Tente de parser comme nombre (gère "1 200 €", "45 m²", "2024-03-15")
+  function toNum(s) {
+    const n = parseFloat(s.replace(/[^\d.,-]/g, '').replace(',', '.'));
+    return isNaN(n) ? null : n;
+  }
+  // Compare deux valeurs : numérique si possible, sinon alphabétique FR
+  function cmp(a, b) {
+    const na = toNum(a), nb = toNum(b);
+    if (na !== null && nb !== null) return na - nb;
+    return a.localeCompare(b, 'fr', {sensitivity:'base'});
+  }
+
+  document.addEventListener('DOMContentLoaded', function(){
+    document.querySelectorAll('table.sortable').forEach(function(table){
+      table.querySelectorAll('th[data-col]').forEach(function(th){
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'table-sort-button';
+        button.setAttribute('aria-label', 'Trier par ' + th.textContent.trim());
+        while (th.firstChild) button.appendChild(th.firstChild);
+        th.appendChild(button);
+        th.setAttribute('aria-sort', 'none');
+        th.addEventListener('click', function(){
+          const configuredCol = Number(th.dataset.col);
+          const col = Number.isInteger(configuredCol) ? configuredCol : th.cellIndex;
+          const wasAsc = th.classList.contains('sort-asc');
+          // Reset tous les en-têtes
+          table.querySelectorAll('th[data-col]').forEach(function(h){
+            h.classList.remove('sort-asc','sort-desc');
+            h.setAttribute('aria-sort', 'none');
+          });
+          const asc = !wasAsc;
+          th.classList.add(asc ? 'sort-asc' : 'sort-desc');
+          th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+
+          // Trier les lignes (exclure la ligne vide "Aucun…")
+          const tbody = table.querySelector('tbody');
+          const rows = Array.from(tbody.querySelectorAll('tr')).filter(function(r){
+            return r.cells.length > 1;
+          });
+          rows.sort(function(a, b){
+            const va = cellVal(a.cells[col]);
+            const vb = cellVal(b.cells[col]);
+            return asc ? cmp(va, vb) : cmp(vb, va);
+          });
+          rows.forEach(function(r){ tbody.appendChild(r); });
+        });
+      });
+    });
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+
+
+<script>
+(function () {
+  var PAGES_FILTREES = ['/flux', '/documents', '/communications'];
+  if (document.body.classList.contains('layout-carte-interne')) return;
+  var path = window.location.pathname;
+  if (!PAGES_FILTREES.includes(path)) return;
+
+  var KEY = 'filtres_' + path;
+  var search = window.location.search;
+  // 'page' et 'nav_retour' (le retour signé) ne sont pas des filtres : jamais mémorisés, jamais remis
+  var filtres = new URLSearchParams(search);
+  filtres.delete('page');
+  filtres.delete('nav_retour');
+
+  if (filtres.toString()) {
+    // L'URL contient des filtres → on les mémorise
+    var toSave = {};
+    filtres.forEach(function(v, k) { if (v) toSave[k] = v; });
+    try {
+      if (Object.keys(toSave).length)
+        localStorage.setItem(KEY, JSON.stringify(toSave));
+      else
+        localStorage.removeItem(KEY); // filtres tous vides = effacer la mémoire
+    } catch(e) {}
+  } else if (new URLSearchParams(search).has('nav_retour') && !document.getElementById('messages-flash')) {
+    // Liste ouverte par le menu, sans filtre ni message : la liste entière est voulue, le filtre mémorisé s'oublie
+    try { localStorage.removeItem(KEY); } catch(e) {}
+  } else if (search.length <= 1 && !document.getElementById('messages-flash')) {
+    // Adresse vide → restaurer depuis localStorage ; une page qui porte un message ne se recharge pas
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e) {}
+    if (saved && Object.keys(saved).length) {
+      var p = new URLSearchParams();
+      Object.entries(saved).forEach(function(e){ if (e[1] && e[0] !== 'nav_retour' && e[0] !== 'page') p.set(e[0], e[1]); });
+      if (p.toString())
+        window.location.replace(path + '?' + p.toString());
+    }
+  }
+
+  // Bouton "Réinitialiser / Tous" : effacer le filtre mémorisé
+  document.querySelectorAll('[data-reset-filters]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      try { localStorage.removeItem(KEY); } catch(e) {}
+    });
+  });
+})();
+</script>
+
+
+<script>
+(function () {
+  // Quand le navigateur refuse un champ (required, min, pattern…), on ajoute
+  // une bordure rouge + le message sous le champ concerné, en plus de la
+  // bulle native. La saisie reste intacte (le formulaire n'est pas soumis).
+  function conteneurDe(champ) {
+    var groupe = champ.closest('.input-group');
+    return (groupe ? groupe.parentElement : champ.parentElement) || champ.parentElement;
+  }
+  function afficherErreur(champ) {
+    if (!champ || champ.type === 'hidden' || !champ.classList) return;
+    champ.classList.add('is-invalid');
+    var parent = conteneurDe(champ);
+    if (!parent) return;
+    var fb = parent.querySelector(':scope > .invalid-feedback[data-js-feedback]');
+    if (!fb) {
+      fb = document.createElement('div');
+      fb.className = 'invalid-feedback';
+      fb.setAttribute('data-js-feedback', '1');
+      parent.appendChild(fb);
+    }
+    fb.textContent = champ.validationMessage;
+    fb.style.display = 'block';
+  }
+  function effacerErreur(champ) {
+    champ.classList.remove('is-invalid');
+    var parent = conteneurDe(champ);
+    var fb = parent && parent.querySelector(':scope > .invalid-feedback[data-js-feedback]');
+    if (fb) fb.style.display = 'none';
+  }
+  document.addEventListener('invalid', function (ev) {
+    afficherErreur(ev.target);
+  }, true);
+  ['input', 'change'].forEach(function (evt) {
+    document.addEventListener(evt, function (ev) {
+      var champ = ev.target;
+      if (champ && champ.classList && champ.classList.contains('is-invalid') &&
+          champ.checkValidity && champ.checkValidity()) {
+        effacerErreur(champ);
+      }
+    }, true);
+  });
+
+  // Correction audit #14 : les alertes de succès se ferment seules après 5 s
+  // (les avertissements et erreurs restent affichés jusqu'à action manuelle).
+  document.querySelectorAll('.alert-success.alert-dismissible').forEach(function (al) {
+    setTimeout(function () {
+      if (window.bootstrap && bootstrap.Alert) {
+        bootstrap.Alert.getOrCreateInstance(al).close();
+      }
+    }, 5000);
+  });
+})();
+</script>
+{% if carte_interne %}
+<script src="{{ url_for('static', filename='js/carte_interne.js') }}"></script>
+{% else %}
+<script src="{{ url_for('static', filename='js/navigation_arborescence.js') }}"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/navigation_unifiee.js') }}"></script>
+<script src="{{ url_for('static', filename='js/menus_espaces.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Dependabot : propose chaque mois la mise à jour des actions GitHub.
+# Dépendances Python (uv.lock) : aucune proposition de simple montée de version (open-pull-requests-limit: 0) ;
+# les correctifs de SÉCURITÉ restent proposés (ils ont leur propre limite). La montée des versions est un lot à part.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: uv
+    directory: /Application_Gestion_Locative
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0

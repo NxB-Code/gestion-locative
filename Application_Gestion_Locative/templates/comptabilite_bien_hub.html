@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}Comptabilité — Synthèse par bien{% endblock %}
+{% block page_title %}Comptabilité — Synthèse par bien{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Synthèse par bien</li>
+{% endblock %}
+{% block content %}
+
+
+
+<div class="card mb-3">
+  <div class="card-body">
+    <p class="text-muted small">
+      Sélectionnez un bien et une année pour afficher sa synthèse comptable détaillée
+      (revenus, charges, regularisations, documents, flux, solde).
+    </p>
+    <form method="get" action="{{ url_for('comptabilite.vue_bien_hub') }}" class="row g-2 align-items-end">
+      <div class="col-md-6">
+        <label class="form-label small mb-1 fw-semibold">Bien (groupe par societe)</label>
+        <select name="id_bien" class="form-select form-select-sm" required>
+          <option value="">- Selectionner -</option>
+          {% for grp in groupes_biens %}
+            <optgroup label="{{ grp.nom_societe }}">
+              {% for b in grp.biens %}
+                <option value="{{ b.id_bien }}">{{ b.id_bien }}{% if b.adresse %} - {{ b.adresse }}{% endif %}</option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1 fw-semibold">Annee</label>
+        <select name="annee" class="form-select form-select-sm">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-arrow-right me-1"></i>Voir la synthèse
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<div class="card mb-3">
+  <div class="card-header"><strong>Acces rapide par bien</strong></div>
+  <div class="card-body p-2">
+    {% if groupes_biens %}
+      {% for grp in groupes_biens %}
+        <div class="mb-3">
+          <h6 class="small text-muted mb-1">{{ grp.nom_societe }}</h6>
+          <div class="row g-2">
+            {% for b in grp.biens %}
+              <div class="col-md-4">
+                <a href="{{ nav_url('comptabilite.vue_bien', id_bien=b.id_bien, annee=annee) }}"
+                   class="btn btn-outline-secondary w-100 text-start">
+                  <span class="d-block fw-semibold"><i class="bi bi-house-door me-1"></i>{{ b.id_bien }}</span>
+                  <span class="d-block small text-muted">{{ b.adresse or 'Adresse non renseignee' }}</span>
+                </a>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="text-muted small p-2">Aucun bien actif.</div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

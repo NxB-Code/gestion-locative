@@ -1,0 +1,483 @@
+{% extends 'base.html' %}
+{% block title %}{{ gestionnaire['nom'] }} — Gestionnaire{% endblock %}
+{% block page_title %}Fiche gestionnaire{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('gestionnaires.gestionnaires_liste') }}">Gestionnaires</a></li>
+<li class="breadcrumb-item active">{{ gestionnaire['nom'] }}</li>
+{% endblock %}
+{% block content %}
+{% if carte_interne %}<div class="fiche-actions mb-2"><a class="btn btn-outline-primary btn-sm" href="{{ nav_url('gestionnaires.gestionnaires_modifier', id_gestionnaire=gestionnaire.id_gestionnaire) }}">Modifier la fiche</a></div>{% endif %}
+
+
+{% if carte_interne %}<details class="fiche-section"><summary>Identité et coordonnées</summary>{% endif %}
+
+<div class="card mb-4">
+  <div class="card-body">
+    <div class="d-flex align-items-start gap-3 flex-wrap">
+      <div class="flex-grow-1">
+        <h4 class="mb-1 fw-bold">{{ gestionnaire['nom'] }}</h4>
+        <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
+          {% if gestionnaire['forme_juridique'] %}
+            <span class="badge bg-light text-dark border">{{ gestionnaire['forme_juridique'] }}</span>
+          {% endif %}
+          {% if gestionnaire['statut'] == 'Actif' %}
+            <span class="badge bg-success">Actif</span>
+          {% else %}
+            <span class="badge bg-secondary">Inactif</span>
+          {% endif %}
+          {% if gestionnaire['siret'] %}
+            <span class="text-muted small"><i class="bi bi-building me-1"></i>SIRET : {{ gestionnaire['siret'] }}</span>
+          {% endif %}
+          {% if gestionnaire['date_debut_relation'] %}
+            <span class="text-muted small"><i class="bi bi-calendar3 me-1"></i>Relation depuis le {{ gestionnaire['date_debut_relation']|replace('-', '/') }}</span>
+          {% endif %}
+        </div>
+        <div class="row g-2 small text-muted">
+          {% if gestionnaire['contact_principal'] %}
+            <div class="col-auto"><i class="bi bi-person me-1"></i>{{ gestionnaire['contact_principal'] }}
+              {% if gestionnaire['contact_fonction'] %}<em>({{ gestionnaire['contact_fonction'] }})</em>{% endif %}
+            </div>
+          {% endif %}
+          {% if gestionnaire['telephone'] %}
+            <div class="col-auto"><a href="tel:{{ gestionnaire['telephone'] }}" class="text-muted text-decoration-none"><i class="bi bi-telephone me-1"></i>{{ gestionnaire['telephone'] }}</a></div>
+          {% endif %}
+          {% if gestionnaire['email'] %}
+            <div class="col-auto"><a href="mailto:{{ gestionnaire['email'] }}" class="text-muted text-decoration-none"><i class="bi bi-envelope me-1"></i>{{ gestionnaire['email'] }}</a></div>
+          {% endif %}
+          {% if gestionnaire['adresse'] %}
+            <div class="col-auto"><i class="bi bi-geo-alt me-1"></i>{{ gestionnaire['adresse'] }}</div>
+          {% endif %}
+          {% if gestionnaire['portail_url'] %}
+            <div class="col-auto">
+              <a href="{{ gestionnaire['portail_url'] }}" target="_blank" rel="noopener" class="text-decoration-none">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Portail extranet
+              </a>
+              {% if gestionnaire['portail_identifiant'] %}
+                <span class="text-muted">(login : {{ gestionnaire['portail_identifiant'] }})</span>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+        {% if gestionnaire['taux_honoraires_pct'] or gestionnaire['forfait_honoraires_centimes'] %}
+          <div class="mt-2 small">
+            {% if gestionnaire['taux_honoraires_pct'] %}
+              <span class="badge bg-warning text-dark me-1">Honoraires : {{ gestionnaire['taux_honoraires_pct'] }} %</span>
+            {% endif %}
+            {% if gestionnaire['forfait_honoraires_centimes'] %}
+              <span class="badge bg-warning text-dark">Forfait : {{ (gestionnaire['forfait_honoraires_centimes'] / 100)|round(2) }} €/mois</span>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if gestionnaire['iban'] %}
+          <div class="mt-1 small text-muted"><i class="bi bi-bank me-1"></i>IBAN : {{ gestionnaire['iban'] }}{% if gestionnaire['bic'] %} — BIC : {{ gestionnaire['bic'] }}{% endif %}</div>
+        {% endif %}
+      </div>
+      <div class="d-flex gap-2 flex-shrink-0">
+        <a href="{{ nav_url('gestionnaires.gestionnaires_modifier', id_gestionnaire=gestionnaire['id_gestionnaire']) }}"
+           class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-pencil me-1"></i>Modifier
+        </a>
+        <form method="post"
+              action="{{ url_for('gestionnaires.gestionnaires_supprimer', id_gestionnaire=gestionnaire['id_gestionnaire']) }}"
+              style="display:inline"
+              onsubmit="return confirm('Supprimer ce gestionnaire ? Cette action est irréversible.')" data-carte-formulaire="{{ 'gestionnaire:supprimer:' ~ gestionnaire.id_gestionnaire }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-trash me-1"></i>Supprimer
+          </button>
+        </form>
+      </div>
+    </div>
+    {% if gestionnaire['notes'] %}
+      <div class="mt-3 p-2 bg-light rounded small text-muted">
+        <i class="bi bi-journal-text me-1"></i><em>{{ gestionnaire['notes'] }}</em>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if carte_interne %}</details>{% endif %}
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center justify-content-between">
+    <div>
+      <i class="bi bi-house-door me-2"></i>
+      <strong>Biens mandatés</strong>
+      <span class="badge bg-secondary ms-2">{{ biens_mandates|length }}</span>
+    </div>
+    {% if biens_mandatables %}
+    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="collapse"
+            data-bs-target="#formMandaterBien" aria-expanded="false">
+      <i class="bi bi-plus-circle me-1"></i>Mandater un bien
+    </button>
+    {% endif %}
+  </div>
+  {% if biens_mandatables %}
+  <div class="collapse" id="formMandaterBien">
+    <div class="card-body border-bottom bg-light">
+      <div class="alert alert-warning py-2 small" role="alert" data-testid="avertissement-mandat-gestionnaire">
+        Utilisez la vraie date de début du nouveau mandat. Un mandat existant pour ce bien, ce même gestionnaire et cette même date de début sera conservé, et la création refusée.
+        Si un autre gestionnaire est déjà en cours, il ne sera pas résilié automatiquement&nbsp;: les deux mandats resteront ouverts.
+        La date de début la plus récente guide le gestionnaire actuel et le préremplissage des régularisations.
+        À dates égales, aucune priorité n'est définie&nbsp;: vérifiez le gestionnaire présélectionné.
+      </div>
+      
+      
+      
+      <form method="post" action="#"
+            id="form-mandater-bien-inline" class="ux-formulaire row g-2 align-items-end"
+            data-url-template="{{ url_for('gestionnaires.biens_gestionnaires_lier', id_bien='ID_BIEN_PLACEHOLDER') }}"
+            onsubmit="return !!document.getElementById('select_bien_mandater').value;" data-carte-formulaire="{{ 'mandat:gestionnaire:lier:choisir-bien:' ~ gestionnaire.id_gestionnaire }}" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="retour" value="gestionnaire_detail">
+        <input type="hidden" name="id_gestionnaire" value="{{ gestionnaire['id_gestionnaire'] }}">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Bien <span class="text-danger">*</span></label>
+          <select class="form-select form-select-sm" name="id_bien_select" id="select_bien_mandater" required
+                  onchange="var f=document.getElementById('form-mandater-bien-inline'); f.action = this.value ? f.dataset.urlTemplate.replace('ID_BIEN_PLACEHOLDER', encodeURIComponent(this.value)) : '#'; f.dataset.carteFormulaire = this.value ? 'mandat:gestionnaire:lier:' + this.value : 'mandat:gestionnaire:lier:choisir-bien:' + f.querySelector('[name=id_gestionnaire]').value;">
+            <option value="">— Sélectionner un bien —</option>
+            {% for b in biens_mandatables %}
+            <option value="{{ b.id_bien }}">{{ b.adresse_complete or b.id_bien }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold mb-1">Date de début <span class="text-danger">*</span></label>
+          <input type="date" class="form-control form-control-sm" name="date_debut_mandat" required min="{{ plancher_date() }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold mb-1">Type de mandat</label>
+          <select class="form-select form-select-sm" name="type_mandat">
+            {% for valeur, libelle in types_mandat %}
+            <option value="{{ valeur }}">{{ libelle }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-sm btn-success w-100">
+            <i class="bi bi-check-lg me-1"></i>Mandater
+          </button>
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-semibold mb-1">Notes <small class="text-muted">(optionnel)</small></label>
+          <input type="text" class="form-control form-control-sm" name="notes_mandat" maxlength="500">
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+  <div class="card-body p-0">
+    {% if biens_mandates %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Bien</th>
+          <th>Type mandat</th>
+          <th>Début mandat</th>
+          <th>Fin mandat</th>
+          <th>Statut</th>
+          <th class="no-print">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for b in biens_mandates %}
+        <tr>
+          <td>
+            <a href="{{ nav_url('biens.biens_modifier', id_bien=b['id_bien']) }}" class="text-decoration-none fw-semibold">
+              {{ b['adresse_complete'] or b['id_bien'] }}
+            </a>
+          </td>
+          <td>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
+              {% if b['type_mandat'] == 'gestion_locative' %}Gestion locative
+              {% elif b['type_mandat'] == 'recouvrement' %}Recouvrement
+              {% else %}{{ b['type_mandat'] }}{% endif %}
+            </span>
+          </td>
+          <td>{{ b['date_debut_mandat'] or '—' }}</td>
+          <td>{{ b['date_fin_mandat'] or '<span class="text-success">En cours</span>' | safe }}</td>
+          <td>
+            {% if not b['date_fin_mandat'] %}
+              <span class="badge bg-success">Actif</span>
+            {% else %}
+              <span class="badge bg-secondary">Résilié</span>
+            {% endif %}
+          </td>
+          <td class="no-print">
+            {% if not b['date_debut_mandat'] %}
+              <span class="text-warning small" data-mandat-incomplet>Date de début absente : période non identifiable. Vérifiez l'historique du bien ; aucune période n'est choisie automatiquement.</span>
+            {% elif not b['date_fin_mandat'] %}
+            <form method="post"
+                  action="{{ url_for('gestionnaires.biens_gestionnaires_delier', id_bien=b['id_bien'], id_gestionnaire=gestionnaire['id_gestionnaire']) }}"
+                  style="display:inline"
+                  onsubmit="return confirm('Résilier ce mandat ?')" data-carte-formulaire="{{ 'mandat:gestionnaire:delier:' ~ b.id_bien ~ ':' ~ gestionnaire.id_gestionnaire ~ ':' ~ (b.date_debut_mandat or '') }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="date_debut_mandat" value="{{ b['date_debut_mandat'] }}">
+              <button type="submit" class="btn btn-sm btn-outline-warning" title="Résilier">
+                <i class="bi bi-x-circle me-1"></i>Résilier
+              </button>
+            </form>
+            {% else %}
+              <span class="text-muted small">Résilié le {{ b['date_fin_mandat'] }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-4">
+      <i class="bi bi-house-door fs-3 d-block mb-2"></i>
+      Aucun bien mandaté à ce gestionnaire.<br>
+      <small>Depuis la fiche bien (volet Gestionnaire), mandatez ce gestionnaire sur un bien.</small>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if carte_interne %}<details class="fiche-section"><summary>Versements</summary>{% endif %}
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-cash-coin me-2"></i>
+    <strong>Versements reçus</strong>
+    <span class="badge bg-secondary ms-2">{{ versements|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if versements %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Date</th>
+          <th>Bien</th>
+          <th>Loyer brut</th>
+          <th>Honoraires</th>
+          <th>Retenues</th>
+          <th>Net reçu</th>
+          <th>Période</th>
+          <th>Écart</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for v in versements %}
+        <tr>
+          <td>{{ v['date_versement'] or '—' }}</td>
+          <td>{{ v['adresse_complete'] or v['id_bien'] or '—' }}</td>
+          <td>{{ (v['loyer_brut_encaisse'] / 100)|round(2) }} €</td>
+          <td>{{ (v['honoraires_gestionnaire'] / 100)|round(2) }} €</td>
+          <td>{{ (v['autres_retenues'] / 100)|round(2) }} €</td>
+          <td class="fw-semibold">{{ (v['montant_net_recu'] / 100)|round(2) }} €</td>
+          <td class="text-muted small">{{ v['periode_debut'] or '' }}{% if v['periode_debut'] and v['periode_fin'] %} → {{ v['periode_fin'] }}{% endif %}</td>
+          <td>
+            {% include '_badge_ecart_versement.html' %}
+            {% if v.get('ecart_info') and v['ecart_info'].en_ecart %}
+              <a href="{{ nav_url('flux.versement_gestionnaire_modifier', id_versement=v['id_versement']) }}"
+                 class="small ms-1" title="Modifier ce versement pour préciser un motif">
+                <i class="bi bi-pencil"></i>
+              </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-3 small">
+      Aucun versement enregistré pour ce gestionnaire.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section"><summary>Locataires liés</summary>{% endif %}
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-people me-2"></i>
+    <strong>Locataires liés (via biens mandatés)</strong>
+    <span class="badge bg-secondary ms-2">{{ locataires_lies|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if locataires_lies %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Entrée</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in locataires_lies %}
+        <tr>
+          <td>
+            <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}" class="text-decoration-none fw-semibold">
+              {{ l['locataire_nom'] or '—' }}
+            </a>
+          </td>
+          <td>
+            <a href="{{ nav_url('biens.biens_modifier', id_bien=l['id_bien']) }}" class="text-muted text-decoration-none small">
+              {{ l['bien_libelle'] or l['id_bien'] }}
+            </a>
+          </td>
+          <td class="text-muted small">{{ l['date_debut_bail'] or '—' }}</td>
+          <td>
+            {% if l['statut_locataire'] == 'Actif' %}
+              <span class="badge bg-success">Actif</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ l['statut_locataire'] or '—' }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-3 small">
+      Aucun locataire lié à ce gestionnaire via les biens mandatés.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section"><summary>Baux actifs</summary>{% endif %}
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-file-earmark-text me-2"></i>
+    <strong>Baux actifs sur biens mandatés</strong>
+    <span class="badge bg-secondary ms-2">{{ baux_actifs|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if baux_actifs %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Bail #</th>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Début</th>
+          <th>Fin</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for ba in baux_actifs %}
+        <tr>
+          <td>
+            <a href="{{ nav_url('baux.baux_liste', id_locataire=ba['id_locataire']) }}" class="text-decoration-none fw-semibold">
+              #{{ ba['id_bail'] }}
+            </a>
+          </td>
+          <td>
+            <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=ba['id_locataire']) }}" class="text-muted text-decoration-none">
+              {{ ba['locataire_nom'] or '—' }}
+            </a>
+          </td>
+          <td>
+            <a href="{{ nav_url('biens.biens_modifier', id_bien=ba['id_bien']) }}" class="text-muted text-decoration-none small">
+              {{ ba['bien_libelle'] or ba['id_bien'] }}
+            </a>
+          </td>
+          <td class="text-muted small">{{ ba['date_debut'] or '—' }}</td>
+          <td class="text-muted small">{{ ba['date_fin'] or '<span class="text-success">En cours</span>' | safe }}</td>
+          <td><span class="badge bg-success">{{ ba['statut'] }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-3 small">
+      Aucun bail actif sur les biens mandatés à ce gestionnaire.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section"><summary>Régularisations</summary>{% endif %}
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-calculator me-2"></i>
+    <strong>Régularisations de charges liées</strong>
+    <span class="badge bg-secondary ms-2">{{ regularisations_liees|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if regularisations_liees %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Bien</th>
+          <th>Locataire</th>
+          <th>Année</th>
+          <th>Charges appelées</th>
+          <th>Charges réelles</th>
+          <th>Écart</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in regularisations_liees %}
+        <tr>
+          <td>
+            <a href="{{ nav_url('biens.biens_modifier', id_bien=r['id_bien']) }}" class="text-muted text-decoration-none small">
+              {{ r['bien_libelle'] or r['id_bien'] }}
+            </a>
+          </td>
+          <td>
+            <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=r['id_locataire']) }}" class="text-muted text-decoration-none">
+              {{ r['locataire_nom'] or '—' }}
+            </a>
+          </td>
+          <td>{{ r['annee'] or '—' }}</td>
+          <td class="text-muted small">{{ (r['charges_appelees'] / 100)|round(2) }} €</td>
+          <td class="text-muted small">{{ (r['charges_reelles'] / 100)|round(2) }} €</td>
+          
+          <td class="{% if r['ecart'] > 0 %}text-danger{% elif r['ecart'] < 0 %}text-success{% endif %} fw-semibold small">
+            {{ r['ecart']|montant_fr }}
+          </td>
+          <td>
+            <span class="badge {% if r['statut'] == 'Soldée' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+              {{ r['statut'] or '—' }}
+            </span>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-3 small">
+      Aucune régularisation de charges liée à ce gestionnaire.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section"><summary>Documents</summary>{% endif %}
+
+{% with widget_type_entite='gestionnaire', widget_id_entite=gestionnaire['id_gestionnaire'],
+        widget_docs=documents %}
+  {% include '_documents_widget.html' %}
+{% endwith %}
+
+
+{% if carte_interne %}</details>{% endif %}
+{% endblock %}

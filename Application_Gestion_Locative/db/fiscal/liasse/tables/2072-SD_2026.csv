@@ -1,0 +1,4 @@
+case;libelle;colonne;mode;comptes_inclus;comptes_exclus;sens;formule;valeur_forcee;regle;degre;source;variante
+R6;Produits financiers de la société;N;comptes;76;;credit-debit;;;R-057;probable;2072-S-SD n 5351 millesime 2026 cadre III;
+R7;Ligne R7 (selon la notice);N;vide;;;;;;;certain;2072-S-SD n 5351 millesime 2026 (notice);
+R8;Ligne R8 (selon la notice);N;vide;;;;;;;certain;2072-S-SD n 5351 millesime 2026 (notice);

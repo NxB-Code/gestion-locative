@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block title %}Références du bail commercial{% endblock %}
+{% block page_title %}Références du bail commercial{% endblock %}
+{% block content %}
+{% if references.indice and loc.indice_type_commercial and loc.indice_type_commercial != references.indice %}
+<div class="alert alert-warning">La fiche du locataire indique l'{{ loc.indice_type_commercial }} ; le calcul suit l'indice des références.</div>
+{% endif %}
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  <a href="{{ url_for('locatif.revision_liste') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Retour aux révisions</a>
+  <span class="fw-semibold">{{ loc.identite_complete }}</span>
+  {% if pme_inconnu %}<span class="badge bg-danger" data-testid="pastille-pme">PME ?</span>{% endif %}
+  <span class="text-muted small ms-auto">Aucun montant n’est calculé ici : ces références préparent le calcul de la clause.</span>
+</div>
+
+<form method="post" class="card card-body gap-3 ux-formulaire" data-testid="formulaire-references-commerciales">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Clause d’indexation</legend>
+  <div class="row g-3">
+    <label class="col-md-4">Type d’indexation
+      <select name="type_indexation" class="form-select" required>
+        <option value="">À choisir</option>
+        {% for cle, libelle in types.items() %}<option value="{{ cle }}" {% if champs.type_indexation == cle %}selected{% endif %}>{{ libelle }}</option>{% endfor %}
+      </select>
+      <span class="form-text d-block">Échelle mobile : seulement si le bail prévoit une hausse ou une baisse chaque année. Une clause qui joue tous les trois ans n'est pas calculée par le logiciel.</span></label>
+    <label class="col-md-4">Indice
+      <select name="indice" class="form-select" required>
+        <option value="">À choisir</option>
+        {% for i in indices %}<option value="{{ i }}" {% if champs.indice == i %}selected{% endif %}>{{ i }}</option>{% endfor %}
+      </select></label>
+    <label class="col-md-4">Trimestre de l’indice
+      <select name="trimestre" class="form-select" required>
+        <option value="">À choisir</option>
+        {% for q in trimestres %}<option value="{{ q }}" {% if champs.trimestre == q %}selected{% endif %}>{{ q }}</option>{% endfor %}
+      </select></label>
+  </div>
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Indice de base du bail</legend>
+  <div class="row g-3">
+    <label class="col-md-4">Trimestre
+      <select name="base_trimestre" class="form-select" required>
+        <option value="">À choisir</option>
+        {% for q in trimestres %}<option value="{{ q }}" {% if champs.base_trimestre == q %}selected{% endif %}>{{ q }}</option>{% endfor %}
+      </select></label>
+    <label class="col-md-4">Année
+      <input type="number" name="base_annee" min="1990" value="{{ champs.base_annee }}" class="form-control" required></label>
+    <label class="col-md-4">Valeur
+      <input name="base_valeur" inputmode="decimal" value="{{ champs.base_valeur }}" class="form-control" placeholder="137,16" required></label>
+  </div>
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Date d’indexation annuelle</legend>
+  <div class="row g-3">
+    <label class="col-md-4">Jour
+      <select name="jour_indexation" class="form-select">
+        <option value="">—</option>
+        {% for j in range(1, 32) %}<option value="{{ j }}" {% if champs.jour_indexation == j|string %}selected{% endif %}>{{ '%02d'|format(j) }}</option>{% endfor %}
+      </select></label>
+    <label class="col-md-4">Mois
+      <select name="mois_indexation" class="form-select">
+        <option value="">—</option>
+        {% for m in ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'] %}<option value="{{ loop.index }}" {% if champs.mois_indexation == loop.index|string %}selected{% endif %}>{{ '%02d'|format(loop.index) }} — {{ m }}</option>{% endfor %}
+      </select></label>
+    <label class="col-md-4">De plein droit
+      <select name="de_plein_droit" class="form-select">
+        <option value="">—</option>
+        <option value="1" {% if champs.de_plein_droit == '1' %}selected{% endif %}>Oui</option>
+        <option value="0" {% if champs.de_plein_droit == '0' %}selected{% endif %}>Non</option>
+      </select></label>
+  </div>
+  <small class="text-muted">Le 29/02 est refusé : choisissez le 28/02 ou le 01/03. Pour une révision triennale, laissez ces champs vides.</small>
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Loyer de base</legend>
+  <div class="row g-3">
+    <label class="col-md-4">Unité du loyer
+      <select name="unite_loyer" class="form-select" required>
+        <option value="">À choisir</option>
+        {% for cle, libelle in unites.items() %}<option value="{{ cle }}" {% if champs.unite_loyer == cle %}selected{% endif %}>{{ libelle }}</option>{% endfor %}
+      </select></label>
+    <label class="col-md-4">Loyer de base HT (€)
+      <input name="loyer_base" inputmode="decimal" value="{{ champs.loyer_base }}" class="form-control gl-montant-global" placeholder="4 850,00" required></label>
+  </div>
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Autres références</legend>
+  <div class="row g-3">
+    <label class="col-md-4">Plafond contractuel de hausse (%)
+      <input name="plafond_contractuel_pct" inputmode="decimal" value="{{ champs.plafond_contractuel_pct }}" class="form-control" placeholder="Vide : aucun">
+      <span class="form-text d-block">Si le bail limite aussi la baisse, le logiciel ne l'applique pas : vérifiez le montant.</span></label>
+    <label class="col-md-4">Clause à la hausse seule
+      <select name="clause_hausse_seule" class="form-select">
+        <option value="0" {% if champs.clause_hausse_seule != '1' %}selected{% endif %}>Non</option>
+        <option value="1" {% if champs.clause_hausse_seule == '1' %}selected{% endif %}>Oui</option>
+      </select></label>
+    <label class="col-md-4">Référence du bail (article)
+      <input name="reference_bail" value="{{ champs.reference_bail }}" class="form-control" placeholder="Article 8"></label>
+  </div>
+</fieldset>
+
+<fieldset class="border rounded p-3" data-testid="pme-par-echeance">
+  <legend class="fs-6">Statut PME du preneur par échéance</legend>
+  {% if echeances %}
+  <p class="small text-muted mb-2">Plafond de 3,5 % (loi 2022-1158, art. 14) : le statut se juge sur le dernier exercice clos et peut changer d’une échéance à l’autre. Rien n’est présumé.</p>
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Échéance</th><th>Nouvel indice</th><th>PME</th><th>Pièce</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for e in echeances %}
+      <tr>
+        <td>{{ e.date[8:10] }}/{{ e.date[5:7] }}/{{ e.date[0:4] }}</td>
+        <td>{{ e.indice_nouveau }} ÷ {{ e.indice_precedent }}</td>
+        <td><select name="pme_statut__{{ e.date }}" class="form-select form-select-sm">
+          {% for cle, libelle in libelles_pme.items() %}<option value="{{ cle }}" {% if e.statut == cle %}selected{% endif %}>{{ libelle }}</option>{% endfor %}
+        </select></td>
+        <td><select name="pme_piece__{{ e.date }}" class="form-select form-select-sm">
+          <option value="">Aucune</option>
+          {% for p in pieces %}<option value="{{ p.id_document }}" {% if e.id_document == p.id_document %}selected{% endif %}>{{ p.type_document or 'Pièce' }} — {{ p.nom_fichier }}</option>{% endfor %}
+        </select></td>
+        <td><input name="pme_note__{{ e.date }}" value="{{ e.note }}" class="form-control form-control-sm"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif motif_triennale %}
+  <p class="small mb-0" data-testid="motif-triennale">{{ motif_triennale }}</p>
+  {% elif references %}
+  <p class="small text-muted mb-0">Aucune échéance de ce bail ne demande de statut PME (fenêtre 2T2022 à 1T2024).</p>
+  {% else %}
+  <p class="small text-muted mb-0">Enregistrez d’abord les références : les échéances concernées s’afficheront ici.</p>
+  {% endif %}
+</fieldset>
+
+<div class="d-flex align-items-center gap-3 flex-wrap">
+  <button class="btn btn-primary">Enregistrer les références</button>
+  <a href="{{ url_for('locatif.indices_commerciaux_liste') }}" class="small">Indices des loyers commerciaux ({{ nb_serie }} valeurs vérifiées)</a>
+</div>
+</form>
+{% endblock %}

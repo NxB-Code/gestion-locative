@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Catégories comptables (référentiel){% endblock %}
+{% block page_title %}Catégories comptables — référentiel{% endblock %}
+{% block content %}
+
+
+
+<div class="alert alert-info small">
+  <i class="bi bi-info-circle me-1"></i>
+  Référentiel des catégories comptables utilisées par la vue
+  <a href="{{ nav_url('comptabilite.comptabilite_controle_vue') }}">Vue comptable de contrôle</a>.
+  Lecture seule — toute modification se fait par migration de la base.
+</div>
+
+<div class="card">
+  <div class="card-body p-2">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Ordre</th>
+            <th>Code</th>
+            <th>Libellé</th>
+            <th>Sens</th>
+            <th class="text-center">Récupérable défaut</th>
+            <th class="text-center">Actif</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in categories %}
+            <tr>
+              <td>{{ c.ordre_affichage }}</td>
+              <td><code>{{ c.code }}</code></td>
+              <td>{{ c.libelle }}</td>
+              <td><span class="badge bg-secondary">{{ c.sens }}</span></td>
+              <td class="text-center">{% if c.recuperable_default %}<i class="bi bi-check2 text-success"></i>{% else %}—{% endif %}</td>
+              <td class="text-center">{% if c.actif %}<i class="bi bi-check2 text-success"></i>{% else %}<i class="bi bi-x text-muted"></i>{% endif %}</td>
+              <td class="small text-muted">{{ c.notes or '' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="text-muted text-center small p-3">Référentiel vide.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}Emprunt — {{ emprunt.libelle }}{% endblock %}
+{% block page_title %}{{ emprunt.libelle }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4 flex-wrap">
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('emprunts.emprunts_liste', societe=emprunt.id_societe) }}">← Emprunts de la société</a>
+  <span class="badge rounded-pill {{ {'vert': 'text-bg-success', 'orange': 'text-bg-warning', 'gris': 'text-bg-secondary'}[etat.etat] }}" data-testid="pastille-emprunt" data-etat="{{ etat.etat }}">{{ etat.libelle }}</span>
+  <span class="text-muted">{{ emprunt.bien_libelle or 'Toute la société' }}{% if emprunt.preteur %} · {{ emprunt.preteur }}{% endif %} · capital emprunté {{ emprunt.capital_emprunte|montant_fr }}</span>
+</div>
+
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="emprunt-erreur">{{ erreur }}</div>{% endif %}
+
+{% if etat.avertissements or etat.informations %}
+<div class="mb-4" data-testid="emprunt-avertissements">
+  {% for a in etat.avertissements %}<div class="alert alert-warning py-2 mb-2" role="alert" data-avertissement="{{ a.code }}">{{ a.message }}</div>{% endfor %}
+  {% for i in etat.informations %}<div class="alert alert-secondary py-2 mb-2" data-information="1">{{ i }}</div>{% endfor %}
+</div>
+{% endif %}
+
+{% if totaux %}
+<h2 class="h5">Totaux par année</h2>
+<div class="table-responsive mb-4">
+  <table class="table table-sm align-middle" data-testid="emprunt-totaux">
+    <thead><tr><th>Année</th><th class="text-end">Échéances</th><th class="text-end">Capital</th><th class="text-end">Intérêts</th><th class="text-end">Assurance</th><th class="text-end">Part déductible (intérêts + assurance)</th></tr></thead>
+    <tbody>{% for t in totaux %}
+      <tr data-annee="{{ t.annee }}"><td>{{ t.annee }}</td><td class="text-end">{{ t.nb }}</td><td class="text-end">{{ t.capital|montant_fr }}</td><td class="text-end">{{ t.interets|montant_fr }}</td><td class="text-end">{{ t.assurance|montant_fr }}</td><td class="text-end fw-semibold">{{ t.deductible|montant_fr }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <p class="small text-muted mb-0">La part déductible de chaque année est reprise en ligne 250 de la 2044 et en ligne 3 de la 2072 de la société.</p>
+</div>
+
+<details class="mb-4" {% if echeances|length <= 24 %}open{% endif %}>
+  <summary class="h5">Échéances ({{ echeances|length }}) · {{ periode }}</summary>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle" data-testid="emprunt-echeances">
+      <thead><tr><th>Date</th><th class="text-end">Capital</th><th class="text-end">Intérêts</th><th class="text-end">Assurance</th><th class="text-end">Restant dû</th></tr></thead>
+      <tbody>{% for e in echeances %}
+        <tr><td>{{ date_fr(e.date_echeance) }}</td><td class="text-end">{{ e.capital|montant_fr }}</td><td class="text-end">{{ e.interets|montant_fr }}</td><td class="text-end">{{ e.assurance|montant_fr }}</td><td class="text-end">{% if e.restant_du is none %}—{% else %}{{ e.restant_du|montant_fr }}{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</details>
+{% else %}
+<p class="text-muted" data-testid="emprunt-vide">Aucune échéance. Collez le tableau d'amortissement ci-dessous.</p>
+{% endif %}
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header"><strong>Coller le tableau</strong></div>
+  <div class="card-body">
+    <p class="small text-muted">Copiez les colonnes depuis Excel, ligne de titres comprise (Date, Capital, Intérêts, Assurance, Capital restant dû). Le collage s'ajoute aux échéances existantes ; une erreur sur une ligne refuse tout le collage.</p>
+    <form method="post" action="{{ url_for('emprunts.emprunt_coller_tableau', id_emprunt=emprunt.id_emprunt) }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <textarea class="form-control font-monospace mb-2" name="collage" rows="8" aria-label="Tableau d'amortissement collé">{{ collage }}</textarea>
+      <button class="btn btn-primary" type="submit">Ajouter ces échéances</button>
+    </form>
+  </div>
+</div>
+
+<details class="mb-4">
+  <summary>Modifier l'emprunt</summary>
+  <form method="post" action="{{ url_for('emprunts.emprunt_modifier', id_emprunt=emprunt.id_emprunt) }}" class="row g-3 mt-1">
+    {% include '_navigation_champs.html' %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-4"><label class="form-label" for="modif-libelle">Libellé</label><input class="form-control" id="modif-libelle" name="libelle" value="{{ formulaire_modif.libelle }}" required></div>
+    <div class="col-md-3"><label class="form-label" for="modif-preteur">Prêteur</label><input class="form-control" id="modif-preteur" name="preteur" value="{{ formulaire_modif.preteur }}"></div>
+    <div class="col-md-3"><label class="form-label" for="modif-bien">Bien</label>
+      <select class="form-select" id="modif-bien" name="id_bien"><option value="">Toute la société</option>
+        {% for b in biens %}<option value="{{ b.id_bien }}" {% if formulaire_modif.id_bien == b.id_bien %}selected{% endif %}>{{ b.adresse_complete or b.id_bien }}</option>{% endfor %}
+      </select></div>
+    <div class="col-md-2"><label class="form-label" for="modif-capital">Capital emprunté (€)</label><input class="form-control" id="modif-capital" name="capital" inputmode="decimal" value="{{ formulaire_modif.capital }}" required></div>
+    <div class="col-12"><button class="btn btn-outline-primary" type="submit">Enregistrer</button></div>
+  </form>
+</details>
+
+<details class="mb-4">
+  <summary class="text-danger">Suppressions</summary>
+  <div class="d-flex flex-wrap gap-4 mt-2">
+    <form method="post" action="{{ url_for('emprunts.emprunt_supprimer_tableau', id_emprunt=emprunt.id_emprunt) }}" class="d-flex align-items-center gap-2">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="form-check-label"><input class="form-check-input" type="checkbox" name="confirmer" value="1"> Je confirme : supprimer les {{ echeances|length }} échéance(s)</label>
+      <button class="btn btn-outline-danger btn-sm" type="submit">Supprimer le tableau</button>
+    </form>
+    <form method="post" action="{{ url_for('emprunts.emprunt_supprimer', id_emprunt=emprunt.id_emprunt) }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-danger btn-sm" type="submit">Supprimer l'emprunt</button>
+    </form>
+  </div>
+</details>
+{% endblock %}

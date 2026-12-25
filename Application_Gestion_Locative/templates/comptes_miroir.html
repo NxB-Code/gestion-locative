@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% block title %}Comptes entre entités{% endblock %}
+{% block page_title %}Comptes entre entités{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Comptes entre entités</li>
+{% endblock %}
+
+{% macro cellule_solde(testid, compte, solde, etat, entite) %}
+<td class="text-end" data-testid="{{ testid }}">
+  {%- if not compte -%}<span class="text-muted">—</span>
+  {%- elif solde is none -%}
+    <span class="text-muted">balance à importer</span>
+    <small class="d-block">{% if module_actif('compta_ailleurs') -%}
+      <a href="{{ url_for('comptabilite_import.import_balance', id_societe=entite.id_societe) }}">Importer</a>
+    {%- else -%}
+      module Comptabilité tenue ailleurs coupé : <a href="{{ url_for('parametres.parametres_modules') }}">ouvrir l'écran des modules</a>
+    {%- endif %}</small>
+  {%- else -%}
+    {{ euros(solde) }}{% if mentions_etat[etat] %}<small class="d-block text-muted" data-testid="{{ testid }}-etat">{{ mentions_etat[etat] }}</small>{% endif %}
+  {%- endif -%}
+</td>
+{% endmacro %}
+{% macro cellule_compte(testid, compte, aux) %}
+<td data-testid="{{ testid }}">{% if compte %}{{ compte }}{% if aux %} <small class="text-muted">auxiliaire {{ aux }}</small>{% endif %}{% else %}<span class="text-muted">à renseigner</span>{% endif %}</td>
+{% endmacro %}
+{% macro champs_arretes() %}{% for valeur in choix %}<input type="hidden" name="arrete" value="{{ valeur }}">{% endfor %}{% endmacro %}
+{% block content %}
+{% set pastilles = {'info': 'text-bg-info', 'gris': 'text-bg-secondary', 'orange': 'text-bg-warning', 'rouge': 'text-bg-danger', 'aucun': 'text-bg-light border'} %}
+<div data-testid="comptes-miroir" style="max-width:1100px">
+  <p class="text-muted small" data-testid="comptes-miroir-aide">Le logiciel contrôle ; il ne passe aucune écriture. Il compare, au centime, le solde d'un compte de chaque entité que vous avez mis en correspondance (écart = solde A + solde B). Limite : une créance reflétée par deux comptes en face n'est pas exprimable ici.</p>
+
+  {% if erreur %}
+  <div class="alert alert-danger" role="alert" data-testid="comptes-miroir-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}</div>
+  {% endif %}
+  {% if mentions %}
+  <div class="alert alert-warning" role="status" data-testid="comptes-miroir-mentions">{% for m in mentions %}<div>{{ m }}</div>{% endfor %}</div>
+  {% endif %}
+
+  
+  <form method="get" action="{{ url_for('comptes_miroir.ecran') }}" class="card card-body mb-3" data-testid="bandeau-arretes">
+    <div class="d-flex flex-wrap gap-3 align-items-end">
+      {% for e in entites %}
+      <div>
+        <div class="small fw-semibold">{{ e.nom }}{% if e.archivee %} <span class="text-muted">(archivée)</span>{% endif %}</div>
+        <div class="mb-1"><span class="badge {{ 'text-bg-light border' if e.arrete else 'text-bg-secondary' }}" data-testid="pastille-arrete-{{ e.id_societe }}">{% if e.arrete %}{{ date_fr(e.arrete.date) }} · {{ libelles_nature[e.arrete.nature] }}{% else %}balance à importer{% endif %}</span></div>
+        {% if e.arretes or e.sans_balance %}
+        <select class="form-select form-select-sm" name="arrete" aria-label="Arrêté de {{ e.nom }}" data-testid="choix-arrete-{{ e.id_societe }}">
+          <option value=""{% if not e.choisi %} selected{% endif %}>Le plus récent</option>
+          {% for a in e.arretes %}<option value="{{ a.nature }}:{{ a.id_exercice }}"{% if e.valeur_choisie == a.nature ~ ':' ~ a.id_exercice %} selected{% endif %}>{{ date_fr(a.date) }} · {{ libelles_nature[a.nature] }}</option>{% endfor %}
+          {% if e.sans_balance %}<option value="{{ e.valeur_choisie }}" selected>{{ date_fr(e.date_choisie) }} · {{ libelles_nature[e.valeur_choisie.split(':')[0]] }} · balance à importer</option>{% endif %}
+        </select>
+        {% endif %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-outline-primary btn-sm" data-testid="afficher-arretes">Afficher</button>
+    </div>
+  </form>
+
+  
+  {% for p in paires %}
+  <div class="card mb-3" data-testid="paire-{{ p.a.id_societe }}-{{ p.b.id_societe }}">
+    <div class="card-header d-flex flex-wrap gap-3 align-items-baseline" data-testid="entete-paire">
+      <strong>{{ p.a.nom }}{% if p.a.archivee %} (archivée){% endif %} ↔ {{ p.b.nom }}{% if p.b.archivee %} (archivée){% endif %}</strong>
+      <span class="{{ ('text-warning' if p.date_commune else 'text-secondary') if p.decalees else 'text-muted' }}">
+        <span data-testid="date-a">{{ p.a.nom }} : {% if p.date_a %}{{ date_fr(p.date_a) }}{% else %}balance à importer{% endif %}</span>
+        · <span data-testid="date-b">{{ p.b.nom }} : {% if p.date_b %}{{ date_fr(p.date_b) }}{% else %}balance à importer{% endif %}</span>
+      </span>
+      {% if p.decalees and p.date_commune %}<small class="text-warning" data-testid="date-commune">date commune possible : {{ date_fr(p.date_commune) }}</small>
+      {% elif p.decalees %}<small class="text-secondary" data-testid="decalage">{{ p.libelle_decalage }}</small>{% endif %}
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr>
+          <th>Compte {{ p.a.nom }}</th><th class="text-end">Solde</th>
+          <th>Compte {{ p.b.nom }}</th><th class="text-end">Solde</th>
+          <th class="text-end">Écart</th><th>Statut</th><th><span class="visually-hidden">Retirer</span></th>
+        </tr></thead>
+        <tbody>
+          {% for l in p.lignes %}{% set c = l.comparaison %}
+          <tr class="{{ {'rouge': 'table-danger', 'orange': 'table-warning'}.get(l.couleur, '') }}" data-testid="ligne-miroir-{{ l.id }}" data-statut="{{ c.statut }}" data-ecart-centimes="{{ c.ecart if c.ecart is not none else '' }}">
+            {{ cellule_compte('compte-a', l.compte_a, l.compte_aux_a) }}
+            {{ cellule_solde('solde-a', l.compte_a, c.solde_a, c.etat_a, p.a) }}
+            {{ cellule_compte('compte-b', l.compte_b, l.compte_aux_b) }}
+            {{ cellule_solde('solde-b', l.compte_b, c.solde_b, c.etat_b, p.b) }}
+            <td class="text-end fw-bold {{ 'text-danger' if c.statut == 'a_expliquer' else '' }}" data-testid="ecart">{% if c.ecart is none %}—{% else %}{{ euros(c.ecart) }}{% endif %}</td>
+            <td>
+              <span class="{% if c.statut == 'miroir' and c.libelle == '✓' %}text-success fs-5{% else %}badge {{ pastilles[l.couleur] }}{% endif %}"{% if c.libelle == '✓' %} aria-label="miroir"{% endif %} data-testid="statut">{{ c.libelle }}</span>
+              {% if c.aide_saisie %}<small class="d-block text-muted" data-testid="aide-saisie">saisissez le compte où la dette ou la créance devrait figurer chez {{ p.a.nom if c.aide_saisie == 'a' else p.b.nom }}</small>{% endif %}
+              {% if c.note_affectation %}<small class="d-block text-muted" data-testid="note-affectation">{{ mention_affectation }}</small>{% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('comptes_miroir.reglage') }}" class="d-flex gap-1">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="geste" value="retirer">
+                <input type="hidden" name="id_reglage" value="{{ l.id }}">
+                {{ champs_arretes() }}
+                <input class="form-control form-control-sm" type="text" name="motif" value="" placeholder="motif (facultatif)" aria-label="Motif du retrait" autocomplete="off">
+                <button type="submit" class="btn btn-outline-secondary btn-sm" data-testid="retirer-{{ l.id }}">Retirer</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+  {% if not paires %}
+  <div class="alert alert-info" role="status" data-testid="aucune-correspondance">Aucune correspondance réglée : ajoutez-en une ci-dessous.</div>
+  {% endif %}
+  {% if sans_reglage %}
+  <p class="text-muted small" data-testid="sans-reglage">sans correspondance réglée : {% for a, b in sans_reglage %}{{ a }} ↔ {{ b }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+  {% endif %}
+
+  
+  <form method="post" action="{{ url_for('comptes_miroir.reglage') }}" class="card card-body mb-4" id="formulaire-ajouter" data-testid="formulaire-ajouter">
+    <h2 class="h6">Ajouter une correspondance</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="geste" value="ajouter">
+    {{ champs_arretes() }}
+    <div class="row g-2 mb-2">
+      <div class="col-md-6">
+        <label class="form-label" for="miroir-societe-a">Entité</label>
+        <select class="form-select mb-1" id="miroir-societe-a" name="id_societe_a">
+          <option value=""{% if not champs.id_societe_a %} selected{% endif %}>Choisissez…</option>
+          {% for s in entites_listees %}<option value="{{ s.id_societe }}"{% if champs.id_societe_a == s.id_societe %} selected{% endif %}>{{ s.nom_societe }}</option>{% endfor %}
+        </select>
+        <div class="d-flex gap-1">
+          <input class="form-control" type="text" inputmode="numeric" name="compte_a" value="{{ champs.compte_a }}" placeholder="Compte" aria-label="Compte de l'entité de gauche" autocomplete="off">
+          <input class="form-control" type="text" name="compte_aux_a" value="{{ champs.compte_aux_a }}" placeholder="Auxiliaire (facultatif)" aria-label="Auxiliaire de l'entité de gauche" autocomplete="off">
+        </div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="miroir-societe-b">Entité en face</label>
+        <select class="form-select mb-1" id="miroir-societe-b" name="id_societe_b">
+          <option value=""{% if not champs.id_societe_b %} selected{% endif %}>Choisissez…</option>
+          {% for s in entites_listees %}<option value="{{ s.id_societe }}"{% if champs.id_societe_b == s.id_societe %} selected{% endif %}>{{ s.nom_societe }}</option>{% endfor %}
+        </select>
+        <div class="d-flex gap-1">
+          <input class="form-control" type="text" inputmode="numeric" name="compte_b" value="{{ champs.compte_b }}" placeholder="Compte" aria-label="Compte de l'entité en face" autocomplete="off">
+          <input class="form-control" type="text" name="compte_aux_b" value="{{ champs.compte_aux_b }}" placeholder="Auxiliaire (facultatif)" aria-label="Auxiliaire de l'entité en face" autocomplete="off">
+        </div>
+      </div>
+    </div>
+    <div><button type="submit" class="btn btn-primary" data-testid="ajouter-correspondance">Ajouter</button></div>
+  </form>
+</div>
+{% endblock %}

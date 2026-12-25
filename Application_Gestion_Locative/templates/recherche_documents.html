@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+{% block title %}Recherche dans les documents — Gestion Locative{% endblock %}
+
+{% block content %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="d-flex justify-content-between align-items-start mb-3">
+  {% if not (carte_interne and fiche_contexte) %}<h4 class="mb-0">
+    <i class="bi bi-search"></i>
+    Recherche dans le contenu des documents
+  </h4>{% endif %}
+  <div class="text-muted small">
+    {% set avec = stats_indexation.nb_documents_avec_ocr %}
+    {{ avec }} document{{ 's' if avec > 1 }} sur {{ stats_indexation.nb_documents }}
+    {{ 'contiennent du texte et se retrouvent par leurs mots' if avec > 1 else 'contient du texte et se retrouve par ses mots' }}.
+    Un document scanné ou une photo se retrouve par son nom, sa date, son type ou sa fiche, dans la
+    <a href="{{ url_for('documents.documents_liste') }}">liste des documents</a>.
+    {% if stats_indexation.nb_documents_fts != stats_indexation.nb_documents %}
+      <span class="text-warning"
+            title="La recherche n'est pas à jour pour tous les documents.">
+        <i class="bi bi-exclamation-triangle"></i>
+      </span>
+    {% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('recherche_documents.recherche_documents') }}"
+          class="mb-0" autocomplete="off">
+      {% if afficher_archives %}<input type="hidden" name="archives" value="1">{% endif %}
+      <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold mb-1">
+            Mot-clé ou phrase
+          </label>
+          <div class="input-group">
+            <span class="input-group-text bg-white border-end-0 text-muted">
+              <i class="bi bi-search"></i>
+            </span>
+            <input type="text" name="q" class="form-control border-start-0 ps-0"
+                   placeholder="Ex : nom du locataire, taxe foncière, bail commercial…"
+                   value="{{ recherche.requete_saisie|default('') }}"
+                   autofocus
+                   autocomplete="off">
+          </div>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold mb-1">Type</label>
+          <select class="form-select form-select-sm" name="type_document">
+            <option value="">— Tous —</option>
+            {% if type_document_actif and type_document_actif not in types_disponibles %}<option value="{{ type_document_actif }}" selected>{{ type_document_actif }}</option>{% endif %}
+            {% for t in types_disponibles %}
+              <option value="{{ t }}" {% if t == type_document_actif %}selected{% endif %}>
+                {{ t }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold mb-1">Année</label>
+          <select class="form-select form-select-sm" name="annee">
+            <option value="">— Toutes —</option>
+            {% if annee_actif is not none and annee_actif not in annees_disponibles %}<option value="{{ annee_actif }}" selected>{{ annee_actif }}</option>{% endif %}
+            {% for a in annees_disponibles %}
+              <option value="{{ a }}" {% if a == annee_actif %}selected{% endif %}>
+                {{ a }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold mb-1">Bien</label>
+          <select class="form-select form-select-sm" name="id_bien">
+            <option value="">— Tous —</option>
+            {% for b in biens_disponibles %}
+              <option value="{{ b['id_bien'] }}"
+                      {% if b['id_bien'] == id_bien_actif %}selected{% endif %}>
+                {{ (b.get('adresse_complete') or b['id_bien'])[:60] }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-1 d-grid">
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-search"></i>
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% if not recherche.requete_saisie %}
+  <div class="alert alert-light border text-muted" role="alert">
+    <i class="bi bi-info-circle me-1"></i>
+    Tapez un mot-clé ou une phrase pour rechercher dans le texte des documents.
+    Les filtres restreignent la recherche au type, à l'année ou au bien choisis.
+  </div>
+{% elif recherche.total == 0 %}
+  <div class="alert alert-warning" role="alert">
+    <i class="bi bi-exclamation-circle me-1"></i>
+    Aucun document ne correspond à
+    <strong>« {{ recherche.requete_saisie }} »</strong>
+    {% if type_document_actif or annee_actif or id_bien_actif %}
+      avec les filtres appliqués
+    {% endif %}.
+    Essayez un autre mot-clé ou retirez les filtres.
+    <p class="mb-0 mt-2">Un document scanné ou une photo se retrouve par son nom, sa date, son type ou sa fiche, dans la
+    <a href="{{ url_for('documents.documents_liste') }}">liste des documents</a>.</p>
+  </div>
+{% else %}
+  <div class="mb-3 text-muted small">
+    <strong>{{ recherche.total }}</strong> résultat(s) pour
+    <strong>« {{ recherche.requete_saisie }} »</strong>
+    {% if type_document_actif or annee_actif or id_bien_actif %}
+      — filtres :
+      {% if type_document_actif %}type={{ type_document_actif }}{% endif %}
+      {% if annee_actif %} · année={{ annee_actif }}{% endif %}
+      {% if id_bien_actif %} · bien={{ id_bien_actif }}{% endif %}
+    {% endif %}
+  </div>
+
+  <div class="list-group mb-4">
+    {% for r in recherche.resultats %}
+      {% set est_pdf = (r['nom_fichier'] or '')|lower|trim %}
+      {% set est_pdf_flag = est_pdf.endswith('.pdf') %}
+      {% set est_image_flag = est_pdf.endswith('.jpg') or est_pdf.endswith('.jpeg')
+                            or est_pdf.endswith('.png') or est_pdf.endswith('.gif')
+                            or est_pdf.endswith('.webp') or est_pdf.endswith('.bmp') %}
+      <div class="list-group-item">
+        <div class="d-flex justify-content-between align-items-start mb-1">
+          <div class="flex-grow-1">
+            <h6 class="mb-1">
+              <i class="bi bi-file-earmark-text me-1"></i>
+              {{ r['nom_fichier'] or r['id_document'] }}
+            </h6>
+            <div class="small text-muted">
+              {% if r['type_document'] %}
+                <span class="badge bg-light text-dark border me-1">
+                  {{ r['type_document'] }}
+                </span>
+              {% endif %}
+              {% if r['type_document_sous_type'] %}
+                <span class="text-muted me-2">{{ r['type_document_sous_type'] }}</span>
+              {% endif %}
+              {% if r['annee_document'] %}
+                <span class="me-2"><i class="bi bi-calendar3"></i> {{ r['annee_document'] }}</span>
+              {% endif %}
+              {% if r['niveau_exploitation'] and r['niveau_exploitation'] != 'indetermine' %}
+                <span class="badge bg-info text-dark me-1">
+                  Niveau {{ r['niveau_exploitation'] }}
+                </span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="text-nowrap ms-3">
+            {% if r['chemin_fichier_absolu'] and (est_pdf_flag or est_image_flag) %}
+              <button type="button"
+                      class="btn btn-sm btn-outline-secondary"
+                      data-bs-toggle="modal"
+                      data-bs-target="#documentPreviewModal"
+                      data-document-id="{{ r['id_document'] }}"
+                      data-document-name="{{ r['nom_fichier'] or 'Document' }}"
+                      data-document-type="{{ r['type_document'] or '' }}"
+                      data-document-url="{{ url_for('documents.documents_apercu_niveau3', id_document=r['id_document']) }}"
+                      data-preview-kind="{% if est_pdf_flag %}pdf{% else %}image{% endif %}"
+                      title="Aperçu du document">
+                <i class="bi bi-eye"></i>
+              </button>
+            {% endif %}
+            {% if r['chemin_fichier_absolu'] %}
+              <a class="btn btn-sm btn-outline-primary"
+                 href="{{ url_for('documents.documents_telecharger_niveau3', id_document=r['id_document']) }}"
+                 title="Télécharger">
+                <i class="bi bi-download"></i>
+              </a>
+            {% endif %}
+          </div>
+        </div>
+        {% if r['snippet'] %}
+          <div class="small text-body bg-light border rounded px-2 py-2"
+               style="font-family: monospace; line-height: 1.35;">
+            
+            {{ r['snippet']|surligner_snippet }}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  
+  {% if recherche.pages_total > 1 %}
+    <nav aria-label="Pagination résultats">
+      <ul class="pagination justify-content-center">
+        {% set prev_page = recherche.page - 1 %}
+        {% set next_page = recherche.page + 1 %}
+
+        <li class="page-item {% if recherche.page <= 1 %}disabled{% endif %}">
+          <a class="page-link"
+             href="{% if recherche.page > 1 %}{{ url_for('recherche_documents.recherche_documents',
+                       q=recherche.requete_saisie,
+                       type_document=type_document_actif,
+                       annee=annee_actif,
+                       id_bien=id_bien_actif,
+                       archives='1' if afficher_archives else '',
+                       page=prev_page) }}{% else %}#{% endif %}">
+            «
+          </a>
+        </li>
+        {% for p in range(1, recherche.pages_total + 1) %}
+          {% if p == recherche.page or p <= 3 or p >= recherche.pages_total - 1
+                or (p >= recherche.page - 1 and p <= recherche.page + 1) %}
+            <li class="page-item {% if p == recherche.page %}active{% endif %}">
+              <a class="page-link"
+                 href="{{ url_for('recherche_documents.recherche_documents',
+                         q=recherche.requete_saisie,
+                         type_document=type_document_actif,
+                         annee=annee_actif,
+                         id_bien=id_bien_actif,
+                         archives='1' if afficher_archives else '',
+                         page=p) }}">
+                {{ p }}
+              </a>
+            </li>
+          {% elif p == 4 and recherche.page > 5 %}
+            <li class="page-item disabled"><span class="page-link">…</span></li>
+          {% elif p == recherche.pages_total - 2 and recherche.page < recherche.pages_total - 4 %}
+            <li class="page-item disabled"><span class="page-link">…</span></li>
+          {% endif %}
+        {% endfor %}
+        <li class="page-item {% if recherche.page >= recherche.pages_total %}disabled{% endif %}">
+          <a class="page-link"
+             href="{% if recherche.page < recherche.pages_total %}{{ url_for('recherche_documents.recherche_documents',
+                       q=recherche.requete_saisie,
+                       type_document=type_document_actif,
+                       annee=annee_actif,
+                       id_bien=id_bien_actif,
+                       archives='1' if afficher_archives else '',
+                       page=next_page) }}{% else %}#{% endif %}">
+            »
+          </a>
+        </li>
+      </ul>
+    </nav>
+  {% endif %}
+{% endif %}
+
+
+<div class="modal fade" id="documentPreviewModal" tabindex="-1"
+     aria-labelledby="documentPreviewModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-1" id="documentPreviewModalLabel">Aperçu du document</h5>
+          <div class="text-muted small" id="documentPreviewModalMeta">Sélectionnez un document à prévisualiser.</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body bg-light">
+        <div id="documentPreviewEmptyState" class="text-center text-muted py-5">
+          <i class="bi bi-file-earmark display-6 d-block mb-2"></i>
+          Aucun aperçu chargé.
+        </div>
+        <iframe id="documentPreviewFrame"
+                title="Aperçu du document"
+                class="w-100 border rounded bg-white d-none"
+                style="min-height: 70vh;"
+                loading="lazy"></iframe>
+        <img id="documentPreviewImage"
+             alt="Aperçu du document"
+             class="img-fluid d-none mx-auto rounded border bg-white p-2"
+             style="max-height: 70vh;">
+      </div>
+      <div class="modal-footer">
+        <a id="documentPreviewOpenLink" href="#" target="_blank" rel="noopener"
+           class="btn btn-outline-primary disabled" aria-disabled="true">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Ouvrir dans un nouvel onglet
+        </a>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Pilotage du modal d'aperçu (identique au partial niveau 3) ─────────── */
+(function() {
+  if (window.__documentPreviewModalInitialise__) return;
+  var modalElement = document.getElementById('documentPreviewModal');
+  if (!modalElement) return;
+  window.__documentPreviewModalInitialise__ = true;
+
+  var titleElement = document.getElementById('documentPreviewModalLabel');
+  var metaElement  = document.getElementById('documentPreviewModalMeta');
+  var emptyState   = document.getElementById('documentPreviewEmptyState');
+  var frameElement = document.getElementById('documentPreviewFrame');
+  var imageElement = document.getElementById('documentPreviewImage');
+  var openLinkElement = document.getElementById('documentPreviewOpenLink');
+
+  function resetPreview() {
+    titleElement.textContent = 'Aperçu du document';
+    metaElement.textContent = 'Sélectionnez un document à prévisualiser.';
+    emptyState.classList.remove('d-none');
+    frameElement.classList.add('d-none');
+    frameElement.removeAttribute('src');
+    imageElement.classList.add('d-none');
+    imageElement.removeAttribute('src');
+    openLinkElement.setAttribute('href', '#');
+    openLinkElement.classList.add('disabled');
+    openLinkElement.setAttribute('aria-disabled', 'true');
+  }
+
+  modalElement.addEventListener('show.bs.modal', function(event) {
+    resetPreview();
+    var trigger = event.relatedTarget;
+    if (!trigger) return;
+    var documentName = trigger.getAttribute('data-document-name') || 'Document';
+    var documentType = trigger.getAttribute('data-document-type') || '';
+    var documentUrl  = trigger.getAttribute('data-document-url') || '';
+    var previewKind  = trigger.getAttribute('data-preview-kind') || '';
+    titleElement.textContent = documentName;
+    metaElement.textContent = documentType;
+    if (!documentUrl) return;
+    openLinkElement.setAttribute('href', documentUrl);
+    openLinkElement.classList.remove('disabled');
+    openLinkElement.setAttribute('aria-disabled', 'false');
+    emptyState.classList.add('d-none');
+    if (previewKind === 'pdf') {
+      frameElement.src = documentUrl;
+      frameElement.classList.remove('d-none');
+      return;
+    }
+    if (previewKind === 'image') {
+      imageElement.src = documentUrl;
+      imageElement.classList.remove('d-none');
+      return;
+    }
+    emptyState.classList.remove('d-none');
+  });
+
+  modalElement.addEventListener('hidden.bs.modal', resetPreview);
+})();
+</script>
+
+{% endblock %}

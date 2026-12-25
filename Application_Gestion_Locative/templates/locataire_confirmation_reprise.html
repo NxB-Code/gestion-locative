@@ -1,0 +1,11 @@
+
+<div class="alert alert-warning" role="alert" data-carte-confirmation data-confirmation-reprise>
+  <h2 class="h6">Confirmer le point de reprise</h2>
+  <p data-ecart-reprise>{{ confirmation_reprise.phrase }}</p>
+  <p>Aucune donnée de cette soumission n'a encore été enregistrée. Pour garder la situation actuelle, corrigez les valeurs ou quittez sans enregistrer.</p>
+  <input type="hidden" name="confirmation_reprise_jeton" value="{{ confirmation_reprise.jeton }}">
+  <div class="form-check">
+    <input class="form-check-input" type="checkbox" id="confirmerChangementReprise" name="confirmer_changement_reprise" value="1" required>
+    <label class="form-check-label" for="confirmerChangementReprise">J'accepte ce point de reprise et ce solde, et souhaite enregistrer la fiche.</label>
+  </div>
+</div>

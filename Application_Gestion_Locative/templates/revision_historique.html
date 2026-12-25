@@ -1,0 +1,70 @@
+{% set historique = get_historique_revisions(locataire['id_locataire']) if locataire else [] %}
+{% set jeux_garage = references_garage(locataire['id_locataire']) if locataire else [] %}
+{% set avec_lettre_garage = lettres_garage(locataire['id_locataire']) if locataire else [] %}
+{% if locataire and lot_garage(locataire['id_locataire']) %}
+<p class="small"><a href="{{ url_for('locatif.revision_references_garage', id_locataire=locataire['id_locataire']) }}" data-testid="lien-references-garage">Références de la révision du garage (s’il est loué seul)</a></p>
+{% endif %}
+{% if jeux_garage %}
+<div class="card mb-3" data-testid="references-garage-historique">
+  <div class="card-header"><strong>Références de la révision du garage</strong></div>
+  <ul class="list-group list-group-flush">
+    {% for c in jeux_garage %}
+    <li class="list-group-item">À partir du {{ c.a_partir_du[8:10] }}/{{ c.a_partir_du[5:7] }}/{{ c.a_partir_du[:4] }} : indice {{ c.indice }}, {{ {'T1': '1er', 'T2': '2e', 'T3': '3e', 'T4': '4e'}[c.trimestre] }} trimestre, chaque {{ '%02d'|format(c.jour_indexation) }}/{{ '%02d'|format(c.mois_indexation) }}.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if historique %}
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-clock-history text-primary"></i>
+    <strong>Historique des révisions de loyer</strong>
+    <span class="badge bg-secondary ms-auto">{{ historique|length }} révision(s)</span>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm table-striped mb-0" style="font-size:.88rem">
+        <thead class="table-light">
+          <tr>
+            <th>Date</th>
+            <th class="text-end">Ancien loyer</th>
+            <th class="text-end">Nouveau loyer</th>
+            <th class="text-end">Variation</th>
+            <th>Indice</th>
+            <th>Trimestre réf.</th>
+            <th>Trimestre nouv.</th>
+            <th>Plafonné</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rev in historique %}
+          <tr>
+            <td>{{ rev['date_revision'] }}
+              {% if rev.preuve_irl or rev.indice == 'MANUEL' or rev.id_revision in avec_lettre_garage %}<br><a href="{{ url_for('locatif.revision_lettre_apercu', id_locataire=locataire.id_locataire, id_revision=rev.id_revision) }}">Courrier enregistré</a>{% endif %}
+              
+              {% if 'Remplacée le' in (rev.notes or '') %}<div class="small text-danger" data-testid="revision-remplacee">{{ rev.notes }}</div>{% endif %}
+            </td>
+            <td class="text-end">{{ rev['ancien_loyer']|montant_fr }}</td>
+            <td class="text-end fw-semibold">{{ rev['nouveau_loyer']|montant_fr }}</td>
+            <td class="text-end {% if rev['variation_pct'] > 0 %}text-success{% elif rev['variation_pct'] < 0 %}text-danger{% endif %}">
+              {{ "%+.2f %%"|format(rev['variation_pct']) }}
+            </td>
+            <td><span class="badge bg-secondary">{{ rev['indice'] or 'IRL' }}</span></td>
+            <td class="text-muted">{{ rev['trimestre_ref'] or '—' }}</td>
+            <td class="text-muted">{{ rev['trimestre_nouveau'] or '—' }}</td>
+            <td>
+              {% if rev['plafonne'] %}
+              
+              <span class="badge bg-warning text-dark" title="{{ 'Plafonné encadrement zone tendue' if rev['loyer_max_legal'] else 'Hausse plafonnée à 3,5 % (PME)' }}">
+                Oui{% if rev['loyer_max_legal'] %} · {{ rev['loyer_max_legal']|montant_fr }}{% endif %}
+              </span>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}

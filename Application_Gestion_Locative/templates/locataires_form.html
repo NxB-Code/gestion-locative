@@ -1,0 +1,2104 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} un locataire{% endblock %}
+{% block page_title %}{{ action }} un locataire{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('locataires_liste') }}">Locataires</a></li>
+<li class="breadcrumb-item active">{{ 'Modifier' if locataire else 'Ajouter' }}</li>
+{% endblock %}
+{% block content %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% if not (carte_interne and fiche_contexte) %}{% include '_vous_etes_ici.html' %}{% endif %}
+{% if locataire and action == 'Modifier' and (carte_interne or fiche_mode == 'lecture') %}
+{% if fiche_locataire_persistant %}{% with locataire=fiche_locataire_persistant %}{% include 'locataires_fiche_resume.html' %}{% endwith %}{% endif %}
+{% endif %}
+
+{% if fiche_locataire_persistant and fiche_locataire_persistant.statut_locataire == 'Sorti' %}
+<p class="mt-2 mb-3"><a class="btn btn-primary btn-sm" data-testid="lien-bilan-sortie" href="{{ nav_url('locataires.locataire_sortie_bilan', id_locataire=fiche_locataire_persistant.id_locataire) }}">Bilan de sortie et solde</a></p>
+{% endif %}
+{% if retour_actif_possible %}
+
+<form method="post" action="{{ url_for('locataires.locataire_remettre_actif', id_locataire=fiche_locataire_persistant.id_locataire) }}" class="mb-3" onsubmit="return confirm('Remettre ce locataire « Actif » ? Ses loyers pourront de nouveau être appelés.')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="btn btn-outline-primary btn-sm">Ce locataire n'est pas sorti : remettre Actif</button>
+</form>
+{% endif %}
+<style>
+  .accordion-item.section-complete { border-left: 4px solid #198754; }
+  .accordion-item.section-incomplete { border-left: 4px solid #dc3545; }
+  .accordion-item.section-review { border-left: 4px solid #ffc107; }
+  .accordion-item.section-optional { border-left: 4px solid #6c757d; }
+  .badge-missing-help { border-top: 1px solid rgba(0, 0, 0, .08); }
+  .provenance-document-select { min-width: 260px; }
+  @media (max-width: 575.98px) {
+    .provenance-table thead { display: none; }
+    .provenance-table tr {
+      display: block;
+      padding: .5rem 0;
+      border-bottom: 1px solid var(--bs-border-color);
+    }
+    .provenance-table tr:last-child { border-bottom: 0; }
+    .provenance-table td {
+      display: block;
+      border: 0;
+      padding: .25rem 0;
+      white-space: normal;
+    }
+    .provenance-table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-size: .75rem;
+      color: var(--bs-secondary-color);
+      margin-bottom: .125rem;
+    }
+    .provenance-link-form {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: .5rem;
+      width: 100%;
+    }
+    .provenance-link-form .provenance-document-select {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+</style>
+{% if fiche_mode == 'lecture' %}<details class="fiche-section" data-fiche-edition><summary>Modifier le dossier · accès complet</summary>{% endif %}
+<div style="max-width:900px">
+
+  
+  {% if locataire and locataire['id_locataire'] %}
+  {% set solde = fiche_solde if fiche_solde is defined else get_solde_locataire(locataire['id_locataire']) %}
+  {% if carte_interne %}<details class="fiche-section"{% if request.method == 'POST' %} open{% endif %}><summary>Position financière détaillée</summary>{% endif %}
+{% set _teinte = 'danger' if solde['impaye_echu'] > 0 else ('secondary' if solde['a_echoir'] > 0 else ('danger' if solde['solde_du'] > 0 else 'success')) %}
+<div class="card mb-3 border-{{ _teinte }}">
+    <div class="card-header py-2 d-flex align-items-center justify-content-between
+                bg-{{ _teinte }} text-white">
+      <span><i class="bi bi-wallet2 me-2"></i><strong>Position financière</strong></span>
+      {% if solde['solde_du'] > 0 %}
+        
+        {% if solde['impaye_echu'] > 0 %}<span class="badge bg-white text-danger fs-6" data-testid="badge-impaye-echu">{{ solde['impaye_echu']|montant_fr }} impayé</span>{% endif %}
+      {% elif solde['solde_du'] < 0 %}
+        <span class="badge bg-white text-info fs-6">{{ (-solde['solde_du'])|montant_fr }} avance</span>
+      {% else %}
+        <span class="badge bg-white text-success fs-6">À jour</span>
+      {% endif %}
+    </div>
+    <div class="card-body py-3">
+      
+      <div class="row text-center g-2">
+        <div class="col-md">
+          <div class="text-muted small mb-1">Total appelé</div>
+          <div class="fw-bold fs-5">{{ solde['total_appele']|montant_fr }}</div>
+        </div>
+        <div class="col-md">
+          <div class="text-muted small mb-1">Total encaissé</div>
+          <div class="fw-bold fs-5 text-success">{{ solde['total_encaisse']|montant_fr }}</div>
+        </div>
+        <div class="col-md">
+          <div class="text-muted small mb-1">Solde dû</div>
+          <div class="fw-bold fs-5 {{ 'text-danger' if solde['solde_du_echu'] > 0 else 'text-success' }}" data-testid="solde-du-echu">
+            {{ solde['solde_du_echu']|montant_fr }}
+          </div>
+        </div>
+        <div class="col-md">
+          <div class="text-muted small mb-1">À échoir</div>
+          <div class="fw-bold fs-5 text-secondary" data-testid="a-echoir-carte">{{ solde['a_echoir']|montant_fr }}</div>
+        </div>
+        <div class="col-md">
+          <div class="text-muted small mb-1">Taux recouvrement</div>
+          <div class="fw-bold fs-5" data-testid="taux-recouvrement">
+            {% if solde['taux_recouvrement_echu'] is not none %}{{ solde['taux_recouvrement_echu'] }} %{% else %}—{% endif %}
+          </div>
+        </div>
+      </div>
+      {% if solde['derniers_flux'] %}
+      <hr class="my-3">
+      <div class="small fw-semibold mb-2">6 derniers mois</div>
+      <table class="table table-sm table-striped mb-0">
+        <thead class="table-light">
+          <tr><th>Mois</th><th>Appelé</th><th>Encaissé</th><th>Statut</th></tr>
+        </thead>
+        <tbody>
+          {% for f in solde['derniers_flux'] %}
+          <tr>
+            <td>{{ f['mois_facturation'] }}</td>
+            <td>{{ f['appele_propre']|montant_fr }}</td>
+            <td>{{ f['encaisse_rattache']|montant_fr }}</td>
+            <td>
+              {% set _statut_flux = f['statut'] %}
+              <span class="badge bg-{{ 'success' if _statut_flux == 'Soldé' else ('warning text-dark' if _statut_flux == 'Partiel' else ('secondary' if _statut_flux == 'En attente' else 'danger')) }}" data-testid="statut-mois">
+                {{ _statut_flux or '—' }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+  </div>
+{% if carte_interne %}</details>{% endif %}
+  {% endif %}
+
+  
+  {% set alerte_locataire_sorti = locataire and locataire['statut_locataire'] == 'Sorti' %}
+  {% set alerte_locataire_sans_bien = locataire and not locataire['id_bien_affecte'] %}
+  {% set alerte_encadrement_locataire = encadrement is defined and encadrement and encadrement.zone_tendue %}
+  {% if alerte_locataire_sorti or alerte_locataire_sans_bien or alerte_encadrement_locataire %}
+  <div class="card mb-3 form-alerts-group" id="locataire-alerts-group">
+    <div class="card-header py-2 d-flex flex-wrap align-items-center gap-2">
+      <i class="bi bi-exclamation-triangle text-warning"></i>
+      <span class="fw-semibold">Points d'attention avant saisie</span>
+    </div>
+    <div class="card-body py-3">
+  {% if alerte_locataire_sorti %}
+  <div class="alert alert-warning d-flex align-items-start mb-2">
+    <i class="bi bi-lock-fill fs-5 me-3 mt-1 flex-shrink-0"></i>
+    <div>
+      <strong>Locataire sorti — champs contractuels verrouillés.</strong><br>
+      <span class="small">Seuls l'email, le téléphone et les notes peuvent être modifiés.
+      Les champs loyer, bien affecté, dates de bail, dépôt de garantie, etc. sont en lecture seule.</span>
+    </div>
+  </div>
+  {% endif %}
+
+  
+  {% if alerte_locataire_sans_bien %}
+  <div class="alert alert-warning d-flex align-items-start mb-2">
+    <i class="bi bi-exclamation-triangle-fill fs-5 me-3 mt-1 flex-shrink-0"></i>
+    <div>
+      <strong>Ce locataire n'est lié à aucun bien.</strong><br>
+      <span class="small">Sans bien affecté, ses flux financiers ne seront rattachés à aucune société
+      et le rapprochement bancaire ne pourra pas l'identifier.
+      Sélectionnez un bien dans le champ "Bien affecté" ci-dessous avant d'enregistrer.</span>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if encadrement and encadrement.conforme is none %}
+  <div class="alert alert-warning" role="status">{{ encadrement.message }} Vérifiez le dispositif local, les références et leur date sur la fiche du bien.</div>
+  {% endif %}
+  
+  {% if encadrement and encadrement.conforme is sameas false %}
+  <div class="alert alert-danger d-flex align-items-start mb-2" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-3 fs-4"></i>
+    <div>
+      <strong>Depassement encadrement des loyers</strong><br>
+      Le loyer HC compare (<strong>{{ encadrement.loyer_hc_base|montant_fr }}</strong>{% if encadrement.loyer_source == 'locataire' %}, issu de la fiche locataire{% else %}, issu de la fiche bien{% endif %})
+      depasse le plafond calculé sur les données saisies de <strong>{{ encadrement.loyer_max_legal|montant_fr }}</strong>
+      (reference majoree {{ encadrement.loyer_reference_majore|montant_fr }}
+      + complement {{ encadrement.complement_loyer|montant_fr }}).<br>
+      <strong>Depassement : {{ encadrement.depassement|montant_fr }}</strong><br>
+      <small class="text-muted">Risque : action en diminution du loyer par le locataire, dans un délai d'un an à compter du jour où il a connu ou aurait dû connaître le dépassement (art. 140 loi ELAN).
+      Verifiez le loyer de reference sur la fiche du bien.</small>
+    </div>
+  </div>
+  {% elif encadrement and encadrement.conforme is sameas true %}
+  <div class="alert alert-success d-flex align-items-center mb-2" role="alert">
+    <i class="bi bi-check-circle-fill me-2"></i>
+    <span>Comparaison favorable sur les références saisies :
+      {{ encadrement.loyer_hc_base|montant_fr }}
+      &le; {{ encadrement.loyer_max_legal|montant_fr }}
+      {% if encadrement.loyer_source == 'locataire' %}<span class="text-muted">(loyer fiche locataire)</span>{% endif %}</span>
+  </div>
+  {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if completude %}
+  {% if locataire and locataire['id_locataire'] %}
+  <div class="d-flex justify-content-end gap-2 flex-wrap mb-3">
+    <a class="btn btn-outline-primary btn-sm" href="{{ nav_url('locataires.locataire_dossier_legal', id_locataire=locataire['id_locataire']) }}">
+      <i class="bi bi-shield-check me-1"></i>Dossier legal minimum
+    </a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('locataires.locataire_exporter_dossier', id_locataire=locataire['id_locataire']) }}">
+      <i class="bi bi-archive me-1"></i>Exporter le dossier
+    </a>
+  </div>
+  {% endif %}
+  <div class="card mb-4 border-{{ 'success' if completude['niveau'] == 'vert' else ('warning' if completude['niveau'] == 'jaune' else 'danger') }}">
+    <div class="card-body py-3">
+      <div class="d-flex align-items-center justify-content-between">
+        <div>
+          <i class="bi bi-clipboard-check me-2"></i>
+          <strong>Complétude du dossier :</strong>
+          <span class="badge bg-{{ 'success' if completude['niveau'] == 'vert' else ('warning text-dark' if completude['niveau'] == 'jaune' else 'danger') }} fs-6 ms-2">
+            {{ completude['score'] }}%
+          </span>
+          <small class="text-muted ms-2">({{ completude['nb_remplis'] }}/{{ completude['nb_total'] }} critères)</small>
+        </div>
+        <div style="width: 200px;">
+          <div class="progress" style="height: 8px;">
+            <div class="progress-bar bg-{{ 'success' if completude['niveau'] == 'vert' else ('warning' if completude['niveau'] == 'jaune' else 'danger') }}"
+                 style="width: {{ completude['score'] }}%"></div>
+          </div>
+        </div>
+      </div>
+      {% if completude['champs_manquants'] %}
+      <div class="mt-2">
+        <small class="text-muted">
+          <i class="bi bi-exclamation-circle me-1"></i>
+          Manque : {{ completude['champs_manquants']|join(' · ') }}
+        </small>
+      </div>
+      {% endif %}
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top">
+        <span class="small text-muted" id="locataire-sections-summary">
+          Sections du formulaire : calcul en cours.
+        </span>
+        <button type="button"
+                class="btn btn-outline-primary btn-sm"
+                id="locataire-first-incomplete-link"
+                disabled>
+          <i class="bi bi-arrow-down-circle me-1"></i>Premiere section incomplete
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  
+  
+  {% if not completude %}
+  <div class="card mb-3 form-progress-summary" id="locataire-form-progress-summary">
+    <div class="card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <span class="small text-muted" id="locataire-sections-summary">
+        Sections du formulaire : calcul en cours.
+      </span>
+      <button type="button"
+              class="btn btn-outline-primary btn-sm"
+              id="locataire-first-incomplete-link"
+              disabled>
+        <i class="bi bi-arrow-down-circle me-1"></i>Premiere section incomplete
+      </button>
+    </div>
+  </div>
+  {% endif %}
+
+  {% set sorti = locataire and locataire['statut_locataire'] == 'Sorti' %}
+  {% set provenance_badges = provenance_badges|default({}) %}
+  {% set provenance_champs_lot1 = provenance_champs_lot1|default({}) %}
+  {% set champs_provenance_lot1 = champs_provenance_lot1|default([]) %}
+  {% set libelles_champs_provenance_lot1 = libelles_champs_provenance_lot1|default({}) %}
+  {% set provenance_documents_options = provenance_documents_options|default([]) %}
+
+  {% set carte_cle = 'locataires_form:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (champ if champ is defined else 'dossier') %}
+<form method="post" enctype="multipart/form-data" class="form-with-sticky-actions ux-formulaire" id="formLocataireEdit" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+    {% include '_navigation_champs.html' %}
+    {% include '_retour_carte.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="confirmation_bail_signe" id="confirmationBailSigne" value="0">
+{% if confirmation_dg %}{% include 'locataire_confirmation_dg.html' %}{% endif %}
+{% if confirmation_reprise %}{% include 'locataire_confirmation_reprise.html' %}{% endif %}
+
+<div class="accordion" id="formLocataire">
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="required">
+      <div class="card-header bg-primary text-white d-flex align-items-center justify-content-between py-2"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-identite" style="cursor:pointer">
+        <span class="fw-semibold"><i class="bi bi-person-badge me-2"></i>Identification
+          <span class="badge bg-light text-dark fw-normal ms-2" id="badge-identite">0</span>
+        </span>
+        <label class="btn btn-sm btn-light mb-0 py-1 px-2" onclick="event.stopPropagation()">
+          <i class="bi bi-paperclip me-1"></i><span class="small">Joindre</span>
+          <input type="file" name="doc_identification" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+        </label>
+      </div>
+      <div id="section-identite" class="collapse show">
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="id_locataire" class="form-label fw-semibold">ID Locataire <span class="text-danger">*</span></label>
+            <input id="id_locataire" type="text" name="id_locataire" class="form-control" required
+                   value="{{ locataire['id_locataire'] if locataire and locataire['id_locataire'] is not none else '' }}"
+                   {% if locataire and (not g.retour_carte or action == 'Modifier') %}readonly{% endif %} placeholder="ex : EXEMPLE-J">
+            <div class="form-text">Code court et unique, par exemple le nom et l'initiale du prénom ; il ne pourra plus être changé.</div>
+          </div>
+          <div class="col-md-8">
+            <label for="identite_complete" class="form-label fw-semibold">Identité complète <span class="text-danger">*</span></label>
+            <input id="identite_complete" type="text" name="identite_complete" class="form-control" required
+                   value="{{ locataire['identite_complete'] if locataire and locataire['identite_complete'] is not none else '' }}"
+                   placeholder="Prénom NOM">
+          </div>
+          <div class="col-md-6">
+            <label for="email_contact" class="form-label fw-semibold">Email</label>
+            <input id="email_contact" type="email" name="email_contact" class="form-control"
+                   value="{{ locataire['email_contact'] if locataire and locataire['email_contact'] is not none else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label for="telephone" class="form-label fw-semibold">Téléphone</label>
+            <input id="telephone" type="tel" name="telephone" class="form-control"
+                   value="{{ locataire['telephone'] if locataire and locataire['telephone'] is not none else '' }}">
+          </div>
+          <div class="col-md-2">
+            <label for="consentement_email" class="form-label fw-semibold">Consentement email</label>
+            <div class="form-check mt-2">
+              <input id="consentement_email" type="checkbox" name="consentement_email" class="form-check-input"
+                     {% if locataire and locataire['consentement_email'] %}checked{% endif %} {{ 'disabled' if sorti }}>
+              <label class="form-check-label">Oui</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label for="periodicite_quittance" class="form-label fw-semibold">Quittance demandée par le locataire</label>
+            <select class="form-select" id="periodicite_quittance" name="periodicite_quittance" {{ 'disabled' if sorti }}>
+              {{ options_choix(choix['periodicite_quittance']) }}
+            </select>
+            <div class="form-text">La quittance est remise seulement si le locataire la demande.</div>
+          </div>
+        </div>
+        
+      </div>
+      </div>
+    </div>
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="optional">
+      <div class="card-header text-white d-flex align-items-center justify-content-between py-2"
+           style="background-color: #6f42c1; cursor:pointer"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-cotitulaire">
+        <span class="fw-semibold"><i class="bi bi-people-fill me-2"></i>Co-titulaire du bail
+          <span class="badge bg-light text-dark fw-normal ms-2" id="badge-cotitulaire">0</span>
+        </span>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="has_co_titulaire"
+                 onchange="toggleCoTitulaire()"
+                 {% if locataire and locataire['co_titulaire_nom'] %}checked{% endif %}>
+          <label class="form-check-label text-white small" for="has_co_titulaire">Bail en co-titularité</label>
+        </div>
+      </div>
+      <div id="section-cotitulaire" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+      <div class="card-body" id="bloc_co_titulaire"
+           style="{% if not (locataire and locataire['co_titulaire_nom']) %}display:none{% endif %}">
+        <p class="form-text mb-3">
+          <i class="bi bi-info-circle"></i>
+          Pour les couples (mariés, pacsés, concubins) signant le bail ensemble.
+          Les deux noms apparaîtront sur le bail, les quittances et les courriers.
+        </p>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="co_titulaire_nom" class="form-label fw-semibold">Nom complet</label>
+            <input type="text" class="form-control" id="co_titulaire_nom" name="co_titulaire_nom"
+                   value="{{ locataire['co_titulaire_nom'] if locataire and locataire['co_titulaire_nom'] is not none else '' }}"
+                   placeholder="Prénom NOM">
+          </div>
+          <div class="col-md-4">
+            <label for="co_titulaire_email" class="form-label fw-semibold">Email</label>
+            <input type="email" class="form-control" id="co_titulaire_email" name="co_titulaire_email"
+                   value="{{ locataire['co_titulaire_email'] if locataire and locataire['co_titulaire_email'] is not none else '' }}"
+                   placeholder="email@exemple.com">
+          </div>
+          <div class="col-md-4">
+            <label for="co_titulaire_telephone" class="form-label fw-semibold">Téléphone</label>
+            <input type="text" class="form-control" id="co_titulaire_telephone" name="co_titulaire_telephone"
+                   value="{{ locataire['co_titulaire_telephone'] if locataire and locataire['co_titulaire_telephone'] is not none else '' }}"
+                   placeholder="06 ...">
+          </div>
+        </div>
+        
+        <div class="mt-3">
+          <input type="file" class="form-control form-control-sm" name="doc_co_titulaire" multiple
+                 accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+          <div class="form-text">Pièce d'identité du co-titulaire</div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="required">
+      <div class="card-header bg-info text-dark d-flex align-items-center justify-content-between py-2"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-bail" style="cursor:pointer">
+        <span class="fw-semibold"><i class="bi bi-file-earmark-text me-2"></i>Bail
+          <span class="badge bg-dark text-light fw-normal ms-2" id="badge-bail">0</span>
+        </span>
+        <label class="btn btn-sm btn-light mb-0 py-1 px-2" onclick="event.stopPropagation()">
+          <i class="bi bi-paperclip me-1"></i><span class="small">Joindre</span>
+          <input type="file" name="doc_bail" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+        </label>
+      </div>
+      <div id="section-bail" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="select_bien" class="form-label fw-semibold">Bien affecté <span class="text-danger">*</span></label>
+            {% if carte_interne and action == 'Modifier' and locataire.id_bien_affecte %}<details class="fiche-section"{% if request.method == 'POST' %} open{% endif %}><summary>Rattachement : {{ locataire.id_bien_affecte }} · modifier</summary>{% endif %}
+<select name="id_bien_affecte" class="form-select" id="select_bien" onchange="onBienChange(true)"
+                    {{ 'disabled' if sorti }}>
+              <option value="">— Choisir un bien (obligatoire avant import) —</option>
+              {% for b in biens %}
+                <option value="{{ b['id_bien'] }}"
+                        data-zone-tendue="{{ b['zone_tendue'] or 0 }}"
+                        data-regime="{{ b['regime_location'] or 'Vide' }}"
+                        data-hors-loi="{{ '1' if regime_loi_1989(b['regime_location'] or 'Vide', b.get('type_lot')) is none else '' }}"
+                        data-indice-bien="{{ b.get('indice_revision') or '' }}"
+                        data-taux-tva="{{ b.get('taux_tva') if b.get('taux_tva') is not none else '' }}"
+                        data-gestion-deleguee="{{ b.get('gestion_deleguee') or 0 }}"
+                        data-gestionnaire-nom="{{ b.get('gestionnaire_nom') or '' }}"
+                        {% if (locataire and locataire['id_bien_affecte']==b['id_bien']) or (not locataire and id_bien_preselection|default('')==b['id_bien']) or (not locataire and g.retour_carte and g.retour_carte.parent==b['id_bien']) %}selected{% endif %}>
+                  {{ b['id_bien'] }} — {{ b['adresse_complete']|truncate(50) if b['adresse_complete'] else b['id_bien'] }}{% if b['zone_tendue'] %} 🏙 Zone tendue{% endif %}{% if b.get('gestion_deleguee') %} 🏢 Géré par {{ b['gestionnaire_nom']|truncate(15) }}{% endif %}{% if b.get('archive') == 1 %} ⚠ (ARCHIVÉ){% endif %}
+                </option>
+              {% endfor %}
+            </select>
+{% if carte_interne and action == 'Modifier' and locataire.id_bien_affecte %}</details>{% endif %}
+            
+            <div id="bandeau-gestion-deleguee" class="alert alert-info mt-2 py-2 d-none">
+              <i class="bi bi-building-gear me-1"></i>
+              Ce bien est en <strong>gestion déléguée</strong> par
+              <span id="gestion-del-nom" class="fw-semibold"></span>.
+              Le locataire ci-dessous est le locataire final (optionnel).
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label for="date_entree_bail" class="form-label fw-semibold">Entrée bail
+              {% set _p = provenance_badges.get('date_entree_bail', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+              <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+            </label>
+            <input id="date_entree_bail" type="date" name="date_entree_bail" class="form-control"
+                   value="{{ locataire['date_entree_bail'] if locataire and locataire['date_entree_bail'] is not none else '' }}"
+                   {{ 'disabled' if sorti }}>
+          </div>
+          <div class="col-md-3">
+            <label for="date_expiration_bail" class="form-label fw-semibold">Prochaine echeance du bail
+              {% set _p = provenance_badges.get('date_expiration_bail', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+              <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+            </label>
+            <input type="date" name="date_expiration_bail" id="date_expiration_bail"
+                   class="form-control"
+                   value="{{ locataire['date_expiration_bail'] if locataire and locataire['date_expiration_bail'] is not none else '' }}"
+                   {{ 'disabled' if sorti }}>
+            <div class="form-text">
+              Terme en cours du bail. La reconduction est geree separement.
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label for="renouvellement_tacite_present" class="form-label fw-semibold d-block">Reconduction tacite</label>
+            <div class="form-check mt-1">
+              <input id="renouvellement_tacite_present" type="hidden" name="renouvellement_tacite_present" value="1" {{ 'disabled' if sorti }}>
+              <input class="form-check-input" type="checkbox" id="renouvellement_tacite"
+                     name="renouvellement_tacite" value="1"
+                     {% if not locataire or (locataire.get('renouvellement_tacite', 1) | int == 1) %}checked{% endif %}
+                     {{ 'disabled' if sorti }}>
+              <label class="form-check-label small" for="renouvellement_tacite">
+                Reconduction tacite prevue
+              </label>
+            </div>
+            
+            <div class="form-text">
+              Cette case est indicative : la cocher ne génère aucun document et
+              ne déclenche aucune action.
+              {% if action == 'Modifier' and locataire %}
+              À l'échéance, utilisez
+              <a href="{{ url_for('baux.bail_echeance', id_locataire=locataire['id_locataire']) }}">Échéance du bail</a>
+              pour choisir entre courrier d'information et renouvellement.
+              {% endif %}
+            </div>
+          </div>
+          
+          {% if action == 'Modifier' and not sorti and bail_ancien
+                and not (locataire and locataire['date_derniere_revision'])
+                and regime_bien not in ('Commercial 3-6-9', 'Précaire') %}
+          <div class="col-12">
+            <div class="alert alert-warning py-2 mb-0" role="alert">
+              <i class="bi bi-clock-history me-1"></i>
+              <strong>Bail ancien sans révision enregistrée.</strong>
+              La prochaine date de révision sera calculée depuis l'entrée dans les lieux
+              <strong>
+                ({{ locataire['date_entree_bail'][-2:] ~ '/'
+                    ~ locataire['date_entree_bail'][5:7] ~ '/'
+                    ~ locataire['date_entree_bail'][:4]
+                   if locataire and locataire['date_entree_bail'] else '—' }})
+              </strong>.
+              Si le loyer a déjà été révisé, enregistrez la dernière révision connue via l'onglet
+              <strong>Révisions</strong>.
+            </div>
+          </div>
+          {% endif %}
+          {% set tri_com = trimestres_ref if (trimestres_ref and trimestres_ref.commercial) else none %}
+          <div class="col-md-4" id="bloc_trimestre_irl_ref" data-famille="{{ 'commercial' if tri_com else 'habitation' }}">
+            <label for="trimestre_irl_ref" class="form-label fw-semibold">Trimestre {{ tri_com.type_indice if tri_com else 'IRL' }} référence</label>
+            <select id="trimestre_irl_ref" name="trimestre_irl_ref" class="form-select" {{ 'disabled' if sorti }}>
+              <option value="">— Choisir —</option>
+              {% if tri_com %}
+                {% if tri_com.ancienne %}
+                <option value="{{ tri_com.ancienne }}" selected>valeur ancienne : {{ tri_com.ancienne }}</option>
+                {% endif %}
+                {% for idx in tri_com.indices %}
+                  {% set ref_val = idx['ref'] %}
+                  <option value="{{ ref_val }}"
+                    {% if locataire and (locataire['trimestre_irl_ref'] == ref_val
+                                         or locataire['trimestre_irl_ref'] == idx['type_indice'] ~ '-' ~ ref_val) %}selected{% endif %}>
+                    {{ idx['type_indice'] }}-{{ ref_val }} ({{ "%.2f"|format(idx['valeur']) }})
+                  </option>
+                {% else %}
+                  <option value="" disabled>Aucun indice commercial enregistré</option>
+                {% endfor %}
+              {% else %}
+              
+              {% set _vals_irl = [] %}
+              {% for idx in indices_irl %}{% set _ = _vals_irl.append(idx['trimestre'] ~ '-' ~ idx['annee']) %}{% endfor %}
+              {% set _tri_stocke = ((locataire['trimestre_irl_ref'] if locataire else '') or '')|string|trim %}
+              {% if _tri_stocke and _tri_stocke not in _vals_irl %}
+                <option value="{{ _tri_stocke }}" selected>{{ _tri_stocke }} (valeur enregistrée)</option>
+              {% endif %}
+              {% for idx in indices_irl %}
+                {% set ref_val = idx['trimestre'] ~ '-' ~ idx['annee'] %}
+                <option value="{{ ref_val }}"
+                  {% if _tri_stocke == ref_val %}selected{% endif %}>
+                  {{ idx['type_indice'] }}-{{ idx['trimestre'] }}-{{ idx['annee'] }} ({{ "%.2f"|format(idx['valeur']) }})
+                </option>
+              {% endfor %}
+              {% endif %}
+            </select>
+            <div class="form-text">{% if tri_com %}Indice de référence à la signature du bail{% else %}Trimestre de l'indice de la dernière révision ; si le loyer n'a jamais été révisé, celui du bail{% endif %}
+              {% if tri_com and not tri_com.indices %}
+              — <a href="{{ url_for('locatif.indices_commerciaux_liste') }}">Enregistrer un indice</a>
+              {% endif %}
+              {% if tri_com and locataire %}
+              <div><a href="{{ url_for('locatif.revision_references_commerciales', id_locataire=locataire['id_locataire']) }}" data-testid="lien-references-commerciales">Références du bail commercial</a>
+              {% if pme_inconnue_commerciale(locataire['id_locataire']) %}<span class="badge bg-danger ms-1" data-testid="pastille-pme-fiche">PME ?</span>{% endif %}</div>
+              {% endif %}</div>
+          </div>
+          <div class="col-md-4">
+            <label for="periodicite_revision" class="form-label fw-semibold">Périodicité de révision</label>
+            <select class="form-select" id="periodicite_revision" name="periodicite_revision" {{ 'disabled' if sorti }}>
+              
+              {% set _pre = namespace(habitation=false) %}
+              {% if action == 'Ajouter' and request.method == 'GET' and not locataire %}
+                {% for b in biens %}
+                  {% if id_bien_preselection|default('') == b['id_bien'] or (g.retour_carte and g.retour_carte.parent == b['id_bien']) %}
+                    {% set _regime = (b['regime_location'] or 'Vide')|lower %}
+                    {% set _pre.habitation = not (_regime.startswith('commercial') or _regime.startswith('mobilit') or _regime.startswith('précaire') or _regime.startswith('precaire')) %}
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
+              {% if _pre.habitation %}{{ options_choix([('Annuelle', 'Annuelle (IRL)', true)]) }}
+              {% else %}{{ options_choix(choix['periodicite_revision']) }}{% endif %}
+            </select>
+            <div class="form-text" id="periodicite_help"></div>
+          </div>
+          
+          <div class="col-md-4" id="bloc_indice_commercial" style="display:none;">
+            <label for="indice_type_commercial" class="form-label fw-semibold">Type d'indice</label>
+            <select class="form-select" id="indice_type_commercial" name="indice_type_commercial" {{ 'disabled' if sorti }}>
+              {{ options_choix(choix['indice_type_commercial']) }}
+            </select>
+            <div class="form-text">Selon la clause d'indexation du bail : ILC, ILAT ou ICC.</div>
+          </div>
+          <div class="col-md-4">
+            <label for="statut_locataire" class="form-label fw-semibold">Statut</label>
+            <select id="statut_locataire" name="statut_locataire" class="form-select" {{ 'disabled' if sorti }}>
+              {{ options_choix(choix['statut_locataire']) }}
+            </select>
+          </div>
+        </div>
+        
+      </div>
+      </div>
+    </div>
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="required">
+      <div class="card-header bg-success text-white d-flex align-items-center justify-content-between py-2"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-finances" style="cursor:pointer">
+        <span class="fw-semibold"><i class="bi bi-cash-coin me-2"></i>Finances
+          <span class="badge bg-light text-dark fw-normal ms-2" id="badge-finances">0</span>
+        </span>
+        <label class="btn btn-sm btn-light mb-0 py-1 px-2" onclick="event.stopPropagation()">
+          <i class="bi bi-paperclip me-1"></i><span class="small">Joindre</span>
+          <input type="file" name="doc_finances" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+        </label>
+      </div>
+      <div id="section-finances" class="collapse{% if confirmation_dg or confirmation_reprise or (carte_interne and request.method == 'POST') %} show{% endif %}">
+      <div class="card-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-3">
+            <label for="loyer" class="form-label fw-semibold">Loyer HC bail (€)
+                {% set _p = provenance_badges.get('loyer_hc_bail', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+                <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+            </label>
+            <input type="number" name="loyer_hc_bail" class="form-control" step="0.01" min="0" id="loyer"
+                   value="{{ request.form.get('loyer_hc_bail') if request.method == 'POST' and not sorti and 'loyer_hc_bail' in request.form else (locataire['loyer_hc_bail']|cents_to_euros if locataire and locataire['loyer_hc_bail'] is not none else '') }}" oninput="calcDG()"
+                   {{ 'disabled' if sorti }}>
+          </div>
+          <div class="col-md-3" id="bloc_charges_bail">
+            <label for="charges_bail_input" class="form-label fw-semibold" id="label_charges_bail">Charges bail (€)
+                {% set _p = provenance_badges.get('charges_bail', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+                <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+            </label>
+            <input type="number" name="charges_bail" class="form-control" step="0.01" min="0"
+                   id="charges_bail_input"
+                   value="{{ request.form.get('charges_bail') if request.method == 'POST' and not sorti and 'charges_bail' in request.form else (locataire['charges_bail']|cents_to_euros if locataire and locataire['charges_bail'] is not none else '') }}"
+                   {{ 'disabled' if sorti }}>
+          </div>
+          <div class="col-md-6">
+            <label for="libelle_provisions" class="form-label fw-semibold">Libellé des provisions sur la quittance</label>
+            <input type="text" name="libelle_provisions" id="libelle_provisions" class="form-control"
+                   value="{{ libelle_provisions or '' }}"
+                   {{ 'disabled' if sorti }}>
+            <div class="form-text">Facultatif. Laissé vide, la quittance garde le libellé habituel.</div>
+          </div>
+          <div class="col-md-3">
+            <label for="type_charges" class="form-label fw-semibold">Type de charges
+              <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+                 data-bs-toggle="tooltip"
+                 title="Provision = avance régularisable chaque année (Art. 23). Forfait = charges fixes non remboursables (interdit pour un logement loué vide)."></i>
+            </label>
+            <select name="type_charges" class="form-select" id="type_charges" {{ 'disabled' if sorti }}>
+              {{ options_choix(choix['type_charges']) }}
+            </select>
+            <div class="form-text" id="txt_type_charges">
+              {% if locataire and locataire.get('type_charges')=='Forfait' %}
+                <span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Forfait réservé aux meublés.</span>
+              {% else %}
+                Régularisation annuelle obligatoire (Art. 23)
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="col-md-6 d-none" id="bloc_mode_charges_commercial">
+            <label for="mode_charges_commercial" class="form-label fw-semibold">Mode de charges commercial
+              <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip"
+                 title="Forfait contractuel = montant fixe, jamais régularisé. Triple net = preneur supporte toutes charges. Provision = régularisation annuelle. Refacturation intégrale = au réel sans provision."></i>
+            </label>
+            <select name="mode_charges_commercial" class="form-select" id="mode_charges_commercial"
+                    data-badge-optional="1"
+                    {{ 'disabled' if sorti }}>
+              {{ options_choix(choix['mode_charges_commercial']) }}
+            </select>
+            <div class="form-text" id="txt_mode_charges_commercial"></div>
+          </div>
+          
+          {% set _jour_limite_stocke = locataire.get('jour_limite_paiement') if locataire else none %}
+          <div class="col-md-3">
+            <label for="jour_limite_paiement" class="form-label fw-semibold">Jour limite de paiement</label>
+            <input type="text" inputmode="numeric" name="jour_limite_paiement" class="form-control" id="jour_limite_paiement"
+                   data-badge-optional="1"
+                   value="{{ request.form.get('jour_limite_paiement', '') if request.method == 'POST' and not sorti and 'jour_limite_paiement' in request.form else (_jour_limite_stocke if _jour_limite_stocke is not none else '') }}"
+                   {{ 'disabled' if sorti }}>
+            <div class="form-text">Jour du mois où le loyer doit être payé, selon le bail.</div>
+          </div>
+          
+          
+          {% set _impots_stockes = locataire.get('impots_refactures') if locataire else none %}
+          {% set _tva_bail_renseigne = locataire and ((locataire.get('provisions_regularisees') or '') != ''
+                or _impots_stockes is number or (_impots_stockes is string and _impots_stockes.strip() != '')) %}
+          <div class="col-12{% if not _tva_bail_renseigne %} d-none{% endif %}" id="bloc_tva_bail"
+               data-renseigne="{{ 1 if _tva_bail_renseigne else 0 }}" data-testid="bloc-tva-bail">
+            <div class="border border-primary rounded p-3">
+              <div class="fw-semibold text-primary mb-2">TVA du loyer</div>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label for="provisions_regularisees" class="form-label fw-semibold">Sortir les provisions de charges de la base de la TVA (tolérance de l'administration)</label>
+                  <select name="provisions_regularisees" class="form-select" id="provisions_regularisees"
+                          data-badge-optional="1" onchange="afficherBlocTvaBail()" {{ 'disabled' if sorti }}>
+                    {{ options_choix(choix['provisions_regularisees']) }}
+                  </select>
+                  <div class="form-text" id="aide_provisions_regularisees">Oui seulement si les quatre conditions sont remplies : charges récupérables hors impôts, sommes tenues à part en comptabilité, compte exact remis au locataire, régularisation faite au moins une fois par an. Sinon, les provisions entrent dans la base de la TVA.</div>
+                </div>
+                <div class="col-md-6">
+                  <label for="impots_refactures" class="form-label fw-semibold">Impôts refacturés par échéance (€)</label>
+                  <input type="text" inputmode="decimal" name="impots_refactures" class="form-control" id="impots_refactures"
+                         data-badge-optional="1"
+                         value="{{ request.form.get('impots_refactures', '') if request.method == 'POST' and not sorti and 'impots_refactures' in request.form else ('%d,%02d'|format(_impots_stockes // 100, _impots_stockes % 100) if _impots_stockes is number else '') }}"
+                         {{ 'disabled' if sorti }}>
+                  <div class="form-text">Taxe foncière ou d'ordures ménagères comprise dans la provision. Elle entre toujours dans la base de la TVA. Mettez 0 s'il n'y en a pas.</div>
+                </div>
+                
+                {% set _bien_taxe_avis = bien_taxe_avis if bien_taxe_avis is defined else '' %}
+                <div class="col-md-6{% if not _bien_taxe_avis %} d-none{% endif %}" id="champ_periodicite_avis"
+                     data-bien-taxe="{{ _bien_taxe_avis }}">
+                  <label for="periodicite_avis" class="form-label fw-semibold">Avis d'échéance</label>
+                  <select name="periodicite_avis" class="form-select" id="periodicite_avis"
+                          data-badge-optional="1" {{ 'disabled' if sorti }}>
+                    {{ options_choix(choix['periodicite_avis']) }}
+                  </select>
+                  <div class="form-text">Chaque trimestre : la TVA est calculée sur le total du trimestre.</div>
+                </div>
+                
+                <div class="col-12{% if not _bien_taxe_avis %} d-none{% endif %}" id="champ_adresse_preneur"
+                     data-bien-taxe="{{ _bien_taxe_avis }}">
+                  <label for="adresse_preneur" class="form-label fw-semibold">Adresse du locataire (siège ou domicile)</label>
+                  <input id="adresse_preneur" type="text" name="adresse_preneur" class="form-control"
+                         data-badge-optional="1"
+                         value="{{ (locataire.get('adresse_preneur') if locataire else '') or '' }}"
+                         {{ 'disabled' if sorti }}>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label for="quote_part_charges_field" class="form-label fw-semibold">Quote-part charges (%)
+              <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip"
+                 title="100% = seul locataire sur le bien. Ajuster en cas de colocation ou local divisé."></i>
+            </label>
+            {% if request.method == 'POST' and not sorti %}
+              {% set quote_part_affichee = request.form.get('quote_part_charges', '') %}
+            {% else %}
+              {% set quote_part_stockee = locataire.quote_part_charges if locataire and locataire.quote_part_charges is not none else 1.0 %}
+              {% set quote_part_affichee = '%g' | format((quote_part_stockee | float) * 100) %}
+            {% endif %}
+            <input type="number" name="quote_part_charges" min="0" max="100" step="any"
+                   class="form-control" id="quote_part_charges_field"
+                   value="{{ quote_part_affichee }}"
+                   {{ 'disabled' if sorti }}>
+            <small class="text-muted">100% = locataire unique. Réduire si plusieurs locataires sur le bien.</small>
+          </div>
+          <div class="col-md-3">
+            <label for="nbmois" class="form-label fw-semibold">Nb mois de dépôt
+              <span id="badge_zone_tendue" class="badge bg-warning text-dark ms-1" style="display:none;font-size:.7rem">Plafond selon le régime</span>
+            </label>
+            {% if action == 'Modifier' %}
+            <div class="form-check mb-2"><input type="checkbox" class="form-check-input" id="modifier-dg" {% if sorti %}disabled{% endif %} name="modifier_depot_garantie" value="1" onchange="calcDG()" {% if request.form.get('modifier_depot_garantie') == '1' %}checked{% endif %}>
+              <label for="modifier-dg" class="form-check-label">Corriger volontairement le dépôt enregistré</label></div>
+            <p class="small">Sans ce choix, le dépôt enregistré est conservé, même après une révision du loyer. Un dépôt non renseigné reste inconnu. Une correction doit être justifiée par le dépôt convenu, pas par une hausse de loyer.</p>
+            {% endif %}
+            <input type="number" name="nb_mois_dg" class="form-control" step="any" min="0" id="nbmois"
+                   value="{{ confirmation_dg.mois if confirmation_dg else (locataire['nb_mois_dg'] if locataire and locataire['nb_mois_dg'] is not none else '') }}" oninput="calcDG()"{% if confirmation_dg %} data-carte-resynchroniser{% endif %}
+                   {{ 'disabled' if sorti }}>
+            <small class="text-muted" id="aide_dg">
+              Location vide : max 1 mois HC &middot; Location meublée : max 2 mois HC (Art. 22)
+            </small>
+          </div>
+          <div class="col-md-3">
+            <label for="dg" class="form-label fw-semibold">Dépôt proposé (€)
+                {% set _p = provenance_badges.get('depot_garantie', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+                <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+            </label>
+            {% if fiche_locataire_persistant %}
+            <p class="small mb-1" id="dg-enregistre">Dépôt enregistré : <strong>{{ fiche_locataire_persistant.depot_garantie|montant_fr if fiche_locataire_persistant.depot_garantie is not none else 'Non renseigné' }}</strong>.</p>
+            {% endif %}
+            
+            {% set _fiche_dg = fiche_locataire_persistant if fiche_locataire_persistant else (locataire if sorti else none) %}
+            {% set _dg_texte = '' %}
+            {% if _fiche_dg and _fiche_dg.depot_garantie is not none %}{% set _euros = _fiche_dg.depot_garantie|cents_to_euros %}{% set _dg_texte = _euros|int if _euros == _euros|int else _euros %}{% endif %}
+            <input type="number" name="depot_garantie" class="form-control" step="0.01" min="0" id="dg" readonly
+                   value="{{ confirmation_dg.apres|cents_to_euros if confirmation_dg else (request.form.get('depot_garantie', '') if request.method == 'POST' and not sorti else _dg_texte) }}"
+                   {% if confirmation_dg %}data-carte-resynchroniser{% endif %} {{ 'disabled' if sorti }}>
+            <div class="form-text" id="dg-proposition-aide">Calculé sur le loyer contractuel du bail et les mois retenus ci-contre. Un changement du dépôt enregistré sera confirmé avant enregistrement.</div>
+          </div>
+          <div class="col-md-3">
+            <label for="solde_report" class="form-label fw-semibold">Solde de report (€)
+              <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+                 data-bs-toggle="tooltip"
+                 title="Solde courant du locataire. Calculé automatiquement depuis les flux (lecture seule) — pour saisir un arriéré antérieur au démarrage, utilisez le Solde d'ouverture ci-contre."></i>
+            </label>
+            <input id="solde_report" type="number" name="solde_report" class="form-control" step="0.01"
+                   value="{{ request.form.get('solde_report') if request.method == 'POST' and not sorti and 'solde_report' in request.form else (locataire['solde_report']|cents_to_euros if locataire else '0') }}"
+                   placeholder="0.00" readonly {{ 'disabled' if sorti }}>
+            <div class="form-text text-muted">Calculé automatiquement depuis les flux</div>
+          </div>
+          <div class="col-md-3">
+            <label for="solde_ouverture" class="form-label fw-semibold">{% if reprise_affichee %}Solde du compte au {{ reprise_affichee.veille }} (€){% else %}Solde d'ouverture (€){% endif %}
+              <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+                 data-bs-toggle="tooltip"
+                 title="Arriéré ou trop-perçu antérieur au démarrage du logiciel. Positif = solde financier en votre faveur : le locataire vous doit ce montant. Négatif = vous lui devez (trop-perçu). Reporté automatiquement sur le tout premier flux généré."></i>
+            </label>
+            <input id="solde_ouverture" type="number" name="solde_ouverture" class="form-control" step="0.01"
+                   value="{{ request.form.get('solde_ouverture') if request.method == 'POST' and not sorti and 'solde_ouverture' in request.form else (locataire['solde_ouverture']|cents_to_euros if locataire else '0') }}"
+                   placeholder="0.00" {{ 'disabled' if sorti }}>
+            <div class="form-text text-muted">{% if reprise_affichee %}Solde de référence de la direction, à la veille du {{ reprise_affichee.date }} (positif : le locataire vous doit){% else %}Arriéré ou crédit avant le démarrage ({{ plancher_libelle() }}){% endif %}</div>
+          </div>
+          {% if action == 'Modifier' %}
+          <div class="col-md-3">
+            <label for="mois_reprise" class="form-label fw-semibold">Point de reprise (mois)
+              <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+                 data-bs-toggle="tooltip"
+                 title="Premier mois que le logiciel calcule. Les mois d'avant restent à déclarer mais ne comptent plus dans le compte du locataire : le solde ci-contre est celui de la direction à la veille de ce mois. Laisser vide : aucun point de reprise."></i>
+            </label>
+            <input id="mois_reprise" type="month" name="mois_reprise" class="form-control"
+                   value="{{ request.form.get('mois_reprise') if request.method == 'POST' and not sorti and 'mois_reprise' in request.form else ((locataire['mois_reprise'] or '') if locataire else '') }}"
+                   {{ 'disabled' if sorti }}>
+            <div class="form-text text-muted">Vide : le compte part du démarrage du logiciel.</div>
+          </div>
+          {% endif %}
+        </div>
+
+        
+        {% if action == 'Modifier' and not sorti and bail_ancien
+              and not (locataire and locataire['loyer_hc_indexe'] and locataire['loyer_hc_indexe'] > 0) %}
+        <div id="alerte-loyer-indexe" class="alert alert-warning py-2 mb-2" role="alert">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          Ce bail a plus d'un an. Si le loyer a été révisé depuis la signature, pensez à renseigner
+          le <strong>Loyer HC actuel</strong> ci-dessous. Sinon, les quittances et flux seront calculés
+          sur le loyer initial du bail
+          (<strong>{{ (locataire['loyer_hc_bail'] if locataire and locataire['loyer_hc_bail'] else 0)|montant_fr }}</strong>).
+        </div>
+        {% endif %}
+        
+        <div class="p-3 rounded" style="background-color: rgba(255,193,7,0.1); border: 1px solid rgba(255,193,7,0.3);">
+          <h6 class="text-warning mb-2">
+            <i class="bi bi-info-circle"></i> Valeurs actuelles (après révisions)
+          </h6>
+          <p class="form-text mb-3">
+            Si le locataire est déjà en place et que le loyer a été révisé depuis la signature du bail,
+            renseignez ici les montants actuellement appliqués. Sinon, laissez vide — les valeurs du bail seront utilisées.
+          </p>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label for="loyer_hc_actuel" class="form-label fw-semibold">Loyer HC actuel (€)
+                {% set _p = provenance_badges.get('loyer_hc_indexe', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+                <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+              </label>
+              <input type="number" class="form-control" id="loyer_hc_actuel" name="loyer_hc_actuel"
+                     data-badge-optional="1"
+                     step="0.01" min="0"
+                     value="{{ request.form.get('loyer_hc_actuel') if request.method == 'POST' and not sorti and 'loyer_hc_actuel' in request.form else ('%.2f'|format(locataire['loyer_hc_indexe']|cents_to_euros) if locataire and locataire.get('loyer_hc_indexe') is not none else '') }}"
+                     placeholder="Laisser vide = loyer du bail"
+                     oninput="calcDG()"
+                     {{ 'disabled' if sorti }}>
+            </div>
+            <div class="col-md-4">
+              <label for="charges_actuelles" class="form-label fw-semibold">Charges actuelles (€)
+                {% set _p = provenance_badges.get('charges_actuelles', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+                <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+              </label>
+              <input type="number" class="form-control" id="charges_actuelles" name="charges_actuelles"
+                     data-badge-optional="1"
+                     step="0.01" min="0"
+                     value="{{ request.form.get('charges_actuelles') if request.method == 'POST' and not sorti and 'charges_actuelles' in request.form else ('%.2f'|format(locataire['charges_actuelles']|cents_to_euros) if locataire and locataire.get('charges_actuelles') is not none else '') }}"
+                     placeholder="Laisser vide = charges du bail" {{ 'disabled' if sorti }}>
+            </div>
+            
+            <div class="col-md-4">
+              <label for="date_derniere_revision" class="form-label fw-semibold">Date dernière révision
+                {% set _p = provenance_badges.get('date_derniere_revision', {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+                <span class="badge {{ _p.classe }} ms-1">{{ _p.libelle }}</span>
+              </label>
+              
+              {% set _drev = ((locataire['date_derniere_revision'] if locataire else '') or '')|string|trim %}
+              {% if _drev|length > 10 and _drev[4] == '-' and _drev[7] == '-' and _drev[:4].isdigit()
+                    and _drev[5:7].isdigit() and _drev[8:10].isdigit() and _drev[10] in ' T' %}{% set _drev = _drev[:10] %}{% endif %}
+              <input type="date" class="form-control" id="date_derniere_revision"
+                     data-badge-optional="1"
+                     name="date_derniere_revision"
+                     value="{{ _drev }}"
+                     {{ 'disabled' if sorti }}>
+              <div class="form-text">Si le loyer a été révisé hors logiciel : la date d’effet de la révision, pas celle de la lettre.</div>
+              {% if irl_ref_info %}
+              <div class="form-text mt-1">
+                <i class="bi bi-info-circle text-primary"></i>
+                IRL de référence utilisé : <strong>{{ irl_ref_info.cle }}</strong> ({{ '%.2f'|format(irl_ref_info.valeur) }})
+              </div>
+              {% elif locataire and locataire['date_derniere_revision'] and not irl_ref_info %}
+              <div class="form-text mt-1 text-warning">
+                <i class="bi bi-exclamation-triangle"></i>
+                Aucun IRL de référence trouvé pour cette date.
+              </div>
+              {% endif %}
+            </div>
+            
+          </div>
+        </div>
+
+        
+        
+        {% if action == 'Modifier' and not sorti
+              and locataire and locataire['loyer_hc_indexe'] and locataire['loyer_hc_indexe'] > 0
+              and locataire['loyer_hc_indexe'] != locataire['loyer_hc_bail']
+              and nb_revisions == 0
+              and not locataire['date_derniere_revision'] %}
+        {% set loyer_actuel_eur = '%.2f'|format(locataire['loyer_hc_indexe']|cents_to_euros) %}
+        {% set loyer_bail_eur   = '%.2f'|format(locataire['loyer_hc_bail']|cents_to_euros) %}
+        {% set date_rev_param   = locataire['date_derniere_revision'] if locataire['date_derniere_revision'] else '' %}
+        <div class="alert alert-info py-2 mb-2 mt-2" role="alert">
+          <i class="bi bi-lightbulb me-1"></i>
+          Le loyer actuel (<strong>{{ loyer_actuel_eur }} €</strong>) diffère du loyer du bail
+          (<strong>{{ loyer_bail_eur }} €</strong>) mais aucune révision n'est enregistrée.
+          Les statistiques d'indexation affichent <strong>0 %</strong>.
+          <div class="mt-2">
+            <a href="{{ url_for('revision_manuelle',
+                               locataire=locataire['id_locataire'],
+                               loyer=loyer_actuel_eur,
+                               date_revision=date_rev_param, rattrapage=1) }}"
+               class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-pencil-square me-1"></i>Créer une révision de rattrapage
+            </a>
+          </div>
+        </div>
+        {% endif %}
+        <div class="mt-3">
+          <label for="notes" class="form-label fw-semibold">Notes</label>
+          <textarea id="notes" name="notes" class="form-control" rows="2" data-badge-optional="1">{{ locataire['notes'] if locataire and locataire['notes'] is not none else '' }}</textarea>
+          <div class="form-text">Jamais imprimées.</div>
+        </div>
+
+        
+      </div>
+      </div>
+    </div>
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="optional">
+      <div class="card-header bg-warning text-dark d-flex align-items-center justify-content-between py-2"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-garant" style="cursor:pointer">
+        <span class="fw-semibold">
+          <i class="bi bi-shield-check me-2"></i>Garant
+          <small class="fw-normal">(optionnel)</small>
+          <span class="badge bg-dark text-light fw-normal ms-2" id="badge-garant">0</span>
+          
+          {% if locataire and locataire['garant_nom'] %}
+            {% if locataire['garant_acte_type'] and locataire['garant_acte_date'] %}
+              <span class="badge bg-success fw-normal ms-1">Acte : {{ locataire['garant_acte_type'] }} du {{ locataire['garant_acte_date'] }}</span>
+            {% else %}
+              <span class="badge bg-danger fw-normal ms-1">Acte de caution non tracé</span>
+            {% endif %}
+          {% endif %}
+        </span>
+        <div class="d-flex align-items-center gap-2">
+          <div class="form-check form-switch mb-0" onclick="event.stopPropagation()">
+            <input class="form-check-input" type="checkbox" id="has_garant"
+                   onchange="toggleGarant()"
+                   {% if locataire and locataire['garant_nom'] %}checked{% endif %}>
+            <label class="form-check-label text-dark small" for="has_garant">Garant renseigné</label>
+          </div>
+          <label class="btn btn-sm btn-light mb-0 py-1 px-2" onclick="event.stopPropagation()">
+            <i class="bi bi-paperclip me-1"></i><span class="small">Joindre</span>
+            <input type="file" name="doc_garant" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+          </label>
+        </div>
+      </div>
+      <div id="section-garant" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %} {% if locataire and locataire['garant_nom'] %}show{% endif %}">
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="garant_type" class="form-label fw-semibold">Type de garant</label>
+            <select id="garant_type" name="garant_type" class="form-select">
+              {{ options_choix(choix['garant_type']) }}
+            </select>
+          </div>
+          <div class="col-md-8">
+            <label for="garant_nom" class="form-label fw-semibold">Nom du garant</label>
+            <input id="garant_nom" type="text" name="garant_nom" class="form-control"
+                   value="{{ locataire['garant_nom'] if locataire and locataire['garant_nom'] is not none else '' }}"
+                   placeholder="Prénom NOM (ou raison sociale)">
+          </div>
+          <div class="col-md-5">
+            <label for="garant_email" class="form-label fw-semibold">Email du garant</label>
+            <input id="garant_email" type="email" name="garant_email" class="form-control"
+                   value="{{ locataire['garant_email'] if locataire and locataire['garant_email'] is not none else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label for="garant_telephone" class="form-label fw-semibold">Téléphone du garant</label>
+            <input id="garant_telephone" type="tel" name="garant_telephone" class="form-control"
+                   value="{{ locataire['garant_telephone'] if locataire and locataire['garant_telephone'] is not none else '' }}">
+          </div>
+          {% if envoi_desactive_motif %}
+          
+          {% if locataire and locataire['desactiver_alerte_email'] %}<input type="hidden" name="desactiver_alerte_email" value="1" {{ 'disabled' if sorti }}>{% endif %}
+          {% else %}
+          <div class="col-md-3">
+            <label for="desactiver_alerte_email" class="form-label fw-semibold">Désactiver alertes email
+              <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+                 data-bs-toggle="tooltip"
+                  title="Si coché, ce locataire ne recevra plus d'emails automatiques d'alerte ou de rappel. Les quittances se traitent depuis l'onglet Quittances."></i>
+            </label>
+            <div class="form-check mt-2">
+              <input id="desactiver_alerte_email" type="checkbox" name="desactiver_alerte_email" class="form-check-input"
+                     {% if locataire and locataire['desactiver_alerte_email'] %}checked{% endif %} {{ 'disabled' if sorti }}>
+              <label for="garant_adresse" class="form-check-label small">Désactiver</label>
+            </div>
+          </div>
+          {% endif %}
+          <div class="col-12">
+            <label class="form-label fw-semibold">Adresse du garant</label>
+            <input id="garant_adresse" type="text" name="garant_adresse" class="form-control"
+                   value="{{ locataire['garant_adresse'] if locataire and locataire['garant_adresse'] is not none else '' }}"
+                   placeholder="Adresse complète">
+          </div>
+          
+          <div class="col-md-4">
+            <label for="garant_acte_type" class="form-label fw-semibold">Acte de caution — type</label>
+            <select id="garant_acte_type" name="garant_acte_type" class="form-select">
+              {{ options_choix(choix['garant_acte_type']) }}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label for="garant_acte_date" class="form-label fw-semibold">Date de l'acte</label>
+            <input id="garant_acte_date" type="date" name="garant_acte_date" class="form-control"
+                   value="{{ locataire['garant_acte_date'] if locataire and locataire['garant_acte_date'] is not none else '' }}">
+          </div>
+          <div class="col-md-5">
+            <label for="garant_acte_id_document" class="form-label fw-semibold">Acte signé (document lié)</label>
+            <select id="garant_acte_id_document" name="garant_acte_id_document" class="form-select">
+              {{ options_choix(choix['garant_acte_id_document']) }}
+            </select>
+            <div class="form-text">L'acte signé se téléverse via le volet Documents (type « Acte de cautionnement (garant) »).</div>
+          </div>
+        </div>
+        
+      </div>
+      </div>
+    </div>
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="required">
+      <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between py-2"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-assurance" style="cursor:pointer">
+        <span class="fw-semibold">
+          <i class="bi bi-umbrella me-2"></i>Assurance habitation
+          <small class="fw-normal">(Art. 7g loi 89-462 — attestation annuelle obligatoire)</small>
+          <span class="badge bg-light text-dark fw-normal ms-2" id="badge-assurance">0</span>
+        </span>
+        <label class="btn btn-sm btn-light mb-0 py-1 px-2" onclick="event.stopPropagation()">
+          <i class="bi bi-paperclip me-1"></i><span class="small">Joindre</span>
+          <input type="file" name="doc_assurance" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+        </label>
+      </div>
+      <div id="section-assurance" class="collapse show">
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="assurance_nom" class="form-label fw-semibold">Nom de l'assureur</label>
+            <input id="assurance_nom" type="text" name="assurance_nom" class="form-control"
+                   value="{{ locataire['assurance_nom'] if locataire and locataire['assurance_nom'] is not none else '' }}"
+                   placeholder="Ex : MAIF, AXA…">
+          </div>
+          <div class="col-md-4">
+            <label for="assurance_numero_contrat" class="form-label fw-semibold">Numéro de contrat</label>
+            <input id="assurance_numero_contrat" type="text" name="assurance_numero_contrat" class="form-control"
+                   value="{{ locataire['assurance_numero_contrat'] if locataire and locataire['assurance_numero_contrat'] is not none else '' }}"
+                   placeholder="Référence du contrat">
+          </div>
+          <div class="col-md-4">
+            <label for="date_attestation_assurance" class="form-label fw-semibold">Date de l'attestation</label>
+            <input id="date_attestation_assurance" type="date" name="date_attestation_assurance" class="form-control"
+                   value="{{ locataire['date_attestation_assurance'] if locataire and locataire['date_attestation_assurance'] is not none else '' }}">
+            <div class="form-text">À renouveler chaque année. Une alerte sera émise si la date est absente ou antérieure à 12 mois.</div>
+          </div>
+          <div class="col-md-4">
+            <label for="assurance_date_debut" class="form-label fw-semibold">Date de début du contrat</label>
+            <input id="assurance_date_debut" type="date" name="assurance_date_debut" class="form-control"
+                   value="{{ locataire['assurance_date_debut'] if locataire and locataire['assurance_date_debut'] is not none else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label for="assurance_date_fin" class="form-label fw-semibold">Date d'échéance du contrat</label>
+            <input id="assurance_date_fin" type="date" name="assurance_date_fin" class="form-control"
+                   value="{{ locataire['assurance_date_fin'] if locataire and locataire['assurance_date_fin'] is not none else '' }}">
+            <div class="form-text">Rappel automatique 60 jours avant expiration</div>
+          </div>
+          <div class="col-md-4">
+            <label for="assurance_attestation_ok" class="form-label fw-semibold">Verification attestation</label>
+            <div class="form-check mt-2">
+              <input type="checkbox" name="assurance_attestation_ok" class="form-check-input"
+                     id="assurance_attestation_ok"
+                     data-badge-review-when-empty="1"
+                     data-badge-label="Attestation a marquer comme verifiee"
+                     {% if locataire and locataire['assurance_attestation_ok'] %}checked{% endif %} {{ 'disabled' if sorti }}>
+              <label class="form-check-label" for="assurance_attestation_ok">Attestation verifiee</label>
+            </div>
+          </div>
+        </div>
+        
+      </div>
+      </div>
+    </div>
+
+    
+    
+    
+    <div class="card mb-3 accordion-item" data-section-kind="optional">
+      <div class="card-header bg-danger text-white d-flex align-items-center justify-content-between py-2"
+           role="button" data-bs-toggle="collapse" data-bs-target="#section-conge" style="cursor:pointer">
+        <span class="fw-semibold">
+          <i class="bi bi-door-open me-2"></i>Congé / Préavis
+          <small class="fw-normal">(optionnel — à renseigner en cas de départ)</small>
+          <span class="badge bg-light text-dark fw-normal ms-2" id="badge-conge">0</span>
+        </span>
+        <label class="btn btn-sm btn-light mb-0 py-1 px-2" onclick="event.stopPropagation()">
+          <i class="bi bi-paperclip me-1"></i><span class="small">Joindre</span>
+          <input type="file" name="doc_conge" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+        </label>
+      </div>
+      <div id="section-conge" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+      <div class="card-body">
+        <div class="alert alert-info py-2 small mb-3">
+          <i class="bi bi-info-circle me-1"></i>
+          <strong>Délais légaux (logements) :</strong>
+          Congé du bailleur = <strong>6 mois</strong> avant l'échéance (3 mois si meublé).
+          Congé du locataire = <strong>3 mois</strong> (1 mois en zone tendue, en meublé ou dans les cas prévus par la loi). Loi du 6 juillet 1989, art. 15 et 25-8. Local commercial ou parking loué seul : voyez le contrat.
+        </div>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="date_conge_bailleur" class="form-label fw-semibold">Date de congé donné par le bailleur</label>
+            <input id="date_conge_bailleur" type="date" name="date_conge_bailleur" class="form-control"
+                   value="{{ locataire['date_conge_bailleur'] if locataire and locataire['date_conge_bailleur'] is not none else '' }}">
+            <div class="form-text">Date à laquelle le locataire l'a reçu</div>
+            
+            <small class="form-text text-muted">Préavis légal : 6 mois (location vide) / 3 mois (meublé). Le congé doit être reçu avant le début du préavis.</small>
+          </div>
+          <div class="col-md-4">
+            <label for="date_conge_locataire" class="form-label fw-semibold">Date de congé donné par le locataire</label>
+            <input id="date_conge_locataire" type="date" name="date_conge_locataire" class="form-control"
+                   value="{{ locataire['date_conge_locataire'] if locataire and locataire['date_conge_locataire'] is not none else '' }}">
+            <div class="form-text">Date de réception du courrier recommandé</div>
+            {% if locataire and locataire['co_titulaire_nom'] %}<div class="gl-aide mt-1">Lettre signée d'un seul des deux titulaires : ne tapez aucune date. Le bail continue et tout le loyer reste dû.</div>{% endif %}
+            
+            <small class="form-text text-muted">Préavis légal : 3 mois (vide) / 1 mois (meublé ou zone tendue).</small>
+            {% if motifs_fiche %}
+            <label for="motif_fin_loyer" class="form-label fw-semibold mt-2">Durée du préavis retenue</label>
+            <select id="motif_fin_loyer" name="motif_fin_loyer" class="form-select">
+              {% set motif_fin = request.form.get('motif_fin_loyer', (locataire['motif_fin_loyer'] if locataire else '') or '') %}
+              {% for code, libelle in motifs_fiche %}<option value="{{ code }}"{% if code == motif_fin %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+            </select>
+            {% if motifs_d_un_mois %}<small class="form-text text-muted d-block">{{ motifs_d_un_mois }}</small>{% endif %}
+            {% endif %}
+            {% if question_motif %}
+            <fieldset class="alert alert-warning mt-2 mb-0" id="question_motif" data-carte-confirmation>
+              <legend class="fs-6 fw-semibold">La lettre précise-t-elle son motif et le justifie-t-elle ?</legend>
+              <div class="form-text mb-1">Répondez « Oui » si la lettre donne l'adresse du logement et demande le préavis d'un mois pour la zone tendue ou la loi Alur, même sans justificatif joint.</div>
+              {% for valeur, libelle in [('oui', 'Oui'), ('non', 'Non'), ('nsp', 'Je ne sais pas')] %}
+              <label class="me-3"><input type="radio" name="question_motif" value="{{ valeur }}"{% if request.form.get('question_motif') == valeur %} checked{% endif %}> {{ libelle }}</label>
+              {% endfor %}
+            </fieldset>
+            {% endif %}
+            {% if preavis_a_verifier %}<div class="gl-aide mt-2" id="preavis_a_verifier">{{ preavis_a_verifier }}</div>{% endif %}
+          </div>
+          <div class="col-md-4">
+            <label for="motif_conge" class="form-label fw-semibold">Motif du congé</label>
+            <select id="motif_conge" name="motif_conge" class="form-select">
+              {{ options_choix(choix['motif_conge']) }}
+            </select>
+          </div>
+        </div>
+        
+      </div>
+      </div>
+    </div>
+
+
+</div>
+
+    
+    
+    
+    
+    
+    
+    {% if locataire and locataire['id_locataire'] %}
+      {% with documents_niveau3=documents_niveau3,
+              contexte_entite='locataire',
+              id_entite=locataire['id_locataire'],
+              locataires_du_bien=None,
+              documents_orphelins=None,
+              retour_url=url_for('locataires_modifier', id_locataire=locataire['id_locataire']) %}
+        {% include '_documents_niveau3_tab.html' %}
+      {% endwith %}
+    {% endif %}
+
+    <div class="d-flex gap-2 mb-4 form-sticky-actions ux-form-actions">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ action }}</button>
+      <a href="{{ nav_retour_url or (g.retour_carte.url if g.retour_carte else url_for('locataires_liste')) }}" class="btn btn-outline-secondary">Annuler</a>
+    </div>
+  </form>
+
+  {% if action == 'Modifier' and locataire and locataire['id_locataire'] %}
+  <div class="card mb-4">
+    <div class="card-header py-2">
+      <span class="fw-semibold"><i class="bi bi-link-45deg me-1"></i>Provenance des champs</span>
+    </div>
+    <div class="card-body">
+      {% if provenance_documents_options %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm align-middle mb-0 provenance-table">
+          <thead class="table-light">
+            <tr>
+              <th>Champ</th>
+              <th>Provenance</th>
+              <th>Document juridique</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for champ in champs_provenance_lot1 %}
+            {% set badge = provenance_badges.get(champ, {'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+            {% set provenance = provenance_champs_lot1.get(champ, {}) %}
+            <tr>
+              <td class="fw-semibold" data-label="Champ">{{ libelles_champs_provenance_lot1.get(champ, champ) }}</td>
+              <td data-label="Provenance">
+                <span class="badge {{ badge.classe }}">{{ badge.libelle }}</span>
+              </td>
+              <td data-label="Document juridique">
+                {% set carte_cle = 'locataires_form:2:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (champ if champ is defined else 'dossier') %}
+<form method="post"
+                      action="{{ url_for('locataires.locataire_lier_provenance_document', id_locataire=locataire['id_locataire']) }}"
+                      class="d-flex flex-wrap gap-2 provenance-link-form" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="nom_champ" value="{{ champ }}">
+                  <select name="id_document" class="form-select form-select-sm provenance-document-select">
+                    <option value="">— Sélectionner un document —</option>
+                    {% for doc in provenance_documents_options %}
+                    <option value="{{ doc.id_document }}"
+                            {% if provenance.get('source_type') == 'document_juridique' and provenance.get('source_reference') == doc.id_document %}selected{% endif %}>
+                      {{ doc.libelle }}
+                    </option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-check2 me-1"></i>Lier
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted mb-0">
+        Aucun document juridique rattache a ce locataire pour le moment.
+      </p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if locataire and locataire['id_locataire'] %}
+    {% with controle_relationnel_documents=controle_relationnel_documents,
+            retour_url=url_for('locataires_modifier', id_locataire=locataire['id_locataire']) %}
+      {% include '_controle_relationnel_documents.html' %}
+    {% endwith %}
+  {% endif %}
+</div>
+{% if locataire %}
+{% include 'revision_historique.html' %}
+
+
+{% set historique_baux = get_historique_baux(locataire['id_locataire']) %}
+{% if historique_baux %}
+<div class="card mt-4 mb-3">
+  <div class="card-header fw-semibold py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span><i class="bi bi-clock-history me-2"></i>Historique des baux</span>
+    <div class="d-flex gap-2 flex-wrap">
+      
+      <a href="{{ url_for('baux.acte_reconduction_tacite_apercu', id_locataire=locataire['id_locataire']) }}"
+         class="btn btn-sm btn-outline-info"
+         id="boutonActeReconductionTacite"
+         data-bs-toggle="tooltip"
+         title="Génère un courrier d'information optionnel à destination du locataire. La reconduction est automatique de plein droit (art. 10 loi 89-462), aucun document n'est légalement requis.">
+        <i class="bi bi-file-earmark-text me-1"></i>Courrier reconduction tacite (optionnel)
+      </a>
+      <a href="{{ url_for('baux.bail_renouveler', id_locataire=locataire['id_locataire']) }}"
+         class="btn btn-sm btn-outline-primary">
+        <i class="bi bi-arrow-repeat me-1"></i>Renouveler
+      </a>
+    </div>
+  </div>
+  <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Version</th>
+          <th>Début</th>
+          <th>Fin</th>
+          <th>Loyer HC</th>
+          <th>Charges</th>
+          <th>DG</th>
+          <th>Motif</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in historique_baux %}
+        <tr {% if b['statut'] == 'Actif' %}class="table-primary"{% endif %}>
+          <td><span class="badge bg-secondary">v{{ b['version'] }}</span></td>
+          <td>{{ b['date_debut'] or '—' }}</td>
+          <td>{{ b['date_fin'] or '—' }}</td>
+          <td class="fw-semibold">{{ (b['loyer_hc_bail'] or 0)|montant_fr }}</td>
+          <td>{{ (b['charges_bail'] or 0)|montant_fr }}</td>
+          <td>{{ (b['depot_garantie_bail'] or 0)|montant_fr }}</td>
+          <td class="small text-muted">{{ b['motif_renouvellement'] or '—' }}</td>
+          <td>
+            {% if b['statut'] == 'Actif' %}
+              <span class="badge bg-success">Actif</span>
+            {% elif b['statut'] == 'Signé' %}
+              <span class="badge bg-info text-dark">Signé</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ b['statut'] or '—' }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="mt-4 mb-3 d-flex align-items-center gap-3 flex-wrap">
+  <span class="text-muted small"><i class="bi bi-clock-history me-1"></i>Aucun historique de bail enregistré.</span>
+  <a href="{{ url_for('baux.bail_renouveler', id_locataire=locataire['id_locataire']) }}"
+     class="btn btn-sm btn-outline-primary">
+    <i class="bi bi-arrow-repeat me-1"></i>Renouveler le bail
+  </a>
+  
+  <a href="{{ url_for('baux.acte_reconduction_tacite_apercu', id_locataire=locataire['id_locataire']) }}"
+     class="btn btn-sm btn-outline-info"
+     id="boutonActeReconductionTaciteAlt"
+     data-bs-toggle="tooltip"
+     title="Génère un courrier d'information optionnel à destination du locataire. La reconduction est automatique de plein droit (art. 10 loi 89-462), aucun document n'est légalement requis.">
+    <i class="bi bi-file-earmark-text me-1"></i>Courrier reconduction tacite (optionnel)
+  </a>
+</div>
+{% endif %}
+
+
+{% endif %}
+
+{% if action == 'Modifier' and bail_signe_ou_importe %}
+
+<div class="modal fade" id="modalConfirmerBailSigne" tabindex="-1"
+     aria-labelledby="modalConfirmerBailSigneLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalConfirmerBailSigneLabel">Confirmer la modification du bail signé</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">
+          Ce bail est <strong>Signé/Importé</strong> — cette modification va mettre à jour le document juridique existant.
+        </p>
+        <ul class="mb-2" id="mBailDiffListe"></ul>
+        <p class="mb-0 text-muted small">Confirmez-vous cette modification ?</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnConfirmerBailSigne">
+          <i class="bi bi-check2-circle me-1"></i>Confirmer la modification
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% if fiche_mode == 'lecture' %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+function toggleCoTitulaire() {
+  var checked = document.getElementById('has_co_titulaire').checked;
+  var bloc = document.getElementById('bloc_co_titulaire');
+  bloc.style.display = checked ? '' : 'none';
+  if (!checked) {
+    document.getElementById('co_titulaire_nom').value = '';
+    document.getElementById('co_titulaire_email').value = '';
+    document.getElementById('co_titulaire_telephone').value = '';
+  }
+  if (window.actualiserSyntheseLocataire) window.setTimeout(window.actualiserSyntheseLocataire, 0);
+}
+/* P5_07 — Toggle Garant : déplier/replier le volet Garant */
+function toggleGarant() {
+  var checked = document.getElementById('has_garant').checked;
+  var section = document.getElementById('section-garant');
+  if (checked) {
+    section.classList.add('show');
+  } else {
+    section.classList.remove('show');
+  }
+  if (window.actualiserSyntheseLocataire) window.setTimeout(window.actualiserSyntheseLocataire, 0);
+}
+function arrondirCentimeDG(valeur) {
+  return Math.round(valeur + Number.EPSILON * Math.abs(valeur));
+}
+// Plafond légal du dépôt de garantie, en mois de loyer HC : MÊME table que le
+// serveur (services/depot_garantie.py). Régime inconnu = pas de plafond.
+const PLAFONDS_DG_MOIS = {'vide': 1, 'nu': 1, 'non meublé': 1, 'meublé': 2, 'meuble': 2, 'mobilité': 0};
+function plafondDG(regime) {
+  const cle = String(regime || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(PLAFONDS_DG_MOIS, cle) ? PLAFONDS_DG_MOIS[cle] : null;
+}
+function calcDG() {
+  const champDG = document.getElementById('dg');
+  if (champDG.disabled) return; // Dossier sorti : conserver les champs contractuels inactifs.
+  const intentionDG = document.getElementById('modifier-dg');
+  if (intentionDG) document.getElementById('nbmois').disabled = !intentionDG.checked;
+  if (document.getElementById('modifier-dg') && !document.getElementById('modifier-dg').checked) {
+    champDG.value = {{ (fiche_locataire_persistant.depot_garantie|cents_to_euros if fiche_locataire_persistant and fiche_locataire_persistant.depot_garantie is not none else '')|tojson }};
+    document.getElementById('dg-proposition-aide').textContent = 'Dépôt enregistré conservé, sans recalcul.';
+    return;
+  }
+  if (champDG.disabled) return; // Le dossier Sorti garde ses données contractuelles.
+  const loyerBail = Number(document.getElementById('loyer').value || 0);
+  const champMois = document.getElementById('nbmois');
+  const mois = champMois.value === '' ? NaN : Number(champMois.value);
+  const sel = document.getElementById('select_bien');
+  const opt = sel.options[sel.selectedIndex];
+  const retenus = mois;
+  const aide = document.getElementById('dg-proposition-aide');
+  if (!Number.isFinite(loyerBail) || !Number.isFinite(retenus)) {
+    champDG.value = '';
+    return;
+  }
+  const regimeBien = opt && opt.dataset ? (opt.dataset.regime || 'Vide') : 'Vide';
+  const plafond = opt && opt.dataset && opt.dataset.horsLoi === '1' ? null : plafondDG(regimeBien);
+  const depasse = plafond !== null && retenus > plafond;
+  let montant = null;
+  if (depasse) {
+    // Même refus que le serveur : aucun montant n'est proposé au-delà du plafond.
+    champDG.value = '';
+    aide.textContent = 'Au-delà du plafond légal : ' + regimeBien + ', maximum ' + plafond + ' mois de loyer HC.';
+  } else {
+    montant = arrondirCentimeDG(arrondirCentimeDG(loyerBail * 100) * retenus);
+    champDG.value = (montant / 100).toFixed(2);
+    aide.textContent =
+      'Calcul proposé : loyer contractuel ' + loyerBail.toFixed(2) + ' € × ' + retenus +
+      ' mois retenu(s). Le serveur vérifiera ce montant avant enregistrement.';
+  }
+  if (aide.classList) aide.classList.toggle('text-danger', depasse);
+  const bloc = document.querySelector('[data-confirmation-dg]');
+  if (bloc && Number(bloc.dataset.dgApres) !== montant) {
+    const accord = bloc.querySelector('[name="confirmer_changement_dg"]');
+    accord.checked = false;
+    accord.required = false;
+    bloc.querySelector('[data-dg-obsolete]').hidden = false;
+  }
+}
+/* CA-3a-bis-1 (relecture, M1) : avertissement visible a cote d'un choix que le JS conserve (« a verifier ») ou ajuste. */
+function avertirChoixAjuste(ancre, classe, texte) {
+  if (!ancre || !ancre.parentNode) return;
+  var ancien = ancre.parentNode.querySelector('.' + classe);
+  if (ancien) ancien.remove();
+  if (!texte) return;
+  var w = document.createElement('small');
+  w.className = 'text-warning d-block mb-1 ' + classe;
+  w.textContent = texte;
+  ancre.parentNode.insertBefore(w, ancre.nextSibling);
+}
+
+/* `geste` vaut true UNIQUEMENT quand le bailleur change le bien ou le type de charges (evenement change). AU
+   CHARGEMENT (geste faux ou absent) aucun choix n'est modifie : la valeur en base reste selectionnee, active et envoyee
+   telle quelle, avec un avertissement visible « a verifier » ; le serveur refuse ensuite, levablement, ce qui est interdit. */
+function onBienChange(geste) {
+  const gesteCharges = (geste === true || geste === 'charges');   // le bailleur a change le bien OU le type de charges
+  geste = (geste === true);                                        // le bailleur a change le BIEN
+  const sel   = document.getElementById('select_bien');
+  const opt   = sel.options[sel.selectedIndex];
+  const zt    = opt && opt.dataset.zoneTendue === '1';
+  const regime = opt ? (opt.dataset.regime || 'Vide') : 'Vide';
+  const nbMoisInput = document.getElementById('nbmois');
+  const badge = document.getElementById('badge_zone_tendue');
+
+  const horsLoi = !!opt && opt.dataset.horsLoi === '1';   // garage, place, cave : dit par le serveur (`regime_loi_1989`)
+  const plafond = horsLoi ? null : plafondDG(regime);
+  if (plafond === null) nbMoisInput.removeAttribute('max');
+  else nbMoisInput.max = String(plafond);
+  badge.textContent = plafond === null ? 'Dépôt contractuel : vérifier le bail' : regime + ' : maximum ' + plafond + ' mois HC';
+  badge.className = 'badge bg-info text-dark ms-1';
+  badge.style.display = 'inline-block';
+
+  // Adapter le hint type_charges
+  const tcSelect = document.getElementById('type_charges');
+  const tcHint   = document.getElementById('txt_type_charges');
+  if (horsLoi) {
+    tcSelect.querySelectorAll('option').forEach(o => { o.disabled = false; });
+    avertirChoixAjuste(sel, 'avis-charges-bien', '');
+    tcHint.textContent = 'Garage, place ou cave loué seul : provision ou forfait, selon le contrat. Loué avec un logement vide : ' +
+      'provision seulement, et dépôt d\'un mois de loyer au plus.';
+  } else if (regime === 'Vide') {
+    // Forfait interdit en location vide
+    const forfaitConserve = !gesteCharges && tcSelect.value === 'Forfait';
+    tcSelect.querySelectorAll('option').forEach(o => {
+      o.disabled = (o.value === 'Forfait') && !forfaitConserve;
+    });
+    if (forfaitConserve) {
+      tcHint.innerHTML = '<span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Forfait non autorisé en location vide (Art. 23) : valeur actuelle conservée telle quelle, à corriger (choisir Provision).</span>';
+    } else {
+      const remplace = gesteCharges && tcSelect.value === 'Forfait';
+      if (remplace) tcSelect.value = 'Provision';
+      tcHint.innerHTML = 'Régularisation annuelle obligatoire (Art. 23) — Forfait non autorisé en vide';
+      avertirChoixAjuste(sel, 'avis-charges-bien', remplace ? 'Charges « Forfait » remplacées par « Provision » : le forfait est interdit en location vide.' : '');
+    }
+  } else if ({{ 'true' if action == 'Ajouter' else 'false' }} && regime === 'Mobilité') {
+    // CA-3a-bis-4 (creation) : bail mobilite = forfait de charges, sans regularisation (art. 25-18) ; ni reconduction tacite.
+    tcSelect.querySelectorAll('option').forEach(o => { o.disabled = false; });
+    avertirChoixAjuste(sel, 'avis-charges-bien', '');
+    if (gesteCharges && tcSelect.value === '') tcSelect.value = 'Forfait';   /* geste seulement : au chargement le serveur deduit le forfait */
+    tcHint.innerHTML = 'Bail mobilité : charges au forfait, sans régularisation (art. 25-18). Provision refusée. Pas de reconduction tacite (art. 25-14).';
+    var cbTacite = document.getElementById('renouvellement_tacite');
+    if (geste && cbTacite && !cbTacite.disabled) cbTacite.checked = false;   /* geste seulement : le serveur impose 0 (art. 25-14) */
+  } else {
+    tcSelect.querySelectorAll('option').forEach(o => { o.disabled = false; });
+    avertirChoixAjuste(sel, 'avis-charges-bien', '');
+    tcHint.innerHTML = tcSelect.value === 'Forfait'
+      ? '<span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Forfait réservé aux meublés. Aucune régularisation.</span>'
+      : 'Régularisation annuelle obligatoire (Art. 23)';
+  }
+
+  calcDG();
+  updatePeriodiciteRevision(geste);
+
+  // ── P1_18 : Bandeau gestion déléguée ──
+  var bandeauGD = document.getElementById('bandeau-gestion-deleguee');
+  var spanGDNom = document.getElementById('gestion-del-nom');
+  if (bandeauGD && opt) {
+    var gdActive = opt.dataset.gestionDeleguee === '1';
+    var gdNom = opt.dataset.gestionnaireNom || '';
+    if (gdActive && gdNom) {
+      spanGDNom.textContent = gdNom;
+      bandeauGD.classList.remove('d-none');
+    } else {
+      bandeauGD.classList.add('d-none');
+    }
+  }
+
+  // ── P1_20 : Affichage conditionnel mode de charges commercial ──
+  var regimes_commerciaux = ['Commercial 3-6-9', 'Précaire'];
+  var isCommercialBail = regimes_commerciaux.indexOf(regime) >= 0;
+  var isGestionDel = opt && opt.dataset.gestionDeleguee === '1';
+  var blocMCC = document.getElementById('bloc_mode_charges_commercial');
+  var selMCC  = document.getElementById('mode_charges_commercial');
+  if (blocMCC) {
+    const mccRenseigne = !!(selMCC && selMCC.value !== '');
+    if (isCommercialBail || isGestionDel || (!geste && mccRenseigne)) {
+      blocMCC.classList.remove('d-none');
+      // Au chargement, un mode renseigné pour un bien non commercial est CONSERVÉ et montré, à vérifier.
+      avertirChoixAjuste(sel, 'avis-mode-charges-bien', (!geste && mccRenseigne && !(isCommercialBail || isGestionDel))
+        ? 'Un mode de charges commercial est renseigné alors que ce bien n\'est pas commercial : valeur conservée, à vérifier.' : '');
+    } else {
+      blocMCC.classList.add('d-none');
+      // Réinitialiser si le bien n'est plus commercial : geste du bailleur seulement, avec avertissement visible
+      avertirChoixAjuste(sel, 'avis-mode-charges-bien', (geste && mccRenseigne)
+        ? 'Le mode de charges commercial a été retiré : ce bien n\'est pas commercial.' : '');
+      if (selMCC && geste) selMCC.value = '';
+    }
+  }
+  // TVA-LOY P2-3b : le bloc « TVA du loyer » suit le bien choisi (appel protégé : la fonction vit plus bas dans la page, et un
+  // harnais qui extrait `onBienChange` seule ne la connaît pas).
+  if (typeof afficherBlocTvaBail === 'function') afficherBlocTvaBail();
+  // Adapter le hint et les labels selon le mode sélectionné
+  _updateModeChargesCommercialHint();
+  if (window.actualiserSyntheseLocataire) window.setTimeout(window.actualiserSyntheseLocataire, 0);
+}
+
+function _updateModeChargesCommercialHint() {
+  var selMCC = document.getElementById('mode_charges_commercial');
+  if (!selMCC) return;
+  var mode = selMCC.value;
+  var hintEl = document.getElementById('txt_mode_charges_commercial');
+  var labelCharges = document.getElementById('label_charges_bail');
+  var blocCharges  = document.getElementById('bloc_charges_bail');
+  var qpField      = document.getElementById('quote_part_charges_field');
+
+  if (!hintEl) return;
+
+  if (mode === 'forfait_contractuel') {
+    hintEl.innerHTML = '<span class="text-warning"><i class="bi bi-lock me-1"></i>Montant fixe — aucune régularisation possible.</span>';
+    if (labelCharges) labelCharges.textContent = 'Forfait charges contractuel (€)';
+    if (blocCharges)  blocCharges.style.display = '';
+    if (qpField)      qpField.closest('.col-md-3').style.display = 'none';
+  } else if (mode === 'triple_net') {
+    hintEl.innerHTML = '<span class="text-info"><i class="bi bi-building me-1"></i>Le preneur supporte l\'intégralité des charges, y compris les gros travaux.</span>';
+    if (labelCharges) labelCharges.textContent = 'Charges bail (€)';
+    if (blocCharges)  blocCharges.style.display = 'none';
+    if (qpField)      qpField.closest('.col-md-3').style.display = 'none';
+  } else if (mode === 'refacturation_integrale') {
+    hintEl.innerHTML = '<span class="text-info"><i class="bi bi-receipt me-1"></i>Charges refacturées au réel sans provision préalable.</span>';
+    if (labelCharges) labelCharges.textContent = 'Charges bail (€)';
+    if (blocCharges)  blocCharges.style.display = 'none';
+    if (qpField)      qpField.closest('.col-md-3').style.display = 'none';
+  } else {
+    hintEl.innerHTML = mode === 'provision_charges_reelles'
+      ? '<span class="text-success"><i class="bi bi-arrow-repeat me-1"></i>Provision avec régularisation annuelle (périmètre commercial élargi).</span>'
+      : '';
+    if (labelCharges) labelCharges.textContent = 'Charges bail (€)';
+    if (blocCharges)  blocCharges.style.display = '';
+    if (qpField)      qpField.closest('.col-md-3').style.display = '';
+  }
+  if (window.actualiserSyntheseLocataire) window.setTimeout(window.actualiserSyntheseLocataire, 0);
+}
+function updatePeriodiciteRevision(geste) {
+  var sel = document.getElementById('select_bien');
+  if (!sel) return;
+  var opt = sel.options[sel.selectedIndex];
+  var regime = opt ? (opt.getAttribute('data-regime') || '') : '';
+  var selPer = document.getElementById('periodicite_revision');
+  var helpDiv = document.getElementById('periodicite_help');
+  if (!selPer) return;
+
+  var isCommercial = regime.toLowerCase().startsWith('commercial');
+  /* CA-3a-bis-4 : creation = aucune valeur posee en silence ; la loi deduit (habitation : Annuelle ; mobilite : aucune revision,
+     art. 25-16), le bail commercial ou precaire choisit. Ces regles ne jouent qu'a la CREATION ; la modification garde bis-1. */
+  var creation = {{ 'true' if action == 'Ajouter' else 'false' }};
+  var isMobilite = /^mobilit/i.test(regime);
+  var isPrecaire = /^pr[eé]caire/i.test(regime);
+  var isCommercialFamille = isCommercial || isPrecaire;
+  var sansClause = isPrecaire || (isCommercial && opt.getAttribute('data-indice-bien') === 'Aucun');   /* `clause_facultative` */
+
+  // Afficher/masquer le bloc type d'indice commercial (le champ masque est DESACTIVE : il n'est pas envoye, bis-4)
+  var blocIndiceCommercial = document.getElementById('bloc_indice_commercial');
+  if (blocIndiceCommercial) {
+    blocIndiceCommercial.style.display = isCommercialFamille ? '' : 'none';
+  }
+  var selIndiceCom = document.getElementById('indice_type_commercial');
+  if (selIndiceCom) {
+    if (selIndiceCom.dataset.desactiveInitial === undefined) selIndiceCom.dataset.desactiveInitial = selIndiceCom.disabled ? '1' : '0';
+    selIndiceCom.disabled = !isCommercialFamille || selIndiceCom.dataset.desactiveInitial === '1';
+    // convention précaire (hors statut, L. 145-5-1) : le type d'indice est FACULTATIF ; bail 3-6-9 : à renseigner
+    var vide0 = selIndiceCom.options[0];
+    if (creation && vide0 && vide0.value === '') vide0.text = isPrecaire ? '— aucun (convention précaire) —' : (sansClause ? '— aucun (bail sans clause) —' : '— à renseigner —');
+  }
+
+  // P1_17 : masquer les champs IRL pour les baux commerciaux (Commercial 3-6-9)
+  var blocIrlRef = document.getElementById('bloc_trimestre_irl_ref');
+  if (blocIrlRef) {
+    // RB-b (R6) : la liste rendue par le serveur (IRL ou ILC/ILAT) n'est montrée que si elle correspond au bien choisi.
+    var regimeIndexeCommercial = isCommercial || /^pr[eé]caire/i.test(regime);
+    blocIrlRef.style.display = (regimeIndexeCommercial === (blocIrlRef.dataset.famille === 'commercial')) ? '' : 'none';
+  }
+
+  // Création sans bien choisi, à l'ouverture : « à renseigner » reste affiché (le remplacer rendrait la fiche « modifiée »).
+  if (creation && geste !== true && !sel.value) return;
+
+  // Mémoriser la valeur courante avant de reconstruire
+  var current = selPer.value || (creation ? '' : '{{ (locataire["periodicite_revision"] or "") if locataire else "Annuelle" }}');
+  var optCourante = selPer.options[selPer.selectedIndex];
+  var libelleCourant = optCourante ? optCourante.text : current;
+
+  // Reconstruire les options selon le régime
+  selPer.innerHTML = '';
+  if (creation && isMobilite) {
+    // Bail mobilite : aucune revision (art. 25-16 loi 89-462) -> periodicite vide, rien a choisir
+    selPer.add(new Option('— sans révision (bail mobilité) —', ''));
+    if (helpDiv) helpDiv.textContent = 'Bail mobilité — art. 25-16 loi 89-462 : le loyer ne se révise pas.';
+  } else if (creation && isCommercialFamille) {
+    // Bail commercial : la loi ne choisit pas, le bailleur renseigne ; convention précaire : aucune clause présumée (facultatif)
+    selPer.add(new Option(sansClause ? '— aucune clause d\'indexation —' : '— à renseigner —', ''));
+    selPer.add(new Option('Annuelle (ILC, ILAT ou ICC)', 'Annuelle'));
+    selPer.add(new Option('Trimestrielle (ILC, ILAT ou ICC)', 'Trimestrielle'));
+    if (helpDiv) helpDiv.textContent = 'Bail commercial — selon la clause d\'indexation du bail : ILC, ILAT ou ICC.';
+  } else if (isCommercial) {
+    // Bail commercial : annuelle ou trimestrielle (ILC/ILAT)
+    selPer.add(new Option('Annuelle (ILC, ILAT ou ICC)', 'Annuelle'));
+    selPer.add(new Option('Trimestrielle (ILC, ILAT ou ICC)', 'Trimestrielle'));
+    if (helpDiv) helpDiv.textContent = 'Bail commercial — selon la clause d\'indexation du bail : ILC, ILAT ou ICC.';
+  } else {
+    // Bail d'habitation (vide ou meublé) : annuelle uniquement (IRL)
+    var garageSeul = !!opt && opt.getAttribute('data-hors-loi') === '1';
+    selPer.add(new Option(garageSeul ? 'Annuelle' : 'Annuelle (IRL)', 'Annuelle'));
+    if (helpDiv) helpDiv.textContent = garageSeul
+      ? 'Loué seul : l’indice écrit au contrat se saisit dans « Références de la révision du garage ». Loué avec un logement : IRL.'
+      : "Bail d'habitation — Art. 17-1 loi 89-462. Indice IRL uniquement.";
+  }
+  // Modification : une fiche enregistrée SANS périodicité (bail sans clause) la garde vide ; ouvrir la fiche ne l'écrit pas.
+  if (!creation && current === '' && geste !== true) selPer.add(new Option('— aucune clause d\'indexation —', ''), 0);
+
+  // Restaurer la valeur existante si compatible
+  var retrouvee = false;
+  for (var i = 0; i < selPer.options.length; i++) {
+    if (selPer.options[i].value === current) {
+      selPer.selectedIndex = i;
+      retrouvee = true;
+      break;
+    }
+  }
+  /* CA-3a-bis-1 (relecture, M1) : AU CHARGEMENT, la valeur en base absente de la nouvelle liste (hors liste, ou
+     « Trimestrielle » pour un bail d'habitation) n'est JAMAIS remplacee : elle est remise dans la liste, selectionnee,
+     avec un avertissement visible. Le remplacement par « Annuelle » ne joue que sur un GESTE (changement de bien). */
+  if (!retrouvee && current !== '') {
+    if (geste === true) {
+      avertirChoixAjuste(selPer, 'avis-periodicite', 'La périodicité « ' + current + ' » n\'est pas prévue pour ce type de bail : remplacée par « ' + selPer.value + ' ».');
+    } else {
+      var conservee = new Option(libelleCourant, current);
+      selPer.add(conservee, 0);
+      selPer.selectedIndex = 0;
+      avertirChoixAjuste(selPer, 'avis-periodicite', 'La périodicité actuelle « ' + current + ' » n\'est pas prévue pour ce type de bail : conservée telle quelle, à vérifier.');
+    }
+  } else {
+    avertirChoixAjuste(selPer, 'avis-periodicite', '');
+  }
+}
+
+// ── Lot 68.1 : Badges de complétude par section accordéon ───────────────────
+document.addEventListener('DOMContentLoaded', function() {
+    const badgeCountsDefaultsAsEmpty = {{ 'true' if not locataire else 'false' }};
+
+    document.querySelectorAll('.accordion-item').forEach(function(section) {
+        var inputs = section.querySelectorAll('input, select, textarea');
+        var badge = section.querySelector('.card-header .badge');
+        if (!badge) return;
+        var sectionKind = section.dataset.sectionKind || 'required';
+        var header = section.querySelector('.card-header');
+        var help = section.querySelector('.badge-missing-help');
+        if (!help && header) {
+            help = document.createElement('div');
+            help.className = 'badge-missing-help small px-3 py-2 bg-light text-muted d-none';
+            header.insertAdjacentElement('afterend', help);
+        }
+
+        function isIgnoredForBadge(input) {
+            if (input.dataset.badgeOptional === '1') return true;
+            if (input.dataset.badgeReviewWhenEmpty === '1') return true;
+            if (input.dataset.badgeIgnoredWhenAltChecked) {
+                var alternative = document.getElementById(input.dataset.badgeIgnoredWhenAltChecked);
+                if (alternative && alternative.checked) return true;
+            }
+            if (input.dataset.badgeCountWhenChecked === '1') {
+                return !input.checked;
+            }
+            if (isInsideInactiveConditionalBlock(input)) return true;
+            return input.type === 'hidden'
+                || input.type === 'file'
+                || input.type === 'checkbox';
+        }
+
+        function isInsideInactiveConditionalBlock(input) {
+            var el = input.parentElement;
+            while (el && el !== section) {
+                if (el.classList && el.classList.contains('d-none')) return true;
+                if (el.style && el.style.display === 'none') return true;
+                el = el.parentElement;
+            }
+            return false;
+        }
+
+        function hasFilledBadgeValue(input) {
+            if (input.type === 'checkbox') return input.checked;
+            var value = input.value ? input.value.trim() : '';
+            if (!value) return false;
+            if (badgeCountsDefaultsAsEmpty && input.dataset.badgeTouched !== '1') {
+                return false;
+            }
+            return true;
+        }
+
+        function markBadgeTouched(input) {
+            input.dataset.badgeTouched = '1';
+            updateBadge();
+        }
+
+        function labelFor(input) {
+            if (input.dataset.badgeLabel) return input.dataset.badgeLabel;
+            var group = input.closest('.col-md-2, .col-md-3, .col-md-4, .col-md-6, .col-md-8, .col-12, .mb-3, .mt-3');
+            var label = group ? group.querySelector('label') : null;
+            return (label ? label.textContent : (input.name || input.id || 'Champ')).replace('*', '').replace(/\s+/g, ' ').trim();
+        }
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, function(ch) {
+                return {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch];
+            });
+        }
+
+        function updateSectionClass(state) {
+            section.classList.remove('section-complete', 'section-incomplete', 'section-review', 'section-optional');
+            section.classList.add('section-' + state);
+        }
+
+        function updateHelp(missing, review) {
+            if (!help) return;
+            if (missing.length) {
+                help.classList.remove('d-none');
+                help.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Manque : ' + missing.map(escapeHtml).join(' · ');
+            } else if (review.length) {
+                help.classList.remove('d-none');
+                help.innerHTML = '<i class="bi bi-search me-1"></i>A verifier : ' + review.map(escapeHtml).join(' · ');
+            } else {
+                help.classList.add('d-none');
+                help.textContent = '';
+            }
+        }
+
+        function updateBadge() {
+            var filled = 0, total = 0;
+            var optionalFilled = 0, optionalTotal = 0;
+            var missing = [];
+            var review = [];
+            inputs.forEach(function(input) {
+                if (input.dataset.badgeOptional === '1' && !isInsideInactiveConditionalBlock(input)) {
+                    optionalTotal++;
+                    if (hasFilledBadgeValue(input)) optionalFilled++;
+                    return;
+                }
+                if (input.dataset.badgeReviewWhenEmpty === '1') {
+                    if (!isInsideInactiveConditionalBlock(input) && !hasFilledBadgeValue(input)) {
+                        review.push(labelFor(input));
+                    }
+                    return;
+                }
+                if (isIgnoredForBadge(input)) return;
+                total++;
+                if (hasFilledBadgeValue(input)) {
+                    filled++;
+                } else {
+                    missing.push(labelFor(input));
+                }
+            });
+            if (sectionKind === 'optional' && filled === 0 && optionalFilled === 0) {
+                badge.innerHTML = '<i class="bi bi-dash-circle me-1"></i>Optionnel';
+                badge.className = 'badge fw-normal ms-2 bg-secondary text-white';
+                updateSectionClass('optional');
+                updateHelp([], []);
+                return;
+            }
+            if (missing.length) {
+                badge.textContent = filled + '/' + total;
+                badge.className = 'badge fw-normal ms-2 bg-danger text-white';
+                updateSectionClass('incomplete');
+                updateHelp(missing, []);
+            } else if (review.length) {
+                badge.innerHTML = '<i class="bi bi-search me-1"></i>A verifier';
+                badge.className = 'badge fw-normal ms-2 bg-warning text-dark';
+                updateSectionClass('review');
+                updateHelp([], review);
+            } else {
+                badge.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Complet';
+                badge.className = 'badge fw-normal ms-2 bg-success text-white';
+                updateSectionClass('complete');
+                updateHelp([], []);
+            }
+        }
+
+        inputs.forEach(function(input) {
+            input.addEventListener('change', function() { markBadgeTouched(input); });
+            input.addEventListener('input', function() { markBadgeTouched(input); });
+        });
+        updateBadge();
+    });
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    var sections = [
+        { collapse: 'section-identite', label: 'Identification' },
+        { collapse: 'section-cotitulaire', label: 'Co-titulaire' },
+        { collapse: 'section-bail', label: 'Bail' },
+        { collapse: 'section-finances', label: 'Finances' },
+        { collapse: 'section-garant', label: 'Garant' },
+        { collapse: 'section-assurance', label: 'Assurance' },
+        { collapse: 'section-conge', label: 'Conge / preavis' }
+    ];
+    var summary = document.getElementById('locataire-sections-summary');
+    var firstLink = document.getElementById('locataire-first-incomplete-link');
+
+    function isVisible(el) {
+        if (!el) return false;
+        var current = el;
+        while (current && current !== document.body) {
+            var style = window.getComputedStyle(current);
+            if (style.display === 'none' || style.visibility === 'hidden') return false;
+            current = current.parentElement;
+        }
+        return true;
+    }
+
+    function cardFor(info) {
+        var collapse = document.getElementById(info.collapse);
+        return collapse ? collapse.closest('.accordion-item') : null;
+    }
+
+    function stateFor(card) {
+        if (!card) return 'hidden';
+        if (card.classList.contains('section-incomplete')) return 'incomplete';
+        if (card.classList.contains('section-review')) return 'review';
+        if (card.classList.contains('section-complete')) return 'complete';
+        if (card.classList.contains('section-optional')) return 'optional';
+        return 'unknown';
+    }
+
+    function openSection(info) {
+        var collapse = document.getElementById(info.collapse);
+        var card = cardFor(info);
+        if (collapse && typeof bootstrap !== 'undefined') {
+            bootstrap.Collapse.getOrCreateInstance(collapse, { toggle: false }).show();
+        } else if (collapse) {
+            collapse.classList.add('show');
+        }
+        (card || collapse).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function actualiserSyntheseLocataire() {
+        var visibles = 0;
+        var complets = 0;
+        var aVerifier = 0;
+        var premiereIncomplete = null;
+        sections.forEach(function(info) {
+            var card = cardFor(info);
+            if (!isVisible(card)) return;
+            var state = stateFor(card);
+            if (state === 'optional') return;
+            visibles++;
+            if (state === 'complete') complets++;
+            if (state === 'review') aVerifier++;
+            if (!premiereIncomplete && state === 'incomplete') {
+                premiereIncomplete = info;
+            }
+        });
+        if (summary) {
+            if (premiereIncomplete) {
+                summary.textContent = complets + '/' + visibles + ' sections visibles completes. Prochaine section : ' + premiereIncomplete.label + '.';
+            } else if (aVerifier > 0) {
+                summary.textContent = complets + '/' + visibles + ' sections completes, ' + aVerifier + ' section(s) a verifier.';
+            } else {
+                summary.textContent = visibles ? 'Toutes les sections visibles sont completes.' : 'Sections du formulaire : calcul en cours.';
+            }
+        }
+        if (firstLink) {
+            firstLink.disabled = !premiereIncomplete;
+            firstLink.dataset.collapseTarget = premiereIncomplete ? premiereIncomplete.collapse : '';
+        }
+    }
+
+    if (firstLink) {
+        firstLink.addEventListener('click', function() {
+            var target = firstLink.dataset.collapseTarget;
+            if (!target) return;
+            var info = sections.find(function(item) { return item.collapse === target; });
+            if (info) openSection(info);
+        });
+    }
+    document.querySelectorAll('#formLocataire input, #formLocataire select, #formLocataire textarea').forEach(function(input) {
+        input.addEventListener('input', function() { window.setTimeout(actualiserSyntheseLocataire, 0); });
+        input.addEventListener('change', function() { window.setTimeout(actualiserSyntheseLocataire, 0); });
+    });
+    window.actualiserSyntheseLocataire = actualiserSyntheseLocataire;
+    window.setTimeout(actualiserSyntheseLocataire, 0);
+});
+
+// Active les tooltips Bootstrap
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el =>
+  new bootstrap.Tooltip(el));
+// Appliquer la logique au chargement initial
+/* CA-3a-bis-1 : au chargement (geste faux) aucun choix n'est modifie ; seul un evenement change du bailleur ajuste. */
+document.addEventListener('DOMContentLoaded', function() { onBienChange(false); updatePeriodiciteRevision(false); });
+
+// TVA-LOY P2-3b : bloc « TVA du loyer ». Visible pour un bail commercial ou précaire, un bien sur lequel un taux de TVA est
+// saisi (lu tel quel, aucun calcul), une valeur déjà renseignée ou saisie, et TOUJOURS à l'arrivée par le lien « Compléter le
+// bail » (#section-finances) : un bien « à renseigner » sur la carte de TVA trouve le bloc (registre 4.1, refus sans issue).
+function afficherBlocTvaBail() {
+  var bloc = document.getElementById('bloc_tva_bail');
+  if (!bloc) return;
+  var sel = document.getElementById('select_bien');
+  var opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+  var regime = opt ? (opt.getAttribute('data-regime') || '') : '';
+  var taux = opt ? parseFloat(String(opt.getAttribute('data-taux-tva') || '').replace(',', '.')) : NaN;
+  var prov = document.getElementById('provisions_regularisees');
+  var imp = document.getElementById('impots_refactures');
+  var renseigne = bloc.getAttribute('data-renseigne') === '1' || !!(prov && prov.value !== '') ||
+                  !!(imp && imp.value.trim() !== '');
+  var visible = ['Commercial 3-6-9', 'Précaire'].indexOf(regime) >= 0 || taux > 0 || renseigne ||
+                window.location.hash === '#section-finances';
+  bloc.classList.toggle('d-none', !visible);
+  var c = document.getElementById('champ_periodicite_avis'), taxe = c ? c.getAttribute('data-bien-taxe') : '';
+  if (c) c.classList.toggle('d-none', !taxe || !sel || sel.value !== taxe);
+  var a = document.getElementById('champ_adresse_preneur'); if (a) a.classList.toggle('d-none', !taxe || !sel || sel.value !== taxe);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  if (window.location.hash !== '#section-finances') return;
+  var carte = document.getElementById('section-finances');
+  var bloc = document.getElementById('bloc_tva_bail');
+  if (!carte) return;
+  afficherBlocTvaBail();
+  var amener = function() { if (bloc) bloc.scrollIntoView({block: 'center'}); };
+  if (carte.classList.contains('show')) { amener(); return; }
+  if (window.bootstrap && bootstrap.Collapse) {
+    carte.addEventListener('shown.bs.collapse', amener, {once: true});
+    bootstrap.Collapse.getOrCreateInstance(carte, {toggle: false}).show();
+  } else {
+    carte.classList.add('show');
+    amener();
+  }
+});
+document.getElementById('type_charges').addEventListener('change', function () { onBienChange('charges'); });
+document.getElementById('formLocataireEdit').addEventListener('carte:saisie-resynchronisee', calcDG);
+document.getElementById('formLocataireEdit').addEventListener('carte:soumission-terminee', function (event) {
+  const formulaire = event.currentTarget;
+  if (event.target !== formulaire || formulaire.dataset.carteEtatSaisie !== 'a_verifier') return;
+  // Le bilan serveur fait référence ; l'accord et le montant chargés auparavant sont caducs.
+  formulaire.querySelectorAll('[data-confirmation-dg], #dg-enregistre').forEach(function (bloc) {
+    bloc.hidden = true;
+  });
+});
+// P1_20 : Mise à jour du hint mode charges commercial en temps réel
+var _selMCC = document.getElementById('mode_charges_commercial');
+if (_selMCC) { _selMCC.addEventListener('change', _updateModeChargesCommercialHint); }
+
+/* P1_13 — Alerte 1 : masquer le bandeau en temps réel quand loyer_hc_actuel est rempli */
+(function() {
+  var inputLoyer  = document.getElementById('loyer_hc_actuel');
+  var alerte      = document.getElementById('alerte-loyer-indexe');
+  if (!inputLoyer || !alerte) return;
+  inputLoyer.addEventListener('input', function() {
+    alerte.style.display = (parseFloat(this.value) > 0) ? 'none' : '';
+  });
+})();
+
+/* ── Mission R04 (acte 3) : confirmation avec diff avant modification d'un
+   bail Signé/Importé. Détecte, à la soumission, si loyer_hc_bail ou
+   charges_bail ont changé par rapport aux valeurs initiales chargées dans
+   le formulaire ; si oui, affiche le diff dans un modal et interrompt le
+   submit tant que le bailleur n'a pas confirmé explicitement. ── */
+{% if action == 'Modifier' and bail_signe_ou_importe %}
+(function () {
+  var form = document.getElementById('formLocataireEdit');
+  var modalEl = document.getElementById('modalConfirmerBailSigne');
+  var confirmationInput = document.getElementById('confirmationBailSigne');
+  if (!form || !modalEl || !confirmationInput) return;
+  var modal = new bootstrap.Modal(modalEl);
+
+  var loyerInitial   = {{ (locataire['loyer_hc_bail'] or 0)|cents_to_euros }};
+  var chargesInitial = {{ (locataire['charges_bail'] or 0)|cents_to_euros }};
+
+  function fmtEuro(v) {
+    return v.toFixed(2).replace('.', ',') + ' €';
+  }
+
+  form.addEventListener('submit', function (evt) {
+    if (confirmationInput.value === '1') return; // déjà confirmé, revalidation après clic modal
+
+    var inputLoyer = document.getElementById('loyer');
+    var inputCharges = document.getElementById('charges_bail_input');
+    if (!inputLoyer || !inputCharges) return;
+
+    var loyerNouveau   = parseFloat(inputLoyer.value) || 0;
+    var chargesNouveau = parseFloat(inputCharges.value) || 0;
+    var loyerChange   = Math.abs(loyerNouveau - loyerInitial) > 0.001;
+    var chargesChange = Math.abs(chargesNouveau - chargesInitial) > 0.001;
+
+    if (!loyerChange && !chargesChange) return; // rien à confirmer, comportement normal
+
+    evt.preventDefault();
+
+    var liste = document.getElementById('mBailDiffListe');
+    liste.innerHTML = '';
+    if (loyerChange) {
+      var liLoyer = document.createElement('li');
+      liLoyer.innerHTML = 'Loyer HC : <strong>' + fmtEuro(loyerInitial) + '</strong> &rarr; <strong>' + fmtEuro(loyerNouveau) + '</strong>';
+      liste.appendChild(liLoyer);
+    }
+    if (chargesChange) {
+      var liCharges = document.createElement('li');
+      liCharges.innerHTML = 'Charges : <strong>' + fmtEuro(chargesInitial) + '</strong> &rarr; <strong>' + fmtEuro(chargesNouveau) + '</strong>';
+      liste.appendChild(liCharges);
+    } else {
+      var liChargesInc = document.createElement('li');
+      liChargesInc.innerHTML = 'Charges : ' + fmtEuro(chargesInitial) + ' (inchangé)';
+      liste.appendChild(liChargesInc);
+    }
+
+    modal.show();
+  });
+
+  document.getElementById('btnConfirmerBailSigne').addEventListener('click', function () {
+    confirmationInput.value = '1';
+    modal.hide();
+    // requestSubmit (et non submit) : la navigation unifiée voit l'envoi, sans « Quitter le site ? ».
+    form.requestSubmit();
+    // Le témoin revient à 0 une fois l'envoi parti (tâche suivante) : une correction redemande la confirmation.
+    setTimeout(function () { confirmationInput.value = '0'; }, 0);
+  });
+})();
+{% endif %}
+</script>
+{% endblock %}

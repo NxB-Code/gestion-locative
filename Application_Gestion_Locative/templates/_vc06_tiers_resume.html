@@ -1,0 +1,8 @@
+<section class="fiche-resume" aria-label="Résumé de la fiche">
+  <strong>{{ fiche_tiers_persistant.nom or fiche_tiers_persistant.objet }}</strong>
+  <p>{{ fiche_tiers_persistant.statut or ('Archivé' if fiche_tiers_persistant.archive else 'Fiche enregistrée') }}</p>
+  {% if fiche_tiers_persistant.id_fournisseur %}<p>Fournisseur : {{ fiche_tiers_persistant.fournisseur_nom or fiche_tiers_persistant.id_fournisseur }}</p>{% endif %}
+  {% if fiche_tiers_persistant.id_bien or fiche_tiers_persistant.id_societe %}<p>Rattachement : {{ fiche_tiers_persistant.id_bien or fiche_tiers_persistant.id_societe }}</p>{% endif %}
+  {% if fiche_tiers_persistant.date_echeance %}<p>Échéance : {{ fiche_tiers_persistant.date_echeance[8:10] ~ '/' ~ fiche_tiers_persistant.date_echeance[5:7] ~ '/' ~ fiche_tiers_persistant.date_echeance[:4] }}</p>{% endif %}
+  {% if fiche_tiers_persistant.contact_principal or fiche_tiers_persistant.telephone or fiche_tiers_persistant.email %}<p>{{ fiche_tiers_persistant.contact_principal or '' }} · {{ fiche_tiers_persistant.telephone or '' }} · {{ fiche_tiers_persistant.email or '' }}</p>{% endif %}
+</section>

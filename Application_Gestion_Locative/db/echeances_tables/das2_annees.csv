@@ -1,0 +1,5 @@
+annee;seuil_centimes;seuil_degre;echeance_r066;decalage_d013_mois;source
+2023;120000;certain;2024-01-31;3;"R-066 (CGI art. 240 ; BOI-BIC-DECLA-30-70-20, lus le 07/11/2026) : 1 200 € jusqu'aux sommes de 2023 ; D-013 : trois mois après la clôture"
+2024;240000;certain;2025-01-31;3;"R-066 (CGI art. 240 ; BOI-BIC-DECLA-30-70-20, lus le 07/11/2026) : 2 400 € pour les sommes versées à partir de 2024 ; D-013 : trois mois après la clôture"
+2025;240000;certain;2026-01-31;3;"R-066 (CGI art. 240 ; BOI-BIC-DECLA-30-70-20, lus le 07/11/2026) : 2 400 € pour les sommes versées à partir de 2024 ; D-013 : trois mois après la clôture"
+2026;240000;certain;2027-01-31;3;"R-066 (CGI art. 240 ; BOI-BIC-DECLA-30-70-20, lus le 07/11/2026) : 2 400 € pour les sommes versées à partir de 2024 ; D-013 : trois mois après la clôture"

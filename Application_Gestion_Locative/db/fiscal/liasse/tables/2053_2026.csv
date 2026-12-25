@@ -1,0 +1,28 @@
+case;libelle;colonne;mode;comptes_inclus;comptes_exclus;sens;formule;valeur_forcee;regle;degre;source;variante
+HD;Produits exceptionnels (VII);N;comptes;77,787,797;;credit-debit;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HD (numérotation antérieure au PCG 2026 gardée : 797 (→ 787));
+HH;Charges exceptionnelles (VIII);N;comptes;67,687;;debit-credit;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HH;
+HI;Résultat exceptionnel (VII - VIII);N;formule;;;;HD-HH;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HI;
+HJ;Participation des salariés (IX);N;comptes;691;;debit-credit;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HJ;
+HK;Impôts sur les bénéfices (X);N;comptes;69;691;debit-credit;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HK;
+HL;Total des produits (I + III + V + VII);N;a_servir;;;;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HL (module : INTER-TABLEAUX(FR+GH+GP+HD));
+HM;Total des charges (II + IV + VI + VIII + IX + X);N;a_servir;;;;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HM (module : INTER-TABLEAUX(GF+GI+GU+HH+HJ+HK));
+HN;Bénéfice ou perte (HL - HM);N;a_servir;;;;;;R-057;certain;"2053-SD cerfa 15949*08 millésime 2026, case HN (module : INTER-TABLEAUX(HL-HM) ; égal à 2051 DI)";
+HO;Renvoi : produits nets partiels sur opérations à long terme;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case HO (module : DONT-NUL(FQ));
+HY;Renvoi : produits de locations immobilières;N;complement;;;;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HY (pièce du contribuable);
+1G;Renvoi : produits d'exploitation afférents à des exercices antérieurs;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case 1G (module : DONT-NUL(FR) ou complément);
+HP;Renvoi : crédit-bail mobilier;N;comptes;6122;;debit-credit;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HP;
+HQ;Renvoi : crédit-bail immobilier;N;comptes;6125;;debit-credit;;;R-057;certain;2053-SD cerfa 15949*08 millésime 2026, case HQ;
+1H;Renvoi : charges d'exploitation afférentes à des exercices antérieurs;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case 1H (module : DONT-NUL(GF) ou complément);
+1J;Renvoi : produits concernant les entreprises liées;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case 1J (module : DONT-NUL(GJ,GK,GL) ou complément);
+1K;Renvoi : intérêts concernant les entreprises liées;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case 1K (module : DONT-NUL(GR) ou complément);
+HX;Renvoi : dons aux organismes d'intérêt général (238 bis);N;comptes;6238;;debit-credit;;;R-057;probable;"2053-SD cerfa 15949*08 millésime 2026, case HX (6238 pris entier : il couvre aussi les pourboires et les dons courants, et le T0 ne range aucun compte dans cette case ; classement à confirmer, d'où le degré probable quand la ligne prend un montant)";
+RC;Renvoi : amortissements des souscriptions dans des PME innovantes;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case RC (module : DONT-NUL(HH));
+RD;Renvoi : amortissement exceptionnel de 25 % des constructions nouvelles;N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case RD (module : DONT-NUL(HH));
+A2;Renvoi : cotisations personnelles de l'exploitant;N;vide;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A2 (société à l'IS : aucun exploitant);
+A5;Renvoi : cotisations sociales obligatoires hors CSG/CRDS;N;vide;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A5 (société à l'IS : aucun exploitant);
+A3;Renvoi : redevances de brevets et licences (produits);N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A3 (module : DONT-NUL(FQ));
+A4;Renvoi : redevances de brevets et licences (charges);N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A4 (module : DONT-NUL(GE));
+A8;Renvoi : primes et cotisations complémentaires personnelles;N;vide;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A8 (société à l'IS : aucun exploitant);
+A10;Renvoi : cotisations facultatives Madelin;N;vide;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A10 (société à l'IS : aucun exploitant);
+A11;Renvoi : cotisations facultatives nouveaux plans d'épargne retraite;N;vide;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case A11 (société à l'IS : aucun exploitant);
+HS;Renvoi : amortissement du fonds de commerce (39, 1-2°);N;a_servir;;;;;;R-057;probable;2053-SD cerfa 15949*08 millésime 2026, case HS (module : DONT-NUL(2050 AH));

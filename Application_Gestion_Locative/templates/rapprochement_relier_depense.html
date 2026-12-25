@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Relier un débit{% endblock %}
+{% block page_title %}Relier un débit à une dépense{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <p class="fw-semibold mb-1">Ce débit de {{ montant|montant_fr }} du {{ date_banque }} paie-t-il une dépense déjà saisie ?</p>
+    <p class="text-muted small">{{ ligne['libelle'] }}</p>
+
+    {% if facture_repartie %}
+    <p class="alert alert-info" data-testid="facture-repartie-ce-total">Une facture répartie entre plusieurs biens a ce total.
+      Ses parts ne se relient pas à la banque : ne la saisissez pas une seconde fois.</p>
+    {% endif %}
+
+    {% if depenses %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Date</th><th>Fournisseur</th><th>Numéro</th><th>Bien</th><th></th></tr></thead>
+        <tbody>
+          {% for d in depenses %}
+          <tr data-testid="depense-a-relier">
+            <td>{{ d['date_affichee'] }}</td>
+            <td>{{ d['fournisseur'] or d['libelle'] or '—' }}</td>
+            <td>{{ d['reference'] or '—' }}</td>
+            <td>{{ d['bien_adresse'] or d['id_bien'] or '—' }}</td>
+            <td class="text-end">
+              <form method="post" action="{{ url_for('rapprochement.rapprochement_relier_depense', id_ligne=ligne['id_ligne']) }}"
+                    data-nav-formulaire="relier-{{ d['id_depense'] }}">
+                {% include '_navigation_champs.html' %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="id_depense" value="{{ d['id_depense'] }}">
+                <button type="submit" class="btn btn-sm btn-primary">Relier</button>
+              </form>
+            </td>
+          </tr>
+          {% if d['autre_annee'] %}
+          <tr><td colspan="5" class="small text-warning-emphasis" data-testid="annees-differentes">La banque est de {{ annee_banque }}
+            et la dépense de {{ d['annee'] }} : c'est la date de paiement qui fixe l'année des revenus fonciers.
+            <a href="{{ nav_url('depenses.depense_modifier', id_depense=d['id_depense']) }}">Voir la fiche de la dépense</a>.</td></tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-outline-primary btn-sm" href="{{ creation }}" data-testid="creer-nouvelle-depense">Non, créer une nouvelle dépense</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ retour }}">Retour au relevé</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,198 @@
+{% extends 'base.html' %}
+{% block title %}Indices des loyers commerciaux{% endblock %}
+{% block page_title %}Indices des loyers commerciaux — Baux commerciaux{% endblock %}
+{% block content %}
+
+{% set filtre_actif = request.args.get('type', '') %}
+
+
+{% macro champs_indice(sv, prefixe, case) %}
+          <div class="mb-2"><label class="form-label form-label-sm mb-1">Valeur</label>
+            <input name="valeur" id="{{ prefixe }}valeur" value="{{ sv.get('valeur', '') }}" inputmode="decimal" class="form-control form-control-sm" placeholder="137,16" required></div>
+          <div class="mb-2"><label class="form-label form-label-sm mb-1">Date de publication INSEE</label>
+            <input type="date" name="publie_le" id="{{ prefixe }}publie_le" value="{{ sv.get('publie_le', '') }}" class="form-control form-control-sm" required></div>
+          <div class="mb-2"><label class="form-label form-label-sm mb-1">Lien de la publication INSEE</label>
+            <input type="url" name="source" id="{{ prefixe }}source" value="{{ sv.get('source', '') }}" class="form-control form-control-sm" placeholder="https://www.insee.fr/…" required></div>
+          <div class="form-check ms-1">
+            <input type="checkbox" class="form-check-input" id="{{ case }}" name="verifie" value="1" {% if sv.get('verifie') == '1' %}checked{% endif %} required>
+            <label class="form-check-label small" for="{{ case }}">J’ai vérifié la valeur et la publication auprès de l’INSEE.</label>
+          </div>
+{% endmacro %}
+
+{% if apres_correction %}
+<div class="alert alert-info small" data-aide-fixe data-testid="apres-correction">
+  <strong>{{ apres_correction.cle }} corrigé.</strong> Aucun loyer n’a été modifié.
+  {% if apres_correction.a_refaire %}
+  <div>Indexation enregistrée qui ne correspond plus : {{ apres_correction.a_refaire|join(', ') }}. Utilisez « Refaire l'indexation » sur <a href="{{ url_for('locatif.revision_liste') }}">la page des révisions</a>.</div>
+  {% endif %}
+  {% if apres_correction.base %}
+  <div>Cet indice est l’indice de base des références de : {{ apres_correction.base|join(', ') }} ; corrigez aussi ses références.</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalAjouterIndiceCommercial" data-testid="ouvrir-modale-indice">
+    <i class="bi bi-plus-circle me-1"></i>Ajouter un indice publié par l’INSEE
+  </button>
+  <span class="text-muted small ms-auto">
+    Sources INSEE :
+    {% for i in indices_possibles %}<a href="{{ sources[i] }}" target="_blank" rel="noopener" title="{{ noms[i]|capitalize }}">{{ i }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+  </span>
+</div>
+{% if 'ICC' in indices_possibles %}
+<p class="text-muted small">L'INSEE ne retient plus l'ICC pour les baux commerciaux ; le site officiel Entreprendre l'admet dans une clause d'indexation.</p>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2">
+    <i class="bi bi-patch-check me-2"></i>Série vérifiée
+    <span class="badge bg-secondary ms-1">{{ serie|length }}</span>
+    <div class="ms-auto d-flex gap-1">
+      <a href="{{ nav_url('locatif.indices_commerciaux_liste') }}"
+         class="btn btn-sm {{ 'btn-primary' if not filtre_actif else 'btn-outline-secondary' }}">Tous</a>
+      {% for i in indices_possibles %}
+      <a href="{{ nav_url('locatif.indices_commerciaux_liste', type=i) }}"
+         class="btn btn-sm {{ 'btn-primary' if filtre_actif == i else 'btn-outline-secondary' }}">{{ i }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card-body p-0">
+    {% set serie_affichee = serie | selectattr('indice', 'equalto', filtre_actif) | list if filtre_actif else serie %}
+    {% if serie_affichee %}
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem" data-testid="serie-verifiee">
+      <thead class="table-light">
+        <tr><th>Clé</th><th>Type</th><th>Trimestre</th><th>Année</th><th class="text-end">Valeur</th><th>Publication</th><th>Source</th><th><span class="visually-hidden">Corriger</span></th></tr>
+      </thead>
+      <tbody>
+      {% for idx in serie_affichee %}
+        <tr id="row-{{ idx.indice }}-{{ idx.trimestre }}-{{ idx.annee }}">
+          <td><code>{{ idx.indice }}-{{ idx.trimestre }}-{{ idx.annee }}</code></td>
+          <td><span class="badge {{ {'ILC': 'bg-primary', 'ILAT': 'bg-info text-dark'}.get(idx.indice, 'bg-secondary') }}" title="{{ noms[idx.indice]|capitalize }}">{{ idx.indice }}</span></td>
+          <td>{{ idx.trimestre }}</td>
+          <td>{{ idx.annee }}</td>
+          <td class="text-end fw-semibold">{{ indice_affiche(idx.indice, idx.valeur) }}</td>
+          <td>{% if idx.publie_le %}{{ idx.publie_le[8:10] }}/{{ idx.publie_le[5:7] }}/{{ idx.publie_le[0:4] }}{% if idx.numero_ir %} · IR {{ idx.numero_ir }}{% endif %}{% else %}<span class="text-muted small">à vérifier</span>{% endif %}</td>
+          <td><a href="{{ idx.source }}" target="_blank" rel="noopener" class="small">INSEE</a></td>
+          <td class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-testid="corriger-indice"
+                data-bs-toggle="modal" data-bs-target="#modalCorrigerIndice" data-indice="{{ idx.indice }}"
+                data-trimestre="{{ idx.trimestre }}" data-annee="{{ idx.annee }}" data-ancienne="{{ idx.valeur }}"
+                data-valeur="{{ indice_affiche(idx.indice, idx.valeur) }}" data-publie="{{ idx.publie_le or '' }}"
+                data-source="{{ idx.source }}">Corriger</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-muted p-4 text-center">Aucun indice {{ filtre_actif }} vérifié.</div>
+    {% endif %}
+  </div>
+</div>
+
+<details class="card" data-testid="ancienne-saisie">
+  <summary class="card-header">Ancienne saisie libre (lecture seule) <span class="badge bg-secondary ms-1">{{ indices|length }}</span></summary>
+  <div class="card-body p-0">
+    {% set indices_affiches = indices | selectattr('type_indice', 'equalto', filtre_actif) | list if filtre_actif else indices %}
+    {% if indices_affiches %}
+    <table class="table table-sm mb-0 align-middle" style="font-size:.85rem">
+      <thead class="table-light">
+        <tr><th>Clé</th><th>Type</th><th>Trimestre</th><th>Année</th><th class="text-end">Valeur</th></tr>
+      </thead>
+      <tbody>
+      {% for idx in indices_affiches %}
+        <tr id="row-{{ idx['cle'] }}">
+          <td><code>{{ idx['cle'] }}</code></td>
+          <td>{{ idx['type_indice'] }}</td>
+          <td>{{ idx['trimestre'] }}</td>
+          <td>{{ idx['annee'] }}</td>
+          <td class="text-end">{{ indice_affiche(idx['type_indice'], idx['valeur']) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-muted p-3 text-center small">Aucune ancienne saisie.</div>
+    {% endif %}
+    <div class="small text-muted p-2">Ces valeurs sans date ni source ne servent plus au calcul d’une révision commerciale.</div>
+  </div>
+</details>
+
+<div class="modal fade" id="modalAjouterIndiceCommercial" tabindex="-1" aria-labelledby="modalAjouterIndiceCommercialLabel" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('locatif.indice_commercial_verifie') }}" class="ux-formulaire" data-testid="formulaire-indice-verifie">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header py-2">
+          <h6 class="modal-title" id="modalAjouterIndiceCommercialLabel"><i class="bi bi-plus-circle me-1"></i>Ajouter un indice publié par l’INSEE</h6>
+          <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          {% set sv = saisie_indice or {} %}
+          {% if erreur_indice %}<div class="alert alert-danger py-2 small" data-testid="erreur-indice">{{ erreur_indice }}</div>{% endif %}
+          <div class="mb-2"><label class="form-label form-label-sm mb-1">Indice</label>
+            <select name="indice" class="form-select form-select-sm" required>
+              {% for i in indices_possibles %}<option value="{{ i }}" {% if sv.get("indice") == i %}selected{% endif %}>{{ i }}</option>{% endfor %}
+            </select></div>
+          <div class="mb-2"><label class="form-label form-label-sm mb-1">Trimestre</label>
+            <select name="trimestre" class="form-select form-select-sm" required>
+              <option value="">— choisir —</option>
+              {% for q in trimestres %}<option value="{{ q }}" {% if sv.get("trimestre") == q %}selected{% endif %}>{{ q }}</option>{% endfor %}
+            </select></div>
+          <div class="mb-2"><label class="form-label form-label-sm mb-1">Année</label>
+            <input type="number" name="annee" value="{{ sv.get('annee', '') }}" class="form-control form-control-sm" min="2000" max="2100" required></div>
+          {{ champs_indice(sv, '', 'verifieIndiceCommercial') }}
+          <div class="small text-muted mt-2">Pour changer une valeur, utilisez Corriger.</div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-sm btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="modalCorrigerIndice" tabindex="-1" aria-labelledby="modalCorrigerIndiceLabel" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('locatif.indice_commercial_corriger') }}" class="ux-formulaire" data-testid="formulaire-correction-indice">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set sc = saisie_correction or {} %}
+        {% for nom in ('indice', 'trimestre', 'annee', 'ancienne_valeur') %}<input type="hidden" name="{{ nom }}" id="corriger_{{ nom }}" value="{{ sc.get(nom, '') }}">{% endfor %}
+        <div class="modal-header py-2">
+          <h6 class="modal-title" id="modalCorrigerIndiceLabel"><i class="bi bi-pencil me-1"></i>Corriger un indice publié par l’INSEE</h6>
+          <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          {% if erreur_correction %}<div class="alert alert-danger py-2 small" data-testid="erreur-correction">{{ erreur_correction }}</div>{% endif %}
+          <div class="mb-2">Indice, trimestre et année : <strong id="corrigerCle">{% if sc %}{{ sc.get('indice', '') }}-{{ sc.get('trimestre', '') }}-{{ sc.get('annee', '') }}{% endif %}</strong></div>
+          {{ champs_indice(sc, 'corriger_', 'corriger_verifie') }}
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-sm btn-primary">Corriger</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// La fenêtre de correction reprend la ligne du bouton cliqué ; rouverte après un refus, elle garde la saisie.
+document.getElementById('modalCorrigerIndice').addEventListener('show.bs.modal', function (evenement) {
+  const bouton = evenement.relatedTarget;
+  if (!bouton) return;
+  const valeurs = {indice: bouton.dataset.indice, trimestre: bouton.dataset.trimestre, annee: bouton.dataset.annee,
+                   ancienne_valeur: bouton.dataset.ancienne, valeur: bouton.dataset.valeur,
+                   publie_le: bouton.dataset.publie, source: bouton.dataset.source};
+  Object.keys(valeurs).forEach((nom) => { document.getElementById('corriger_' + nom).value = valeurs[nom]; });
+  document.getElementById('corriger_verifie').checked = false;
+  document.getElementById('corrigerCle').textContent = valeurs.indice + '-' + valeurs.trimestre + '-' + valeurs.annee;
+  const erreur = this.querySelector('[data-testid="erreur-correction"]');
+  if (erreur) erreur.remove();
+});
+</script>
+{% if erreur_indice or erreur_correction %}<script>document.addEventListener('DOMContentLoaded', function () { var m = document.getElementById('{{ 'modalCorrigerIndice' if erreur_correction else 'modalAjouterIndiceCommercial' }}'); if (m && window.bootstrap) { new bootstrap.Modal(m).show(); } });</script>{% endif %}
+{% endblock %}

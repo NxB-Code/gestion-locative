@@ -1,0 +1,6 @@
+
+{% macro options_choix(options) -%}
+{%- for valeur, libelle, choisie in options %}
+<option value="{{ valeur }}"{% if choisie %} selected{% endif %}>{{ libelle }}</option>
+{%- endfor %}
+{%- endmacro %}

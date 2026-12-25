@@ -1,0 +1,20 @@
+
+{% if bail_actuel and bail_actuel.get('reconstitue') %}
+<div class="alert alert-warning py-2 small d-flex align-items-center flex-wrap gap-2" style="max-width:900px" data-bail-reconstitue>
+  {% if bail_actuel.get('regime_a_renseigner') %}
+  <span><i class="bi bi-exclamation-triangle me-1"></i>Bail reconstitué à partir de la fiche, non enregistré. Régime du bien à renseigner.</span>
+  {% if bail_actuel.get('id_bien') %}
+  <a href="{{ url_for('biens.biens_modifier', id_bien=bail_actuel['id_bien']) }}" class="btn btn-sm btn-outline-secondary">Renseigner le régime du bien</a>
+  {% else %}
+  <a href="{{ url_for('locataires.locataires_modifier', id_locataire=id_loc_bail) }}" class="btn btn-sm btn-outline-secondary">Affecter un bien au locataire</a>
+  {% endif %}
+  {% else %}
+  <span><i class="bi bi-info-circle me-1"></i>Bail reconstitué à partir de la fiche, non enregistré.</span>
+  <form method="post" action="{{ url_for('baux.bail_creer_depuis_fiche', id_locataire=id_loc_bail) }}" class="m-0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="retour" value="{{ retour_bail }}">
+    <button type="submit" class="btn btn-sm btn-outline-primary">Créer le bail depuis la fiche</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}

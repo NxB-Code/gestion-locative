@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% set document = t.get('document_paiement') %}
+{% block title %}Envoyer {{ document.libelle|lower if document else 'le document' }} — {{ t['mois_facturation'] }}{% endblock %}
+{% block content %}
+
+<div style="max-width:720px">
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <a href="{{ nav_retour_url or url_for('quittances_liste') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Retour
+  </a>
+  <h4 class="mb-0">
+    <i class="bi bi-envelope-check me-2 text-primary"></i>
+    Envoyer {{ document.libelle|lower if document else 'le document' }} — <strong>{{ t['mois_facturation'] }}</strong>
+  </h4>
+</div>
+
+{% if not smtp_ok %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  {{ envoi_desactive_motif or "La configuration SMTP n'est pas complète." }}
+  {% if not envoi_desactive_motif %}<a href="{{ url_for('parametres_smtp') }}" class="alert-link">Configurer les paramètres email →</a>{% endif %}
+</div>
+{% endif %}
+
+{% if refus_accord and refus_accord.code != 'adresse_manquante' %}
+<div class="alert alert-warning no-print" data-refus-accord="{{ refus_accord.code }}">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  {{ refus_accord.raison }}
+  {% if refus_accord.id_locataire %}
+  <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=refus_accord.id_locataire) }}" class="alert-link">Ouvrir la fiche du locataire →</a>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if not t.get('email_contact') %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  Aucun email renseigné pour ce locataire. Ajoutez-en un dans la fiche locataire.
+</div>
+{% endif %}
+
+
+<div class="card mb-4">
+  <div class="card-header py-2 bg-light">
+    <strong><i class="bi bi-receipt me-1"></i>{{ document.libelle if document else 'Document' }} à envoyer</strong>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="text-muted small">Locataire</div>
+        <div class="fw-semibold">{{ t.get('identite_complete', '—') }}</div>
+      </div>
+      <div class="col-md-6">
+        <div class="text-muted small">Bien</div>
+        <div>{{ t.get('adresse_complete', '—') }}</div>
+      </div>
+      <div class="col-md-4">
+        <div class="text-muted small">Mois</div>
+        <div>{{ t.get('mois_facturation', '—') }}</div>
+      </div>
+      <div class="col-md-4">
+        <div class="text-muted small">Montant appelé</div>
+        <div class="fw-bold text-success">{{ document.appele|montant_fr }}</div>
+      </div>
+      <div class="col-md-4">
+        <div class="text-muted small">Destinataire</div>
+        {% if t.get('email_contact') %}
+          <div><i class="bi bi-envelope me-1 text-primary"></i>{{ t['email_contact'] }}</div>
+        {% else %}
+          <div class="text-muted">Non renseigné</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="card mb-4">
+  <div class="card-header py-2 bg-light">
+    <strong><i class="bi bi-eye me-1"></i>Prévisualisation de l'email</strong>
+  </div>
+  <div class="card-body">
+    <pre class="bg-light p-3 rounded small" style="white-space:pre-wrap">{{ corps_preview }}</pre>
+  </div>
+</div>
+
+
+<div class="card mb-4" data-marquage-envoi>
+  <div class="card-body">
+  {% for remise in remises_anterieures or [] %}
+    <div class="mb-2 text-muted" data-remise-anterieure>{{ remise }}</div>
+  {% endfor %}
+  {% if marquage %}
+    <div class="mb-2" data-marquage-etat>Envoyée par vous, {{ marquage.mode }}, le {{ marquage.date_fr }}</div>
+    <form method="post">{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="geste" value="annuler_marquage">
+      <input type="hidden" name="id_communication" value="{{ marquage.id_communication }}">
+      <input type="hidden" name="empreinte_marquage" value="{{ marquage.empreinte }}">
+      <button type="submit" class="btn btn-sm btn-outline-secondary">Annuler</button>
+    </form>
+  {% else %}
+    <form method="post" class="row g-2 align-items-end">{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="geste" value="marquer_envoyee">
+      <input type="hidden" name="paiement_vu" value="{{ paiement_vu }}">
+      <div class="col-md-4">
+        <label for="date_envoi" class="form-label">Date d'envoi</label>
+        <input type="date" id="date_envoi" name="date_envoi" class="form-control" value="{{ aujourdhui }}" max="{{ aujourdhui }}">
+      </div>
+      <div class="col-md-5">
+        <div class="form-label">Comment l'avez-vous remise ?</div>
+        {% for code, libelle in (modes_marquage or {}).items() %}
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="radio" name="mode_envoi" id="mode_envoi_{{ code }}" value="{{ code }}">
+          <label class="form-check-label" for="mode_envoi_{{ code }}">{{ libelle }}</label>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-outline-primary"
+                onclick='return confirm("Vous déclarez avoir remis vous-même cette quittance au locataire le " + (typeof document === "undefined" ? "" : document.getElementById("date_envoi").value.split("-").reverse().join("/")) + ".")'>
+          Marquer comme envoyée
+        </button>
+      </div>
+    </form>
+  {% endif %}
+  </div>
+</div>
+
+
+{% if smtp_ok and t.get('email_contact') %}
+<form method="post" data-carte-formulaire="quittance_envoyer-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="geste" value="envoyer">
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary"{% if refus_accord %} disabled{% endif %}
+            onclick='return confirm({{ ("Envoyer ce document à " ~ t['email_contact'] ~ " ?")|tojson }})'>
+      <i class="bi bi-send me-2"></i>Envoyer l'email
+    </button>
+    <a href="{{ url_for('quittance_apercu', id_transaction=t['id_transaction']) }}"
+       class="btn btn-outline-secondary" target="_blank">
+      <i class="bi bi-eye me-1"></i>Voir le document
+    </a>
+    <a href="{{ nav_retour_url or url_for('quittances_liste') }}" class="btn btn-outline-secondary">
+      Annuler
+    </a>
+  </div>
+</form>
+{% endif %}
+
+</div>
+{% endblock %}

@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% block title %}{{ action }} un artisan{% endblock %}
+{% block page_title %}{{ action }} un artisan{% endblock %}
+{% block content %}
+{% if carte_interne and action == 'Modifier' %}
+{% set fiche_objet = artisan %}
+{% set fiche_famille = 'artisans' %}
+{% include '_vc06b_fiche_resume.html' %}
+{% endif %}
+{% if carte_interne %}<details class="fiche-section" id="artisans-edition" {% if fiche_mode == 'edition' %}open{% endif %}><summary>Coordonnées, métier, appréciation et notes — {{ 'Modifier' if action == 'Modifier' else 'Créer' }}</summary>{% endif %}
+
+
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="alert alert-secondary d-flex align-items-start gap-2" role="alert">
+      <i class="bi bi-person-lines-fill mt-1"></i>
+      <div>
+        Gardez ici les coordonnees du prestataire. Les pieces justificatives restent a classer dans
+        <a href="{{ nav_url('documents_liste', type='artisan') }}" class="alert-link">Documents</a>.
+      </div>
+    </div>
+    <div class="card">
+{% if not (carte_interne and fiche_contexte) %}      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-person-gear me-2"></i>
+        <strong>{{ action }} un artisan / fournisseur</strong>
+        {% if artisan %}
+          <span class="ms-auto small text-muted">{{ artisan['id_artisan'] }}</span>
+        {% endif %}
+      </div>
+{% endif %}
+      <div class="card-body">
+        <form method="post" action="{{ fiche_action }}" data-nav-formulaire="{{ fiche_cle }}" data-carte-formulaire="{{ fiche_cle }}" data-carte-etat-saisie="{{ fiche_etat }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="row g-3 mb-3">
+            
+            <div class="col-md-7">
+              <label class="form-label fw-semibold">Nom / Entreprise <span class="text-danger">*</span></label>
+              <input type="text" name="nom" class="form-control" required
+                     placeholder="Ex : Plomberie Dupont"
+                     value="{{ artisan['nom'] if artisan and artisan['nom'] is not none else '' }}">
+            </div>
+            
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Métier</label>
+              <select name="metier" class="form-select">
+                {{ options_choix(choix['metier']) }}
+              </select>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Téléphone</label>
+              <input type="tel" name="telephone" class="form-control"
+                     placeholder="06 00 00 00 00"
+                     value="{{ artisan['telephone'] if artisan and artisan['telephone'] is not none else '' }}">
+            </div>
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Email</label>
+              <input type="email" name="email" class="form-control"
+                     placeholder="exemple03@example.invalid"
+                     value="{{ artisan['email'] if artisan and artisan['email'] is not none else '' }}">
+            </div>
+          </div>
+
+          
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Adresse</label>
+            <input type="text" name="adresse" class="form-control"
+                   placeholder="Adresse de l'entreprise"
+                   value="{{ artisan['adresse'] if artisan and artisan['adresse'] is not none else '' }}">
+          </div>
+
+          
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Note personnelle (1–5 étoiles)</label>
+            <div class="d-flex gap-3 align-items-center">
+              {% for i in [1,2,3,4,5] %}
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="radio" name="note_perso"
+                         id="note{{ i }}" value="{{ i }}"
+                         {% if artisan and artisan['note_perso']==i %}checked
+                         {% elif not artisan and i==3 %}checked
+                         {% endif %}>
+                  <label class="form-check-label" for="note{{ i }}">
+                    {% for j in range(i) %}★{% endfor %}
+                    <small class="text-muted ms-1">
+                      {% if i==1 %}Mauvais
+                      {% elif i==2 %}Passable
+                      {% elif i==3 %}Bien
+                      {% elif i==4 %}Très bien
+                      {% else %}Excellent
+                      {% endif %}
+                    </small>
+                  </label>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Notes</label>
+            <textarea name="notes" class="form-control" rows="3"
+                      placeholder="Spécialités, tarifs habituels, zone d'intervention…">{{ artisan['notes'] if artisan and artisan['notes'] is not none else '' }}</textarea>
+          </div>
+
+          <div class="ux-form-actions d-flex gap-2">
+            <button type="submit" class="btn btn-success">
+              <i class="bi bi-check-lg me-1"></i>{{ action }}
+            </button>
+            <a href="{{ fiche_retour }}" class="btn btn-outline-secondary">
+              <i class="bi bi-x me-1"></i>Annuler
+            </a>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+{% if carte_interne and artisan %}<details class="fiche-section" id="artisans-documents"><summary>Documents, pièces et photos</summary>{% endif %}
+{% if artisan %}
+{% with widget_type_entite='artisan', widget_id_entite=artisan['id_artisan'],
+        widget_docs=get_documents('artisan', artisan['id_artisan']) %}
+{% include '_documents_widget.html' %}
+{% endwith %}
+{% endif %}
+{% if carte_interne and artisan %}</details>{% endif %}
+{% endblock %}

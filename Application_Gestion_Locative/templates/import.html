@@ -1,0 +1,929 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Imports de données — périmètre indiqué dans chaque aperçu avant confirmation'} %}
+{% block title %}Centre d'importation{% endblock %}
+{% block page_title %}Centre d'importation{% endblock %}
+{% block content %}
+{% from '_sections_globales.html' import section_globale with context %}
+
+
+<ul class="nav nav-tabs mb-4" id="importTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if not tab or tab=='excel' %}active{% endif %}"
+            id="tab-excel" data-bs-toggle="tab" data-bs-target="#pane-excel"
+            type="button" role="tab">
+      <i class="bi bi-file-earmark-excel text-success me-1"></i>Import Excel
+    </button>
+  </li>
+  {% if acemoney_ouvert %}
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if tab=='acemoney' %}active{% endif %}"
+            id="tab-acemoney" data-bs-toggle="tab" data-bs-target="#pane-acemoney"
+            type="button" role="tab">
+      <i class="bi bi-wallet2 text-primary me-1"></i>Import AceMoney
+    </button>
+  </li>
+  {% endif %}
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if tab=='banque' %}active{% endif %}"
+            id="tab-banque" data-bs-toggle="tab" data-bs-target="#pane-banque"
+            type="button" role="tab">
+      <i class="bi bi-bank text-info me-1"></i>Import relevé bancaire
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if tab=='qif' %}active{% endif %}"
+            id="tab-qif" data-bs-toggle="tab" data-bs-target="#pane-qif"
+            type="button" role="tab">
+      <i class="bi bi-file-earmark-arrow-up text-secondary me-1"></i>Import QIF
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content ui-table-card" id="importTabsContent">
+
+  
+  
+  
+  <div class="tab-pane fade {% if not tab or tab=='excel' %}show active{% endif %}"
+       id="pane-excel" role="tabpanel" style="max-width:860px">
+
+    
+    {% call section_globale('Modèle et préparation du fichier Excel') %}
+<div class="card mb-4 border-primary">
+      <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+        <div class="flex-grow-1">
+          <h6 class="mb-1 fw-bold"><i class="bi bi-file-earmark-excel text-success me-2"></i>Étape 1 — Téléchargez le fichier modèle</h6>
+          <p class="text-muted small mb-0">
+            Remplissez le modèle Excel avec vos données, puis importez-le ci-dessous.
+            Le fichier contient 3 feuilles : <strong>T_Societes, T_Biens, T_Locataires</strong>.
+            Les paiements ne s'importent pas : saisissez-les dans <a href="{{ url_for('flux.flux_liste') }}">Loyers &amp; paiements</a>.
+            Un onglet AIDE détaille les règles de format et l'ordre d'import.
+          </p>
+        </div>
+        <a href="{{ url_for('import_template') }}" class="btn btn-outline-primary btn-sm text-nowrap">
+          <i class="bi bi-download me-1"></i>Télécharger le modèle .xlsx
+        </a>
+      </div>
+    </div>
+{% endcall %}
+
+
+    
+    {% call section_globale('Préparer un aperçu Excel', ouverte=not excel_preview) %}
+<div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-file-earmark-arrow-up me-2 text-primary"></i>
+        <strong>Étape 2 — Importer votre fichier</strong>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted mb-3">
+          <i class="bi bi-shield-check me-1"></i>
+          Aucune écriture en base à cette étape : un aperçu vous sera présenté
+          avant toute création ou modification (compteurs par feuille, lignes refusées).
+        </p>
+        <form class="ux-formulaire" method="post" enctype="multipart/form-data" data-nav-formulaire="import-excel-apercu" data-carte-formulaire="import-excel-apercu" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="excel_action" value="preview">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Fichier Excel (.xlsx)</label>
+              <input type="file" name="fichier" class="form-control" accept=".xlsx" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Mode d'import</label>
+              <select name="mode" class="form-select">
+                <option value="insert">Insérer uniquement (ne pas toucher aux existants)</option>
+                <option value="update">Mettre à jour (cellules remplies seulement)</option>
+              </select>
+              <div class="form-text">
+                <strong>Insérer</strong> : ignore les lignes déjà en base.<br>
+                <strong>Mettre à jour</strong> : seules les cellules remplies remplacent les valeurs ; une cellule vide ne change rien.
+              </div>
+            </div>
+            <div class="col-md-2">
+              <button type="submit" class="btn btn-primary w-100">
+                <i class="bi bi-eye me-1"></i>Aperçu
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+{% endcall %}
+
+
+    
+    {% if result and not result.success %}
+      <div class="alert alert-danger">
+        <strong><i class="bi bi-x-circle me-1"></i>Erreur d'import</strong><br>
+        {{ result.erreur_global }}
+        {% if result.lien_paiements %}<a href="{{ url_for('flux.flux_liste') }}" data-testid="import-excel-lien-paiements">Ouvrir « Loyers &amp; paiements »</a>{% endif %}
+        {% if result.traceback %}
+        <details class="mt-2">
+          <summary class="small">Détails techniques</summary>
+          <pre class="small mt-1">{{ result.traceback }}</pre>
+        </details>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    
+    {% if excel_preview %}
+    {% set stats = excel_preview.stats or {} %}
+    <div class="card mb-4 border-warning" data-testid="import-excel-preview-card">
+      <div class="card-header bg-warning-subtle">
+        <i class="bi bi-eye me-2 text-warning"></i>
+        <strong>Aperçu avant écriture</strong>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted mb-3">
+          Aucune écriture en base à ce stade. Vérifiez les compteurs ci-dessous
+          puis validez pour importer réellement.
+        </p>
+
+        <div class="row g-3 mb-3 text-center">
+          {% for cle, label in [('societes','Sociétés'),('biens','Biens'),('locataires','Locataires')] %}
+          {% if stats.get(cle) is not none %}
+          <div class="col-md-4 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-success">{{ stats.get(cle, 0) }}</div>
+              <div class="small text-muted">{{ label }}</div>
+              <div class="small text-muted">
+                {{ stats.get(cle ~ '_a_creer', 0) }} à créer ·
+                {{ stats.get(cle ~ '_a_modifier', 0) }} à modifier
+              </div>
+              <div class="small text-muted">
+                {{ stats.get(cle ~ '_inchangees', 0) }} inchangée(s) ·
+                {{ stats.get(cle ~ '_deja_presentes', 0) }} déjà présente(s)
+              </div>
+              {% if stats.get(cle ~ '_refusees', 0) %}
+              <div class="small text-danger fw-semibold">{{ stats.get(cle ~ '_refusees', 0) }} refusée(s)</div>
+              {% endif %}
+            </div>
+          </div>
+          {% endif %}
+          {% endfor %}
+        </div>
+
+        {% if excel_preview.feuilles_non_importees %}
+        <div class="alert alert-info small mb-3" data-testid="import-excel-feuilles-non-importees">
+          {% for cle, motif in excel_preview.feuilles_non_importees.items() %}
+          <div>{{ motif }}{% if cle == 'flux' %} <a href="{{ url_for('flux.flux_liste') }}">Ouvrir « Loyers &amp; paiements »</a>{% endif %}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if excel_preview.chaines_recalees %}
+        <div class="alert alert-light border small mb-3" data-testid="import-excel-chaines-recalees">
+          <strong>Chaînes de loyers recalées ({{ stats.get('locataires_chaines_recalees', 0) }} locataire(s)) :</strong>
+          {% for feuille, lignes in excel_preview.chaines_recalees.items() %}
+          <ul class="small mb-0">
+            {% for m in lignes %}
+            <li>{{ m }}</li>
+            {% endfor %}
+          </ul>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if excel_preview.erreurs %}
+        <div class="alert alert-warning small mb-3" data-testid="import-excel-lignes-refusees">
+          <strong><i class="bi bi-exclamation-triangle me-1"></i>Lignes refusées (elles ne seront pas écrites) :</strong>
+          {% for feuille, errs in excel_preview.erreurs.items() %}
+          <div class="mt-2">
+            <em>Feuille {{ feuille }} :</em>
+            <ul class="small mb-0">
+              {% for e in errs %}
+              <li>{{ e }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if excel_preview.colonnes_ignorees %}
+        <div class="alert alert-secondary small mb-3" data-testid="import-excel-colonnes-ignorees">
+          <strong>Colonnes ignorées :</strong>
+          {% for feuille, cols in excel_preview.colonnes_ignorees.items() %}
+          <div class="mt-1"><em>Feuille {{ feuille }} :</em> {{ cols | join(' ; ') }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if excel_preview.modifications %}
+        <div class="alert alert-light border small mb-3" data-testid="import-excel-modifications">
+          <strong>Lignes qui seront modifiées (avant → après) :</strong>
+          {% for feuille, lignes in excel_preview.modifications.items() %}
+          <div class="mt-1"><em>Feuille {{ feuille }} :</em>
+            <ul class="small mb-0">
+              {% for m in lignes %}
+              <li>{{ m }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if excel_preview.deja_presentes %}
+        <details class="small mb-3" data-testid="import-excel-deja-presentes">
+          <summary>Lignes déjà présentes, ignorées</summary>
+          {% for feuille, lignes in excel_preview.deja_presentes.items() %}
+          <div class="mt-1"><em>Feuille {{ feuille }} :</em>
+            <ul class="small mb-0">
+              {% for m in lignes %}
+              <li>{{ m }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </details>
+        {% endif %}
+
+        <form class="ux-formulaire" method="post" data-nav-formulaire="import-excel-confirmer" data-carte-formulaire="import-excel-confirmer" data-carte-etat-saisie="confirmation">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="excel_action" value="confirm">
+          <input type="hidden" name="excel_preview_token" value="{{ excel_preview.token }}">
+          <button type="submit" class="btn btn-warning">
+            <i class="bi bi-check2-circle me-1"></i>Valider l'import
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    
+    <div class="card">
+      <div class="card-header">
+        <a data-bs-toggle="collapse" href="#collapseColonnes" class="text-decoration-none text-dark">
+          <i class="bi bi-table me-2"></i>
+          <strong>Référence des colonnes attendues</strong>
+          <i class="bi bi-chevron-down ms-2 small"></i>
+        </a>
+      </div>
+      <div class="collapse" id="collapseColonnes">
+        <div class="card-body p-0">
+          <div class="p-3 border-bottom">
+            <h6 class="text-primary mb-2"><i class="bi bi-building me-1"></i>T_Societes</h6>
+            <div class="table-responsive ui-table-scroll" data-testid="import-excel-societes-table-responsive">
+              <table class="table table-sm table-bordered mb-0 small">
+                <thead class="table-dark"><tr><th>Colonne</th><th>Obligatoire</th><th>Format</th><th>Exemple</th></tr></thead>
+                <tbody>
+                  <tr><td><code>ID_Societe</code></td><td><span class="badge bg-danger">Oui</span></td><td>Texte unique</td><td>SOC-001</td></tr>
+                  <tr><td><code>Nom_Societe</code></td><td><span class="badge bg-danger">Oui</span></td><td>Texte</td><td>SCI Dupont Immobilier</td></tr>
+                  <tr><td><code>Forme_Juridique</code></td><td><span class="badge bg-secondary">Non</span></td><td>SCI, SARL, SAS, EURL, SCI familiale, Indivision, Nom propre, Autre</td><td>SCI</td></tr>
+                  <tr><td><code>SIREN</code></td><td><span class="badge bg-secondary">Non</span></td><td>9 caractères au plus</td><td>123456789</td></tr>
+                  <tr><td><code>SIRET</code></td><td><span class="badge bg-secondary">Non</span></td><td>14 caractères au plus</td><td>12345678900017</td></tr>
+                  <tr><td><code>Adresse_Siege</code></td><td><span class="badge bg-secondary">Non</span></td><td>Texte</td><td>12 rue de la Paix, 75001 Paris</td></tr>
+                  <tr><td><code>Capital_Social</code></td><td><span class="badge bg-secondary">Non</span></td><td>Nombre en euros (€)</td><td>10000</td></tr>
+                  <tr><td><code>Email_Gestion</code></td><td><span class="badge bg-secondary">Non</span></td><td>Email</td><td>exemple07@example.invalid</td></tr>
+                  <tr><td><code>Representant_Legal</code></td><td><span class="badge bg-secondary">Non</span></td><td>Texte</td><td>Jean Dupont</td></tr>
+                  <tr><td><code>Regime_Fiscal</code></td><td><span class="badge bg-secondary">Non</span></td><td>IS, IR, Micro-foncier, LMNP, LMP</td><td>IR</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="p-3 border-bottom">
+            <h6 class="text-primary mb-2"><i class="bi bi-house me-1"></i>T_Biens</h6>
+            <div class="table-responsive ui-table-scroll" data-testid="import-excel-biens-table-responsive">
+              <table class="table table-sm table-bordered mb-0 small">
+                <thead class="table-dark"><tr><th>Colonne</th><th>Obligatoire</th><th>Format</th><th>Exemple</th></tr></thead>
+                <tbody>
+                  <tr><td><code>ID_Bien</code></td><td><span class="badge bg-danger">Oui</span></td><td>Texte unique</td><td>BIEN-001</td></tr>
+                  <tr><td><code>ID_Societe</code></td><td><span class="badge bg-danger">Oui</span></td><td>Référence T_Societes</td><td>SOC-001</td></tr>
+                  <tr><td><code>Adresse_Complete</code></td><td><span class="badge bg-danger">Oui</span></td><td>Texte</td><td>12 rue de la Paix, 75001 Paris</td></tr>
+                  <tr><td><code>Type_Lot</code></td><td><span class="badge bg-secondary">Non</span></td><td>Appartement, Local commercial, Parking, Maison, Studio, Bureaux, Cave, Terrain</td><td>Appartement</td></tr>
+                  <tr><td><code>Regime_Location</code></td><td><span class="badge bg-secondary">Non</span></td><td>Vide, Meublé, Mobilité, Commercial 3-6-9, Précaire</td><td>Vide</td></tr>
+                  <tr><td><code>Surface_m2</code></td><td><span class="badge bg-secondary">Non</span></td><td>Nombre décimal</td><td>65.5</td></tr>
+                  <tr><td><code>Loyer_HC_Base</code></td><td><span class="badge bg-secondary">Non</span></td><td>Nombre décimal (€)</td><td>950.00</td></tr>
+                  <tr><td><code>Charges_Base</code></td><td><span class="badge bg-secondary">Non</span></td><td>Nombre décimal (€)</td><td>80.00</td></tr>
+                  <tr><td><code>DPE_Classe</code></td><td><span class="badge bg-secondary">Non</span></td><td>A, B, C, D, E, F, G</td><td>D</td></tr>
+                  <tr><td><code>Statut_Bien</code></td><td><span class="badge bg-secondary">Non</span></td><td>Loué, Disponible, En travaux, Vacant, Occupé par un membre de la famille</td><td>Loué</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="p-3 border-bottom">
+            <h6 class="text-primary mb-2"><i class="bi bi-person me-1"></i>T_Locataires</h6>
+            <div class="table-responsive ui-table-scroll" data-testid="import-excel-locataires-table-responsive">
+              <table class="table table-sm table-bordered mb-0 small">
+                <thead class="table-dark"><tr><th>Colonne</th><th>Obligatoire</th><th>Format</th><th>Exemple</th></tr></thead>
+                <tbody>
+                  <tr><td><code>ID_Locataire</code></td><td><span class="badge bg-danger">Oui</span></td><td>Texte unique</td><td>LOC-001</td></tr>
+                  <tr><td><code>ID_Bien_Affecte</code></td><td><span class="badge bg-danger">Oui</span></td><td>Référence T_Biens</td><td>BIEN-001</td></tr>
+                  <tr><td><code>Identite_Complete</code></td><td><span class="badge bg-danger">Oui</span></td><td>Texte (Nom Prénom)</td><td>EXEMPLE Jean et EXEMPLE Marie</td></tr>
+                  <tr><td><code>Email_Contact</code></td><td><span class="badge bg-secondary">Non</span></td><td>Email</td><td>exemple10@example.invalid</td></tr>
+                  <tr><td><code>Date_Entree_Bail</code></td><td><span class="badge bg-secondary">Non</span></td><td>AAAA-MM-JJ</td><td>2022-01-01</td></tr>
+                  <tr><td><code>Date_Expiration_Bail</code></td><td><span class="badge bg-secondary">Non</span></td><td>AAAA-MM-JJ</td><td>2024-12-31</td></tr>
+                  <tr><td><code>Loyer_HC_Bail</code></td><td><span class="badge bg-secondary">Non</span></td><td>Nombre décimal (€)</td><td>950.00</td></tr>
+                  <tr><td><code>Charges_Bail</code></td><td><span class="badge bg-secondary">Non</span></td><td>Nombre décimal (€)</td><td>80.00</td></tr>
+                  <tr><td><code>Nb_Mois_DG</code></td><td><span class="badge bg-danger">À la création</span></td><td>Nombre de mois de dépôt : 1 au plus en vide, 2 en meublé, 0 en mobilité (0 = aucun dépôt)</td><td>1</td></tr>
+                  <tr><td><code>Depot_Garantie</code></td><td><span class="badge bg-secondary">Non</span></td><td>Calculé par le logiciel (Nb_Mois_DG × loyer HC du bail) ; une valeur différente est refusée (€)</td><td>950.00</td></tr>
+                  <tr><td><code>Statut_Locataire</code></td><td><span class="badge bg-secondary">Non</span></td><td>Actif, Sorti</td><td>Actif</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if acemoney_ouvert %}
+  
+  
+  
+  <div class="tab-pane fade {% if tab=='acemoney' %}show active{% endif %}"
+       id="pane-acemoney" role="tabpanel" style="max-width:860px">
+
+    <div class="card mb-4 border-primary">
+      <div class="card-body">
+        <h6 class="fw-bold mb-2"><i class="bi bi-info-circle text-primary me-2"></i>Comment exporter depuis AceMoney</h6>
+        <ol class="small text-muted mb-0">
+          <li>Dans AceMoney, ouvrez le compte bancaire souhaité</li>
+          <li>Menu <strong>Fichier → Exporter → CSV</strong></li>
+          <li>Sélectionnez la période désirée et exportez au format <strong>.csv</strong></li>
+          <li>Importez ci-dessous en sélectionnant la société correspondante</li>
+        </ol>
+        <div class="mt-2">
+          <a href="{{ url_for('dashboard.import_template_csv_bancaire') }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-download me-1"></i>Télécharger le modèle de colonnes CSV
+          </a>
+          <span class="text-muted small ms-2">Téléchargez le modèle de colonnes attendu (import CSV manuel hors AceMoney natif)</span>
+        </div>
+      </div>
+    </div>
+
+    {% call section_globale('Préparer un aperçu AceMoney', ouverte=not acemoney_preview) %}
+<div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-wallet2 me-2 text-primary"></i>
+        <strong>Importer un export AceMoney (.csv)</strong>
+      </div>
+      <div class="card-body">
+        
+        <script>
+        const TOUS_BIENS = [
+          {% for b in biens %}
+          { id: {{ b.id_bien | tojson }}, soc: {{ (b.id_societe or '') | tojson }} }{{ "," if not loop.last }}
+          {% endfor %}
+        ];
+        </script>
+
+        <p class="small text-muted mb-3">
+          <i class="bi bi-shield-check me-1"></i>
+          Aucune écriture en base à cette étape : un aperçu vous sera présenté
+          avant toute création (compteurs, catégories non reconnues).
+        </p>
+
+        <form class="ux-formulaire" method="post" action="{{ url_for('dashboard.import_acemoney') }}" enctype="multipart/form-data" data-nav-formulaire="import-acemoney-apercu" data-carte-formulaire="import-acemoney-apercu" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="acemoney_action" value="preview">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-building me-1 text-danger"></i>Société <span class="text-danger">*</span>
+              </label>
+              <select name="id_societe" id="ace_societe" class="form-select" required>
+                <option value="">— Sélectionnez —</option>
+                {% for s in societes %}
+                <option value="{{ s.id_societe }}">{{ s.nom_societe }} ({{ s.id_societe }})</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">Compte bancaire associé à cet export</div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-house me-1"></i>Bien (optionnel)
+              </label>
+              <select name="id_bien" id="ace_bien" class="form-select" disabled>
+                <option value="">— Sélectionnez d'abord une société —</option>
+              </select>
+              <div class="form-text">Pré-affecte les dépenses à ce bien</div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Fichier CSV AceMoney</label>
+              <input type="file" name="fichier" class="form-control" accept=".csv,.txt" required>
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-eye me-1"></i>Aperçu
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+{% endcall %}
+
+
+    
+    {% if acemoney_preview %}
+    <div class="card mb-4 border-warning" data-testid="import-acemoney-preview-card">
+      <div class="card-header bg-warning-subtle">
+        <i class="bi bi-eye me-2 text-warning"></i>
+        <strong>Aperçu avant écriture — {{ acemoney_preview.id_societe }}</strong>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted mb-3">
+          Aucune écriture en base à ce stade. Le rapprochement automatique sera
+          lancé après validation finale.
+        </p>
+
+        <div class="row g-3 mb-3 text-center">
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-success">{{ acemoney_preview.n_recettes }}</div>
+              <div class="small text-muted">Recettes</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-danger">{{ acemoney_preview.n_depenses }}</div>
+              <div class="small text-muted">Dépenses</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-secondary">{{ acemoney_preview.n_virements_ignores }}</div>
+              <div class="small text-muted">Virements ignorés</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-warning">{{ acemoney_preview.categories_non_reconnues|length }}</div>
+              <div class="small text-muted">Catégories non reconnues</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="small mb-3">
+          <div><strong>Lignes analysées :</strong> {{ acemoney_preview.total_lignes }}</div>
+          <div><strong>Sans date exploitable (ignorées) :</strong> {{ acemoney_preview.n_sans_date }}</div>
+          <div><strong>Sans montant exploitable (ignorées) :</strong> {{ acemoney_preview.n_sans_montant }}</div>
+          {% if acemoney_preview.n_erreurs %}
+          <div class="text-danger"><strong>Lignes en erreur :</strong> {{ acemoney_preview.n_erreurs }}</div>
+          {% endif %}
+        </div>
+
+        <form class="ux-formulaire" method="post" action="{{ url_for('dashboard.import_acemoney') }}" data-nav-formulaire="import-acemoney-confirmer" data-carte-formulaire="import-acemoney-confirmer" data-carte-etat-saisie="confirmation">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="acemoney_action" value="confirm">
+          <input type="hidden" name="acemoney_preview_token" value="{{ acemoney_preview.token }}">
+
+          {% if acemoney_preview.categories_non_reconnues %}
+          <div class="alert alert-warning small mb-3" data-testid="import-acemoney-categories-non-reconnues">
+            <strong><i class="bi bi-exclamation-triangle me-1"></i>Catégories non reconnues — choisissez une correspondance (facultatif, "Autre" par défaut) :</strong>
+            <div class="table-responsive ui-table-scroll mt-2">
+              <table class="table table-sm table-bordered align-middle mb-0 bg-white">
+                <thead class="table-light">
+                  <tr>
+                    <th>Catégorie source (AceMoney)</th>
+                    <th class="text-end">Nombre de lignes</th>
+                    <th class="text-end">Montant cumulé</th>
+                    <th>Catégorie cible dans l'app</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for c in acemoney_preview.categories_non_reconnues %}
+                  <tr>
+                    <td>{{ c.categorie }}</td>
+                    <td class="text-end">{{ c.nb }}</td>
+                    <td class="text-end">{{ c.montant_centimes | montant_fr }}</td>
+                    <td>
+                      <select name="reclassement__{{ c.categorie|lower|trim }}" class="form-select form-select-sm">
+                        <option value="Autre" selected>Autre (par défaut)</option>
+                        {% for cat_app in acemoney_preview.categories_disponibles %}
+                        {% if cat_app != 'Autre' %}
+                        <option value="{{ cat_app }}">{{ cat_app }}</option>
+                        {% endif %}
+                        {% endfor %}
+                      </select>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {% endif %}
+
+          <button type="submit" class="btn btn-warning">
+            <i class="bi bi-check2-circle me-1"></i>Valider l'import
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    
+    <div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-gear me-2 text-secondary"></i>
+        <strong>Traitement automatique</strong>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="d-flex gap-2">
+              <i class="bi bi-check-circle-fill text-success mt-1"></i>
+              <div>
+                <div class="fw-semibold small">Loyers encaissés (Dépôt)</div>
+                <div class="text-muted small">Insérés dans le relevé bancaire → rapprochement automatique avec vos flux locataires</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="d-flex gap-2">
+              <i class="bi bi-receipt text-danger mt-1"></i>
+              <div>
+                <div class="fw-semibold small">Dépenses (Retrait)</div>
+                <div class="text-muted small">Créées automatiquement dans le module Dépenses avec la catégorie AceMoney convertie</div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="d-flex gap-2">
+              <i class="bi bi-dash-circle text-secondary mt-1"></i>
+              <div>
+                <div class="fw-semibold small">Virements internes</div>
+                <div class="text-muted small">Automatiquement ignorés (catégorie "Virement")</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="card">
+      <div class="card-header">
+        <a data-bs-toggle="collapse" href="#collapseMappingAce" class="text-decoration-none text-dark">
+          <i class="bi bi-arrow-left-right me-2"></i>
+          <strong>Correspondance des catégories AceMoney → Application</strong>
+          <i class="bi bi-chevron-down ms-2 small"></i>
+        </a>
+      </div>
+      <div class="collapse" id="collapseMappingAce">
+        <div class="card-body p-0">
+          <div class="table-responsive ui-table-scroll" data-testid="import-acemoney-mapping-table-responsive">
+          <table class="table table-sm table-bordered mb-0 small">
+            <thead class="table-dark">
+              <tr>
+                <th>Catégorie AceMoney</th>
+                <th>Type</th>
+                <th>Catégorie dans l'app</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Loyer</td><td><span class="badge bg-success">Recette</span></td><td>→ Relevé bancaire (rapprochement auto)</td></tr>
+              <tr><td>DG / Dépôt de garantie</td><td><span class="badge bg-success">Recette</span></td><td>→ Relevé bancaire</td></tr>
+              <tr><td>Travaux / Entretien / Réparation</td><td><span class="badge bg-danger">Dépense</span></td><td>Travaux / Entretien</td></tr>
+              <tr><td>Assurance</td><td><span class="badge bg-danger">Dépense</span></td><td>Assurance</td></tr>
+              <tr><td>Taxe / Impôt / Trésor Public / Foncier</td><td><span class="badge bg-danger">Dépense</span></td><td>Taxe foncière</td></tr>
+              <tr><td>Syndic / Copro / Charges</td><td><span class="badge bg-danger">Dépense</span></td><td>Charges de copropriété</td></tr>
+              <tr><td>Frais bancaires / Agios</td><td><span class="badge bg-danger">Dépense</span></td><td>Frais bancaires</td></tr>
+              <tr><td>Honoraires / Comptable / Avocat / Notaire</td><td><span class="badge bg-danger">Dépense</span></td><td>Honoraires (comptable / avocat)</td></tr>
+              <tr><td>Gestion locative</td><td><span class="badge bg-danger">Dépense</span></td><td>Frais de gestion</td></tr>
+              <tr><td>Intérêts / Emprunt</td><td><span class="badge bg-danger">Dépense</span></td><td>Intérêts d'emprunt</td></tr>
+              <tr><td>Virement interne</td><td><span class="badge bg-secondary">Ignoré</span></td><td>—</td></tr>
+              <tr><td>Autres</td><td><span class="badge bg-danger">Dépense</span></td><td>Autre</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  {% endif %}
+  
+  
+  
+  <div class="tab-pane fade {% if tab=='banque' %}show active{% endif %}"
+       id="pane-banque" role="tabpanel" style="max-width:860px">
+
+    <div class="card mb-4 border-info">
+      <div class="card-body">
+        <h6 class="fw-bold mb-1"><i class="bi bi-info-circle text-info me-2"></i>Relevé CSV générique (autres banques)</h6>
+        <p class="text-muted small mb-0">
+          Pour les exports CSV directs depuis votre banque (Banque A, Banque B, Banque E, Banque D, etc.).
+          L'import détecte automatiquement le séparateur (<code>;</code> ou <code>,</code>),
+          l'encodage, et le format de date. Les lignes importées apparaissent dans
+          <a href="{{ nav_url('rapprochement.rapprochement') }}">Rapprochement bancaire</a>.
+        </p>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-bank me-2 text-info"></i>
+        <strong>Importer un relevé bancaire CSV</strong>
+      </div>
+      <div class="card-body">
+        <form class="ux-formulaire" method="post" action="{{ url_for('rapprochement.rapprochement_upload') }}" enctype="multipart/form-data" data-carte-formulaire="vc05-{{ url_for('rapprochement.rapprochement_upload') }}" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">
+                <i class="bi bi-building me-1 text-danger"></i>Société <span class="text-danger">*</span>
+              </label>
+              <select name="id_societe" class="form-select" required>
+                <option value="">— Sélectionnez —</option>
+                {% for s in societes %}
+                <option value="{{ s.id_societe }}">{{ s.nom_societe }} ({{ s.id_societe }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Fichier CSV</label>
+              <input type="file" name="fichier" class="form-control" accept=".csv,.txt" required>
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-primary text-white">
+                <i class="bi bi-cloud-upload me-1"></i>Importer
+              </button>
+            </div>
+          </div>
+          <div class="mt-3 small text-muted">
+            <i class="bi bi-info-circle me-1"></i>
+            Colonnes acceptées (exemples) :
+            <code>Date</code>, <code>Libellé</code>, <code>Montant</code> —
+            ou — <code>Date opération</code>, <code>Description</code>, <code>Débit</code>, <code>Crédit</code>.
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <a data-bs-toggle="collapse" href="#collapseFormatsBanque" class="text-decoration-none text-dark">
+          <i class="bi bi-table me-2"></i>
+          <strong>Formats supportés par banque</strong>
+          <i class="bi bi-chevron-down ms-2 small"></i>
+        </a>
+      </div>
+      <div class="collapse" id="collapseFormatsBanque">
+        <div class="card-body">
+          <div class="table-responsive ui-table-scroll" data-testid="import-banque-formats-table-responsive">
+          <table class="table table-sm table-bordered small mb-0">
+            <thead class="table-dark"><tr><th>Banque</th><th>Séparateur</th><th>Encodage</th><th>Colonnes montant</th></tr></thead>
+            <tbody>
+              <tr><td>Banque Témoin</td><td><code>;</code></td><td>UTF-8</td><td>Montant (signé)</td></tr>
+              <tr><td>Banque B</td><td><code>;</code></td><td>Latin-1</td><td>Débit / Crédit séparés</td></tr>
+              <tr><td>Banque C</td><td><code>;</code></td><td>UTF-8</td><td>Montant (signé)</td></tr>
+              <tr><td>BANQUE D</td><td><code>;</code></td><td>Latin-1</td><td>Débit / Crédit séparés</td></tr>
+              <tr><td>Banque F</td><td><code>;</code></td><td>UTF-8-sig</td><td>Montant (signé)</td></tr>
+              <tr><td>Banque G</td><td><code>;</code></td><td>Latin-1</td><td>Débit / Crédit séparés</td></tr>
+              <tr><td>Banque H</td><td><code>;</code></td><td>UTF-8</td><td>Montant (signé)</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="tab-pane fade {% if tab=='qif' %}show active{% endif %}"
+       id="pane-qif" role="tabpanel" style="max-width:860px">
+
+    <div class="card mb-4 border-secondary">
+      <div class="card-body">
+        <h6 class="fw-bold mb-1"><i class="bi bi-file-earmark-arrow-up text-secondary me-2"></i>Import QIF multi-comptes</h6>
+        <p class="text-muted small mb-0">
+          Les comptes QIF connus sont associes aux entites, les mouvements avant le {{ plancher_libelle() }}
+          ou ambigus restent ecartes de l'ecriture automatique.
+        </p>
+      </div>
+    </div>
+
+    {% call section_globale('Préparer un aperçu QIF', ouverte=not qif_preview) %}
+<div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-upload me-2 text-secondary"></i>
+        <strong>Importer un fichier QIF (etape preview)</strong>
+      </div>
+      <div class="card-body">
+        <form class="ux-formulaire" method="post" action="{{ url_for('dashboard.import_qif') }}" enctype="multipart/form-data" data-nav-formulaire="import-qif-apercu" data-carte-formulaire="import-qif-apercu" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="qif_action" value="preview">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Fichier QIF</label>
+              <input type="file" name="fichier" class="form-control" accept=".qif" required>
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-secondary">
+                <i class="bi bi-cloud-upload me-1"></i>Importer
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+{% endcall %}
+
+
+    {% if qif_preview %}
+    {% set plan = qif_preview.plan or {} %}
+    <div class="card mb-4 border-warning">
+      <div class="card-header bg-warning-subtle">
+        <i class="bi bi-eye me-2 text-warning"></i>
+        <strong>Preview avant ecriture</strong>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted mb-3">
+          Aucun ecriture en base a ce stade. Le rapprochement auto sera lance
+          apres validation finale.
+        </p>
+
+        <div class="row g-3 mb-3 text-center">
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-success">{{ plan.get('total_to_import', 0) }}</div>
+              <div class="small text-muted">A creer</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-secondary">0</div>
+              <div class="small text-muted">A modifier</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-warning">{{ plan.get('total_duplicates', 0) }}</div>
+              <div class="small text-muted">Doublons ignores</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="border rounded bg-light p-2 h-100">
+              <div class="fw-bold fs-5 text-danger">
+                {{ plan.get('total_to_verify', 0) + (qif_preview.get('unmapped_or_before_active_date', 0) or 0) }}
+              </div>
+              <div class="small text-muted">A verifier / non pris en compte</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="small mb-3">
+          <div><strong>Comptes detectes :</strong> {{ (qif_preview.get('accounts') or [])|join(', ') if qif_preview.get('accounts') else 'Aucun' }}</div>
+          <div><strong>Mouvements parses :</strong> {{ qif_preview.get('total_transactions', 0) }}</div>
+          <div><strong>Opérations répétées à l'identique dans le fichier (toutes gardées) :</strong> {{ qif_preview.get('doublons_exacts', 0) }}</div>
+        </div>
+
+        {% if qif_preview.get('motifs_ignorance') %}
+        <div class="alert alert-warning small mb-3">
+          <strong>Raisons d'ignorance :</strong>
+          <ul class="mb-0 mt-1">
+            {% for motif in qif_preview.get('motifs_ignorance') %}
+              <li>
+                <strong>{{ motif.nombre }}</strong> - {{ motif.libelle }} :
+                {{ motif.raison }}.
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+
+        {% if qif_preview.get('alertes_fichier') %}
+        <div class="alert alert-danger small mb-3" data-testid="qif-alertes-fichier">
+          <strong>Fichier QIF a verifier :</strong>
+          <ul class="mb-2 mt-1">
+            {% for alerte in qif_preview.get('alertes_fichier') %}
+              <li>{{ alerte }}</li>
+            {% endfor %}
+          </ul>
+          <a href="{{ nav_url('parametres.qif_mapping') }}" class="btn btn-sm btn-outline-danger">
+            <i class="bi bi-gear me-1"></i>Ouvrir Correspondances QIF
+          </a>
+        </div>
+        {% endif %}
+
+        {% if qif_preview.get('alertes_comptes_non_mappes') %}
+        <div class="alert alert-danger small mb-3" data-testid="qif-comptes-non-mappes">
+          <strong>Comptes non associes a une societe :</strong> ces lignes ne
+          seront pas importees tant que le compte n'est pas associe.
+          <ul class="mb-2 mt-1">
+            {% for alerte in qif_preview.get('alertes_comptes_non_mappes') %}
+              <li>{{ alerte }}</li>
+            {% endfor %}
+          </ul>
+          <a href="{{ nav_url('parametres.qif_mapping') }}" class="btn btn-sm btn-outline-danger">
+            <i class="bi bi-gear me-1"></i>Ouvrir Correspondances QIF
+          </a>
+        </div>
+        {% endif %}
+
+        {% if plan.get('per_societe') %}
+        <div class="table-responsive ui-table-scroll mb-3" data-testid="import-qif-preview-table-responsive">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Societe</th>
+                <th class="text-end">A creer</th>
+                <th class="text-end">Doublons ignores</th>
+                <th class="text-end">A verifier</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for id_societe, nb in plan.get('per_societe', {}).items() %}
+              <tr>
+                <td>{{ id_societe }}</td>
+                <td class="text-end">{{ nb }}</td>
+                <td class="text-end">{{ plan.get('duplicates_per_societe', {}).get(id_societe, 0) }}</td>
+                <td class="text-end">{{ plan.get('to_verify_per_societe', {}).get(id_societe, 0) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+
+        <div class="alert alert-secondary small mb-3">
+          <strong>Consequence metier :</strong>
+          seules les lignes "A creer" seront inserees apres validation.
+          Les doublons restent ignores. Les lignes a verifier ou non prises en compte
+          restent en controle manuel.
+        </div>
+
+        <form class="ux-formulaire" method="post" action="{{ url_for('dashboard.import_qif') }}" data-nav-formulaire="import-qif-confirmer" data-carte-formulaire="import-qif-confirmer" data-carte-etat-saisie="confirmation">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="qif_action" value="confirm">
+          <input type="hidden" name="qif_preview_token" value="{{ qif_preview.token }}">
+          <button type="submit" class="btn btn-warning">
+            <i class="bi bi-check2-circle me-1"></i>Valider l'import QIF
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Restaurer l'onglet actif depuis l'URL hash ────────────────────────────
+(function () {
+  const hash = new URL(document.baseURI).hash;
+  if (hash) {
+    const btn = document.querySelector(`[data-bs-target="${hash}"]`);
+    if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+  }
+  document.querySelectorAll('#importTabs button[data-bs-toggle="tab"]').forEach(function(btn) {
+    btn.addEventListener('shown.bs.tab', function(e) {
+      history.replaceState(null, '', e.target.getAttribute('data-bs-target'));
+    });
+  });
+})();
+
+// ── Filtrage des biens selon la société sélectionnée (onglet AceMoney) ───
+(function () {
+  const selSoc  = document.getElementById('ace_societe');
+  const selBien = document.getElementById('ace_bien');
+  if (!selSoc || !selBien) return;
+
+  function filtrerBiens() {
+    const socChoisie = selSoc.value;
+    selBien.innerHTML = '';   // vider
+
+    if (!socChoisie) {
+      selBien.disabled = true;
+      selBien.add(new Option('— Sélectionnez d\'abord une société —', ''));
+      return;
+    }
+
+    // Filtrer les biens appartenant à cette société
+    const biensFiltrés = TOUS_BIENS.filter(b => b.soc === socChoisie);
+
+    selBien.disabled = false;
+    selBien.add(new Option('— Tous les biens —', ''));
+
+    if (biensFiltrés.length === 0) {
+      selBien.add(new Option('Aucun bien pour cette société', ''));
+      selBien.disabled = true;
+    } else {
+      biensFiltrés.forEach(function(b) {
+        selBien.add(new Option(b.id, b.id));
+      });
+    }
+  }
+
+  selSoc.addEventListener('change', filtrerBiens);
+  // Appliquer au chargement si une société est déjà sélectionnée
+  filtrerBiens();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Référentiel IRL commun à toutes les sociétés'} %}
+{% block title %}Indices IRL{% endblock %}
+{% block page_title %}Indices IRL — Indice de Référence des Loyers{% endblock %}
+{% block content %}
+
+
+{% set added_cle = request.args.get('added', '') %}
+{% if added_cle %}
+  
+  {% set added_parts = added_cle.split('-') %}
+  
+  {% if added_parts|length == 3 %}
+    {% set added_trim = added_parts[1] %}
+    {% set added_annee = added_parts[2]|int %}
+    
+    {% if added_trim == 'T1' %}{% set next_trim = 'T2' %}{% set next_annee = added_annee %}
+    {% elif added_trim == 'T2' %}{% set next_trim = 'T3' %}{% set next_annee = added_annee %}
+    {% elif added_trim == 'T3' %}{% set next_trim = 'T4' %}{% set next_annee = added_annee %}
+    {% else %}{% set next_trim = 'T1' %}{% set next_annee = added_annee + 1 %}
+    {% endif %}
+  {% else %}
+    {% set next_trim = '' %}{% set next_annee = now.year %}
+  {% endif %}
+{% else %}
+  {% set next_trim = '' %}{% set next_annee = now.year %}
+{% endif %}
+
+<style>
+/* Mission P3 : surlignage de la ligne nouvellement ajoutée */
+@keyframes highlight-fade {
+  0%   { background-color: #fff3cd; }
+  100% { background-color: transparent; }
+}
+.highlight-row {
+  animation: highlight-fade 3s ease-out forwards;
+}
+</style>
+
+<div class="row g-3">
+  
+  <div class="{{ 'col-12 order-2' if carte_interne else 'col-md-4' }}">
+    {% if carte_interne %}<details class="fiche-section mb-3"><summary>Ajouter, modifier ou importer un indice</summary>{% endif %}
+<div class="card">
+      <div class="card-header"><i class="bi bi-plus-circle me-2"></i>Ajouter / Mettre à jour un indice</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('juridique.indices_irl') }}" class="ux-formulaire form-with-sticky-actions" data-nav-formulaire="indices-irl-saisie" data-carte-formulaire="indices_irl-1" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+{% include '_navigation_champs.html' %}
+          {% include '_operation_a_verifier.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Trimestre <span class="text-danger">*</span></label>
+            <select name="trimestre" class="form-select" required>
+              <option value="">— Sélectionner —</option>
+              <option value="T1" {{ 'selected' if next_trim == 'T1' }}>T1 (Jan–Mar)</option>
+              <option value="T2" {{ 'selected' if next_trim == 'T2' }}>T2 (Avr–Jun)</option>
+              <option value="T3" {{ 'selected' if next_trim == 'T3' }}>T3 (Jul–Sep)</option>
+              <option value="T4" {{ 'selected' if next_trim == 'T4' }}>T4 (Oct–Déc)</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Année <span class="text-danger">*</span></label>
+            <input type="number" name="annee" class="form-control"
+                   min="2015" max="2035" value="{{ next_annee }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Valeur IRL <span class="text-danger">*</span></label>
+            <input type="number" name="valeur" class="form-control"
+                   step="0.01" min="0" placeholder="ex : 147.43" required>
+            <div class="form-text">Publiée par l'INSEE chaque trimestre.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Variation (%)</label>
+            <input type="number" name="variation" class="form-control"
+                   step="0.01" placeholder="ex : 2.10">
+            <div class="form-text">Optionnel — variation glissante sur 1 an.</div>
+          </div>
+          <div class="mb-3 form-check">
+            <input type="checkbox" class="form-check-input" id="remplacer" name="remplacer" value="1">
+            <label class="form-check-label" for="remplacer">Remplacer la valeur existante</label>
+            <div class="form-text">
+              À cocher uniquement si un indice existe déjà pour ce trimestre/année
+              avec une valeur différente et que vous confirmez son remplacement.
+            </div>
+          </div>
+          <div class="form-sticky-actions">
+            <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary w-100">
+              <i class="bi bi-save me-1"></i>Enregistrer
+            </button>
+          </div>
+        </form>
+
+        <hr class="my-3">
+        <div class="alert alert-info py-2" style="font-size:.82rem">
+          <i class="bi bi-info-circle me-1"></i>
+          Les valeurs IRL sont publiées sur <strong>insee.fr</strong>.
+          La clé générée est au format <code>IRL-T2-2025</code>.
+          La variation (%) est calculée automatiquement contre le même trimestre
+          l'an dernier si vous la laissez vide.
+        </div>
+
+        
+        <div class="card border-info-subtle">
+          <div class="card-header py-2 bg-info-subtle" style="font-size:.85rem">
+            <i class="bi bi-file-earmark-arrow-up me-1"></i><strong>Import fichier INSEE</strong>
+          </div>
+          <div class="card-body py-2">
+            <form class="ux-formulaire" method="post" action="{{ url_for('juridique.indices_irl_import_apercu') }}"
+                  enctype="multipart/form-data" data-nav-formulaire="indices-irl-apercu" data-carte-formulaire="indices_irl-2" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+{% include '_navigation_champs.html' %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <p class="small text-muted mb-2">
+                Téléchargez d'abord le fichier CSV des indices IRL depuis
+                <strong>insee.fr</strong>, puis importez-le ici. Vous verrez un
+                aperçu avant tout enregistrement — rien n'est écrit sans votre
+                validation.
+              </p>
+              <div class="input-group input-group-sm mb-2">
+                <input type="file" name="fichier_indices" class="form-control"
+                       accept=".csv,.txt" required>
+                <button type="submit" class="btn btn-primary text-white">
+                  <i class="bi bi-eye me-1"></i>Aperçu
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+{% if carte_interne %}</details>{% endif %}
+  </div>
+
+  
+  <div class="{{ 'col-12 order-1' if carte_interne else 'col-md-8' }}">
+    <div class="card ui-table-card">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-table me-2"></i>Indices enregistrés
+        <span class="badge bg-secondary">{{ indices|length }}</span>
+        
+        <a href="{{ nav_url('locatif.indices_commerciaux_liste') }}"
+           class="btn btn-sm btn-outline-primary ms-auto"
+           title="Gérer les indices des loyers commerciaux : ILC, ILAT et ICC">
+          <i class="bi bi-graph-up-arrow me-1"></i>Indices des loyers commerciaux
+        </a>
+        <a href="{{ nav_url('locatif.revision_liste') }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-arrow-left me-1"></i>Retour révisions
+        </a>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive ui-table-scroll" data-testid="indices-irl-table-responsive">
+        <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+          <thead class="table-light">
+            <tr>
+              <th>Clé</th>
+              <th>Trimestre</th>
+              <th>Année</th>
+              <th>Valeur</th>
+              <th>Variation</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for idx in indices %}
+            <tr id="row-{{ idx['cle'] }}">
+              <td><code>{{ idx['cle'] }}</code></td>
+              <td class="ui-date">{{ idx['trimestre'] }}</td>
+              <td class="ui-date">{{ idx['annee'] }}</td>
+              <td><strong>{{ "%.2f"|format(idx['valeur']) }}</strong></td>
+              <td>
+                {% if idx['variation'] %}
+                  <span class="badge {% if idx['variation'] > 0 %}ui-status-green{% else %}ui-status-red{% endif %}">
+                    {{ "%+.2f %%"|format(idx['variation']) }}
+                  </span>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-3">Aucun indice enregistré.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+
+{% if added_cle %}
+<script>
+(function() {
+  var cle = {{ added_cle | tojson }};
+  var row = document.getElementById('row-' + cle);
+  if (row) {
+    row.classList.add('highlight-row');
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

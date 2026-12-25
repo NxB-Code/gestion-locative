@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Modifier le brouillon de bail{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}">Baux</a></li>
+<li class="breadcrumb-item active">Modifier le brouillon</li>
+{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between gap-3 mb-3 flex-wrap">
+  <div>
+    {% if not (carte_interne and fiche_contexte) %}<h4 class="mb-1"><i class="bi bi-pencil-square me-2 text-primary"></i>Modifier le brouillon v{{ bail['version'] }}</h4>{% endif %}
+    <div class="text-muted small">{{ loc['identite_complete'] }}</div>
+  </div>
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour aux baux
+  </a>{% endif %}
+</div>
+
+
+<div class="card border-primary">
+  <div class="card-body">
+    {% set carte_cle = 'bail_modifier_brouillon:1:' ~ ((request.view_args or {}).values()|join(':')) %}
+<form method="post" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date de debut</label>
+          <input type="date" name="date_debut" class="form-control"
+                 value="{{ bail['date_debut'] or '' }}" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date de fin prevue</label>
+          <input type="date" name="date_fin" class="form-control"
+                 value="{{ bail['date_fin'] or '' }}">
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Notes</label>
+          <textarea name="notes" class="form-control" rows="5"
+                    placeholder="Notes internes sur ce brouillon">{{ bail['notes'] or '' }}</textarea>
+          <div class="form-text">Jamais imprimées.</div>
+        </div>
+      </div>
+
+      <div class="ux-form-actions d-flex gap-2 mt-4">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-save me-1"></i>Enregistrer les modifications
+        </button>
+        <a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}" class="btn btn-outline-secondary">
+          Annuler
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

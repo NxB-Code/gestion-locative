@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Bail_{{ loc['id_locataire']|slug }}_{{ loc['date_entree_bail']|slug }}</title>
+  <style>
+    *  { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:10.5pt; color:#1a1a1a; background:#fff; padding:2cm; max-width:21cm; margin:0 auto; }
+    h1  { font-size:1.25em; text-transform:uppercase; letter-spacing:.12em; color:#1a2035; text-align:center; }
+    h2  { font-size:.93em; text-transform:uppercase; letter-spacing:.06em; color:#1a2035;
+          border-bottom:2px solid #1a2035; padding-bottom:.3em; margin:1.6em 0 .7em; }
+    h3  { font-size:.83em; text-transform:uppercase; color:#555; margin:.9em 0 .4em; font-weight:700; }
+    .subtitle { text-align:center; font-size:.85em; color:#555; margin:.4em 0 .3em; }
+    .ref-box  { text-align:center; font-size:.8em; color:#888; margin-bottom:1.6em;
+                padding:.4em; border:1px solid #ddd; border-radius:4px; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:.4em 2em; margin-bottom:.5em; }
+    .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.4em 1.5em; margin-bottom:.5em; }
+    .field label { font-size:.72em; color:#888; display:block; }
+    .field span  { font-weight:600; font-size:.9em; }
+    .table { width:100%; border-collapse:collapse; margin:.6em 0; }
+    .table th { background:#f4f6f9; padding:.42em .65em; text-align:left; font-size:.76em; text-transform:uppercase; border:1px solid #e0e0e0; }
+    .table td { padding:.42em .65em; border:1px solid #eee; font-size:.86em; }
+    .table tr.total { background:#f0f4ff; font-weight:700; }
+    .highlight { background:#f7f9ff; border-left:3px solid #1a2035; padding:.7em 1em; margin:.5em 0; border-radius:0 4px 4px 0; }
+    .art  { margin-bottom:.9em; }
+    .art-title { font-weight:700; font-size:.87em; margin-bottom:.25em; }
+    .art p { font-size:.83em; color:#222; line-height:1.55; }
+    .notice { background:#fff8e1; border:1px solid #ffe082; border-radius:4px; padding:.6em .9em; margin:.5em 0; font-size:.8em; }
+    .sig-section { margin-top:3em; page-break-inside:avoid; }
+    .sig-row { display:grid; grid-template-columns:1fr 1fr; gap:2em; margin-top:1.5em; }
+    .sig-box  { border:1px solid #bbb; border-radius:4px; min-height:5.5em; padding:.5em; margin-top:.4em; }
+    .sig-label { font-size:.78em; color:#555; }
+    .page-break { page-break-before:always; }
+    .mention { font-size:.7em; color:#888; margin-top:2.5em; border-top:1px solid #ddd; padding-top:.8em; line-height:1.55; }
+    .badge { display:inline-block; font-size:.7em; padding:.15em .5em; border-radius:3px; font-weight:700; }
+    .badge-warning { background:#fff3cd; color:#856404; border:1px solid #ffc107; }
+    .badge-info    { background:#cff4fc; color:#055160; border:1px solid #0dcaf0; }
+    .badge-danger  { background:#f8d7da; color:#842029; border:1px solid #f5c2c7; }
+    .print-warning { background:#f8d7da; border:2px solid #842029; color:#842029;
+                     padding:.8em 1em; margin-bottom:1.2em; font-weight:700; }
+    @media print {
+      body { padding:1cm; max-width:none; }
+      .no-print { display:none !important; }
+      h2 { page-break-after:avoid; }
+      .sig-section { page-break-inside:avoid; }
+    }
+  </style>
+</head>
+<body>
+
+
+<div class="no-print" style="text-align:center;margin-bottom:1.5em;display:flex;gap:.75em;justify-content:center;align-items:center;flex-wrap:wrap">
+  <button onclick="window.print()" {% if impression_bloquee %}disabled title="DPE à qualifier avant signature"{% endif %}
+    style="padding:.5em 1.4em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:.95em">
+    Imprimer / PDF
+  </button>
+  {% if ephemere %}
+  <span style="padding:.5em 1.1em;background:#fff3cd;color:#664d03;border:1px solid #ffecb5;border-radius:6px;font-size:.9em">
+    Apercu non enregistre
+  </span>
+  {% else %}
+  {% if impression_bloquee %}
+  <span style="padding:.5em 1.4em;background:#eee;color:#666;border-radius:6px">Téléchargement bloqué : DPE à qualifier</span>
+  {% else %}
+  <a href="/bail/{{ loc['id_locataire'] }}/telecharger"
+     style="padding:.5em 1.4em;background:#1d6f42;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:.95em;text-decoration:none">
+    Télécharger (.docx)
+  </a>
+  {% endif %}
+  {% endif %}
+  <button onclick="window.close()"
+    style="padding:.5em 1.4em;border:1px solid #ddd;border-radius:6px;cursor:pointer;background:#fff">
+    Fermer
+  </button>
+</div>
+
+{% if ephemere %}
+<div class="no-print" style="background:#fff3cd;border:1px solid #ffecb5;border-radius:6px;padding:.8em 1em;margin-bottom:1.2em;font-size:.9em;color:#664d03">
+  Cet apercu est genere a la volee et n'a cree aucun enregistrement dans la base.
+</div>
+{% endif %}
+{% if blocages_dpe %}
+<div class="{{ 'print-warning' if impression_bloquee else 'no-print' }}" style="background:#f8d7da;border:1px solid #f5c2c7;border-radius:6px;padding:.8em 1em;margin-bottom:1.2em;color:#842029">
+  {% if impression_bloquee %}BROUILLON NON SIGNABLE — {% endif %}{% if avertissement_dpe %}Avertissement, sans effet sur l'impression ni le téléchargement :{% else %}Ce bail ne peut pas être présenté comme prêt à signer :{% endif %}
+  {% for blocage in blocages_dpe %}<div>{{ blocage.message }}{% if blocage.url %} <a class="no-print" href="{{ blocage.url }}" target="_blank" rel="noopener">{{ blocage.lien_libelle }}</a>{% endif %}</div>{% endfor %}
+</div>
+{% endif %}
+
+
+<h1>CONTRAT DE LOCATION</h1>
+<div class="subtitle">
+  {% if parking_seul %}
+    <strong>Location d'un emplacement de stationnement ({{ loc['type_lot'] }})</strong> — Code Civil art. 1714 et suivants
+  {% elif loc['regime_location'] == 'Meublé' %}
+    <strong>Location meublée</strong> — loi n°89-462 du 6 juillet 1989, art. 25-3 à 25-11
+  {% else %}
+    <strong>Location à usage d'habitation principale — logement vide</strong> — loi n°89-462 du 6 juillet 1989
+  {% endif %}
+  {% if loc['zone_tendue'] and not parking_seul %}&nbsp;<span class="badge badge-warning">🏙 Zone tendue</span>{% endif %}
+</div>
+<div class="ref-box">
+  Réf. locataire&nbsp;: <strong>{{ loc['id_locataire'] }}</strong>
+  &nbsp;|&nbsp; Bien&nbsp;: <strong>{{ loc['id_bien_affecte'] }}</strong>
+  &nbsp;|&nbsp; Établi le&nbsp;: <strong>{{ today }}</strong>
+</div>
+
+
+{% if not pdf_mode %}
+  {% if parking_seul %}
+  <div class="no-print" style="margin:10px 0;font-size:.85em">Aperçu d'un emplacement loué seul.
+    S'il est loué avec un logement : <a href="{{ url_for('baux.bail_apercu', id_locataire=loc['id_locataire'], contexte_stationnement='annexe_habitation') }}">voir cette version</a>.</div>
+  {% endif %}
+  {% if loc['zone_tendue'] and not parking_seul %}
+    {% set loyer_ref_m = (loc.get('loyer_reference_majore') or 0)|float %}
+    {% set complement  = (loc.get('complement_loyer') or 0)|float %}
+    {% set plafond     = loyer_ref_m + complement %}
+    {% set loyer_bail  = (loc.get('loyer_hc_bail') or loc.get('loyer_hc_indexe') or 0)|float %}
+    {% if plafond > 0 and loyer_bail > plafond %}
+    <div class="no-print" style="background:#fce4e4;border:2px solid #dc3545;border-radius:6px;padding:12px;margin:15px 0;">
+      <strong style="color:#dc3545;">⚠ ATTENTION — DÉPASSEMENT ENCADREMENT DES LOYERS</strong><br>
+      Le loyer du bail ({{ loyer_bail|montant_fr }}) dépasse le plafond légal
+      ({{ plafond|montant_fr }}).<br>
+      <em>Ce bail ne devrait pas être signé en l'état.</em>
+    </div>
+    {% endif %}
+  {% endif %}
+{% endif %}
+
+
+<h2>Article 1 — Parties au contrat</h2>
+
+<h3>Le Bailleur</h3>
+<div class="grid2">
+  <div class="field"><label>Dénomination sociale</label><span>{{ loc['nom_societe'] or '—' }}</span></div>
+  <div class="field"><label>Forme juridique</label><span>{{ loc['forme_juridique'] or '—' }}</span></div>
+  <div class="field" style="grid-column:span 2"><label>Adresse du siège social</label><span>{{ loc['adresse_siege'] or '—' }}</span></div>
+  <div class="field"><label>Représenté par</label><span>{{ loc['representant_legal'] or '—' }}</span></div>
+  <div class="field"><label>SIRET</label><span>{{ loc['siret'] or '—' }}</span></div>
+</div>
+
+<h3>Le Locataire</h3>
+<div class="grid2">
+  <div class="field"><label>Nom et prénom</label><span>{{ loc['identite_complete'] }}</span></div>
+  <div class="field"><label>Téléphone</label><span>{{ loc['telephone'] or '—' }}</span></div>
+  <div class="field" style="grid-column:span 2"><label>Adresse email</label><span>{{ loc['email_contact'] or '—' }}</span></div>
+</div>
+
+{% if loc.get('co_titulaire_nom') %}
+<h3>Le Co-titulaire</h3>
+<div class="grid2">
+  <div class="field"><label>Nom et prénom</label><span>{{ loc['co_titulaire_nom'] }}</span></div>
+  {% if loc.get('co_titulaire_email') %}<div class="field"><label>Adresse email</label><span>{{ loc['co_titulaire_email'] }}</span></div>{% endif %}
+  {% if loc.get('co_titulaire_telephone') %}<div class="field"><label>Téléphone</label><span>{{ loc['co_titulaire_telephone'] }}</span></div>{% endif %}
+</div>
+<p class="art" style="font-size:.85em;font-style:italic">ci-après désignés ensemble « le Locataire » (co-titulaires solidaires du bail)</p>
+{% endif %}
+
+{% if loc['garant_nom'] %}
+<h3>Le Garant (caution solidaire)</h3>
+<div class="grid2">
+  <div class="field"><label>Identité</label><span>{{ loc['garant_nom'] }}</span></div>
+  <div class="field"><label>Type de caution</label><span>{{ loc['garant_type'] or 'Physique' }}</span></div>
+  {% if loc['garant_email'] %}<div class="field"><label>Email</label><span>{{ loc['garant_email'] }}</span></div>{% endif %}
+  {% if loc['garant_telephone'] %}<div class="field"><label>Téléphone</label><span>{{ loc['garant_telephone'] }}</span></div>{% endif %}
+  {% if loc['garant_adresse'] %}<div class="field" style="grid-column:span 2"><label>Adresse</label><span>{{ loc['garant_adresse'] }}</span></div>{% endif %}
+</div>
+{% endif %}
+
+{% if parking_seul %}
+<h2>Article 2 — Désignation de l'emplacement</h2>
+<div class="grid3">
+  <div class="field" style="grid-column:span 3"><label>Adresse complète</label><span>{{ loc['adresse_complete'] or '—' }}</span></div>
+  <div class="field"><label>Type de lot</label><span>{{ loc['type_lot'] or '—' }}</span></div>
+</div>
+<div class="art"><p>L'emplacement est mis à la disposition du preneur à titre de stationnement uniquement. Il est remis en l'état décrit dans l'état des lieux d'entrée. Toute utilisation à d'autres fins (stockage de marchandises, activité professionnelle, habitation) est interdite.</p></div>
+
+<h2>Article 3 — Durée du contrat</h2>
+<div class="grid3">
+  <div class="field"><label>Date de prise d'effet</label><span>{{ loc['date_entree_bail'] or '—' }}</span></div>
+  <div class="field"><label>Date d'expiration initiale</label><span>{{ loc['date_expiration_bail'] or 'Voir texte ci-dessous' }}</span></div>
+</div>
+<div class="art"><p>Le présent contrat est conclu pour une durée d'un (1) mois, renouvelable par tacite reconduction mensuelle. Chaque partie peut y mettre fin avec un préavis d'un (1) mois, notifié par lettre recommandée avec accusé de réception ou remise en main propre contre récépissé (Code civil, art. 1736 à 1738).</p></div>
+
+<h2>Article 4 — Conditions financières</h2>
+<table class="table">
+  <thead><tr><th style="width:65%">Désignation</th><th style="text-align:right">Montant mensuel (€)</th></tr></thead>
+  <tbody>
+    <tr><td>Loyer hors charges (loyer de base au bail)</td><td style="text-align:right"><strong>{{ (loc['loyer_hc_bail'] or 0)|montant_fr }}</strong></td></tr>
+    <tr><td>{{ 'Forfait de charges (non régularisable)' if loc['type_charges'] == 'Forfait' else 'Provision sur charges récupérables (régularisation annuelle)' }}</td><td style="text-align:right">{{ (loc['charges_bail'] or 0)|montant_fr }}</td></tr>
+    <tr class="total"><td>Total mensuel (loyer + charges)</td><td style="text-align:right">{{ ((loc['loyer_hc_bail'] or 0) + (loc['charges_bail'] or 0))|montant_fr }}</td></tr>
+  </tbody>
+</table>
+<div class="art"><p>Le loyer est payable mensuellement, <strong>d'avance</strong>, au plus tard le <strong>5</strong> de chaque mois.
+  {% if loc['type_charges'] == 'Forfait' %}Les charges sont fixées forfaitairement ; aucune régularisation ne sera effectuée.
+  {% else %}Une régularisation annuelle des charges sera effectuée sur présentation des justificatifs.{% endif %}</p></div>
+<div class="art">
+  <div class="art-title">{{ clause_revision[0] }}</div>
+  <p>{{ clause_revision[1] }}</p>
+</div>
+
+<h2>Article 5 — Dépôt de garantie</h2>
+<div class="highlight">
+  <div class="grid3">
+    <div class="field"><label>Montant versé à l'entrée</label><span>{{ (loc['depot_garantie'] or 0)|montant_fr }}</span></div>
+    <div class="field"><label>Équivalent</label><span>{{ (loc['nb_mois_dg'] or 1)|nombre_fr(utiles=True) }} mois de loyer HC</span></div>
+    <div class="field"><label>Versé le</label><span>{{ loc['date_entree_bail'] or today }}</span></div>
+  </div>
+</div>
+<div class="art"><p>Le dépôt de garantie est soumis aux conditions contractuelles convenues entre les parties. Les conditions et le délai de restitution sont à préciser dans les clauses particulières.</p></div>
+
+<h2>Article 6 — Obligations du bailleur</h2>
+<div class="art"><div class="art-title">6.1 — Délivrance de l'emplacement</div>
+  <p>Le bailleur est tenu de délivrer l'emplacement en bon état de fonctionnement, permettant son utilisation normale à usage de stationnement.</p></div>
+<div class="art"><div class="art-title">6.2 — Entretien des parties communes</div>
+  <p>Le bailleur assure l'entretien et la maintenance des installations communes (voiries, accès, éclairage) permettant l'accès à l'emplacement.</p></div>
+<div class="art"><div class="art-title">6.3 — Jouissance paisible</div>
+  <p>Le bailleur garantit au preneur la jouissance paisible de l'emplacement (art. 1721 du Code Civil).</p></div>
+
+<h2>Article 7 — Obligations du locataire</h2>
+<div class="art"><div class="art-title">7.1 — Paiement du loyer et des charges</div>
+  <p>Le preneur est tenu de payer le loyer et les charges aux termes convenus. Tout retard de paiement peut entraîner l'application d'intérêts au taux légal en vigueur.</p></div>
+<div class="art"><div class="art-title">7.2 — Usage de l'emplacement</div>
+  <p>L'emplacement est réservé au stationnement de véhicules à moteur. Tout stockage de marchandises, dépôt de matériaux, installation ou activité autre que le stationnement est strictement interdit. Le preneur est responsable des dommages causés à l'emplacement ou aux parties communes.</p></div>
+<div class="art"><div class="art-title">7.3 — Entretien courant</div>
+  <p>Le preneur assure le maintien en propreté de son emplacement. Il ne peut effectuer aucune transformation sans accord écrit préalable du bailleur.</p></div>
+
+<h2>Article 8 — Préavis et résiliation</h2>
+<div class="art"><div class="art-title">8.1 — Résiliation</div>
+  <p>Chaque partie peut mettre fin au présent contrat avec un préavis d'un (1) mois, notifié par lettre recommandée avec accusé de réception ou remise en main propre contre récépissé. En cas de non-paiement du loyer à son terme, le bailleur peut résilier le contrat après mise en demeure restée sans effet pendant 15 jours.</p></div>
+{% else %}
+
+<h2>Article 2 — Désignation du logement</h2>
+<div class="grid3">
+  <div class="field" style="grid-column:span 3"><label>Adresse complète</label><span>{{ loc['adresse_complete'] or '—' }}</span></div>
+  <div class="field"><label>Type de logement</label><span>{{ loc['type_lot'] or '—' }}</span></div>
+  <div class="field"><label>Régime locatif</label><span>{{ loc['regime_location'] or '—' }}</span></div>
+  <div class="field"><label>Surface habitable (loi Carrez)</label>
+    <span>{% if loc['surface_m2'] and loc['surface_m2'] > 0 %}{{ loc['surface_m2']|nombre_fr(utiles=True) }}&nbsp;m²{% else %}Non renseignée{% endif %}</span>
+  </div>
+</div>
+{% if loc['dpe_classe'] %}
+<div class="notice">
+  <strong>Diagnostic de Performance Énergétique (DPE)</strong> : classe <strong>{{ loc['dpe_classe'] }}</strong>
+  {% if loc['dpe_classe'] == 'G' %} — <span style="color:#842029">⚠ Passoire thermique. Interdiction de location depuis le 01/01/2025 (loi Élan).</span>
+  {% elif loc['dpe_classe'] == 'F' %} — <span style="color:#842029">⚠ Interdiction de (re)location dès le 01/01/2028 (loi Élan).</span>
+  {% elif loc['dpe_classe'] == 'E' %} — <span style="color:#856404">Interdiction de (re)location dès le 01/01/2034 (loi Élan).</span>
+  {% endif %}
+  Le DDT complet (DPE, ERP, plomb, amiante…) est annexé au présent contrat.
+</div>
+{% endif %}
+{% if loc['zone_tendue'] %}
+<div class="notice">
+  <strong>Zone tendue (loi du 6 juillet 1989, art. 17 et 18)</strong> : l'évolution du loyer à la relocation et au renouvellement du bail est encadrée.
+</div>
+{% endif %}
+<p style="font-size:.82em;color:#555;margin-top:.5em">
+  Le logement est destiné à l'usage exclusif d'habitation principale du locataire.
+  Il est loué avec les équipements et installations mentionnés dans l'état des lieux d'entrée annexé au présent contrat.
+</p>
+
+
+<h2>Article 3 — Durée du contrat</h2>
+<div class="grid3">
+  <div class="field"><label>Date de prise d'effet</label><span>{{ loc['date_entree_bail'] or '—' }}</span></div>
+  <div class="field"><label>Date d'expiration initiale</label><span>{{ loc['date_expiration_bail'] or 'Voir texte ci-dessous' }}</span></div>
+  <div class="field"><label>Révision IRL — trimestre de référence</label><span>{{ loc['trimestre_irl_ref'] or 'Non défini' }}</span></div>
+</div>
+<div class="art"><div class="art-title"></div>
+  <p>
+  {% if loc['regime_location'] == 'Meublé' %}
+    Le présent bail est conclu pour une durée d'<strong>un (1) an</strong> à compter de la date de prise d'effet,
+    conformément à l'article 25-7 de la loi du 6 juillet 1989. À l'échéance, il est renouvelé par tacite reconduction
+    pour des périodes successives d'un an, sauf congé donné dans les formes légales.
+  {% else %}
+    Le présent bail est conclu pour une durée de <strong>trois (3) ans</strong> à compter de la date de prise d'effet,
+    conformément à l'article 10 de la loi du 6 juillet 1989. À l'échéance, il est renouvelé par tacite reconduction
+    pour des périodes successives de trois ans, sauf congé donné dans les formes légales.
+  {% endif %}
+  </p>
+</div>
+
+
+<h2>Article 4 — Conditions financières</h2>
+<table class="table">
+  <thead>
+    <tr><th style="width:65%">Désignation</th><th style="text-align:right">Montant mensuel (€)</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Loyer hors charges (loyer de base au bail)</td>
+      <td style="text-align:right"><strong>{{ (loc['loyer_hc_bail'] or 0)|montant_fr }}</strong></td>
+    </tr>
+    <tr>
+      <td>
+        {% if loc['type_charges'] == 'Forfait' %}Forfait de charges (non régularisable)
+        {% else %}Provision sur charges récupérables (régularisation annuelle){% endif %}
+      </td>
+      <td style="text-align:right">{{ (loc['charges_bail'] or 0)|montant_fr }}</td>
+    </tr>
+    <tr class="total">
+      <td>Total mensuel (loyer + charges)</td>
+      <td style="text-align:right">{{ ((loc['loyer_hc_bail'] or 0) + (loc['charges_bail'] or 0))|montant_fr }}</td>
+    </tr>
+  </tbody>
+</table>
+<div class="art"><p>
+  Le loyer est payable mensuellement, <strong>d'avance</strong>, au plus tard le <strong>5</strong> de chaque mois,
+  par virement bancaire ou tout autre moyen convenu entre les parties.
+  {% if loc['type_charges'] == 'Forfait' %}
+    Les charges sont fixées forfaitairement ; aucune régularisation ne sera effectuée (bail meublé, art. 25-10, 2°, loi 89-462).
+  {% else %}
+    Une régularisation annuelle des charges sera effectuée sur présentation des justificatifs,
+    un mois au moins avant la date de régularisation (art. 23 loi 89-462).
+  {% endif %}
+</p></div>
+<div class="art">
+  {% if clause_revision %}
+    <div class="art-title">{{ clause_revision[0] }}</div>
+      <p>{{ clause_revision[1] }}</p>
+  {% else %}
+    <div class="art-title">Révision annuelle du loyer (IRL)</div>
+    <p>Conformément à l'article 17-1 de la loi du 6 juillet 1989, le loyer sera révisé chaque année
+    à la date anniversaire du bail, sur la base de la variation de l'Indice de Référence des Loyers (IRL)
+    publié trimestriellement par l'INSEE.
+    L'indice de référence retenu est celui du <strong>{{ loc['trimestre_irl_ref'] or 'trimestre précisé au bail' }}</strong>.
+    Le bailleur dispose d'un délai d'<strong>un (1) an</strong> à compter de la date de révision pour en demander l'application ;
+    passé ce délai, le droit à révision est perdu pour l'année concernée (art. 17-1, I, alinéa 3, de la loi du 6 juillet 1989).
+    </p>
+  {% endif %}
+</div>
+
+
+<h2>Article 5 — Dépôt de garantie</h2>
+<div class="highlight">
+  <div class="grid3">
+    <div class="field"><label>Montant versé à l'entrée</label><span>{{ (loc['depot_garantie'] or 0)|montant_fr }}</span></div>
+    <div class="field"><label>Équivalent</label><span>{{ (loc['nb_mois_dg'] or 1)|nombre_fr(utiles=True) }} mois de loyer HC</span></div>
+    <div class="field"><label>Versé le</label><span>{{ loc['date_entree_bail'] or today }}</span></div>
+  </div>
+</div>
+<div class="art"><p>
+  Conformément à l'article 22 de la loi du 6 juillet 1989, le dépôt de garantie sera restitué
+  dans un délai d'<strong>un (1) mois</strong> suivant la remise des clés si l'état des lieux de sortie
+  est conforme à l'état des lieux d'entrée, ou dans un délai de <strong>deux (2) mois</strong>
+  en cas de dégradations constatées. Passé ce délai, le montant non restitué est majoré d'une pénalité
+  égale à 10 % du loyer mensuel HC par mois de retard commencé.
+</p></div>
+
+
+<h2>Article 6 — Obligations du bailleur</h2>
+<div class="art">
+  <div class="art-title">6.1 — Délivrance d'un logement décent</div>
+  <p>Le bailleur est tenu de délivrer au locataire un logement décent ne laissant pas apparaître
+  de risques manifestes pouvant porter atteinte à la sécurité physique ou à la santé (art. 6 loi 89-462,
+  décret n°2002-120 du 30 janvier 2002).</p>
+</div>
+<div class="art">
+  <div class="art-title">6.2 — Entretien et réparations</div>
+  <p>Le bailleur entretient les locaux en état de servir à l'usage prévu et y fait toutes les réparations,
+  autres que locatives, nécessaires à leur maintien en état et à leur entretien normal (art. 6 c loi 89-462).</p>
+</div>
+<div class="art">
+  <div class="art-title">6.3 — Jouissance paisible</div>
+  <p>Le bailleur garantit au locataire la jouissance paisible du logement et, sans préjudice
+  des dispositions de l'article 1721 du Code Civil, le garantit des vices ou défauts.</p>
+</div>
+
+
+<h2>Article 7 — Obligations du locataire</h2>
+<div class="art">
+  <div class="art-title">7.1 — Paiement du loyer et des charges</div>
+  <p>Le locataire est tenu de payer le loyer et les charges aux termes convenus (art. 7a loi 89-462).
+  Tout retard de paiement peut entraîner l'application d'intérêts au taux légal en vigueur,
+  sans préjudice des dispositions de la clause résolutoire.</p>
+</div>
+<div class="art">
+  <div class="art-title">7.2 — Assurance habitation obligatoire</div>
+  <p>Le locataire est tenu de souscrire <strong>avant la remise des clés</strong> une assurance
+  couvrant les risques locatifs (incendie, dégâts des eaux, explosion) et d'en justifier
+  annuellement auprès du bailleur (art. 7g loi 89-462).
+  À défaut, le bailleur peut contracter une assurance pour compte du locataire, dont la prime
+  sera remboursée par ce dernier.</p>
+</div>
+<div class="art">
+  <div class="art-title">7.3 — Entretien courant et réparations locatives</div>
+  <p>Le locataire assure l'entretien courant du logement et effectue les réparations locatives
+  telles que définies par le décret n°87-712 du 26 août 1987 (menus travaux, remplacement
+  d'ampoules, joints, etc.). Il doit user paisiblement des locaux et ne peut effectuer de travaux
+  de transformation sans accord écrit du bailleur.</p>
+</div>
+<div class="art">
+  <div class="art-title">7.4 — Usage exclusif d'habitation principale</div>
+  <p>Le logement est destiné à l'usage exclusif d'habitation principale du locataire.
+  Toute sous-location totale ou partielle est interdite sans accord écrit et préalable du bailleur.
+  Aucune activité commerciale, artisanale ou professionnelle ne peut y être exercée.</p>
+</div>
+{% if loc['regime_location'] == 'Meublé' %}
+<div class="art">
+  <div class="art-title">7.5 — Conservation du mobilier</div>
+  <p>Le locataire s'engage à conserver en bon état le mobilier et les équipements mis à sa disposition
+  selon l'inventaire annexé au présent contrat. Tout mobilier détérioré ou manquant lors de l'état
+  des lieux de sortie pourra être déduit du dépôt de garantie.</p>
+</div>
+{% endif %}
+
+
+<h2>Article 8 — Préavis et résiliation</h2>
+<div class="art">
+  <div class="art-title">8.1 — Congé donné par le bailleur</div>
+  <p>
+  {% if loc['regime_location'] == 'Meublé' %}
+    Le bailleur peut donner congé au moins <strong>trois (3) mois</strong> avant l'échéance du bail,
+    pour reprise du logement, vente ou motif légitime et sérieux (art. 25-8 loi 89-462).
+  {% else %}
+    Le bailleur peut donner congé au moins <strong>six (6) mois</strong> avant l'échéance du bail,
+    pour reprise du logement, vente ou motif légitime et sérieux (art. 15-I loi 89-462).
+  {% endif %}
+  Le congé est notifié par lettre recommandée avec accusé de réception, acte d'un commissaire de justice
+  ou remise en main propre contre récépissé.
+  </p>
+</div>
+<div class="art">
+  <div class="art-title">8.2 — Congé donné par le locataire</div>
+  <p>
+  Le locataire peut donner congé à tout moment, avec un préavis de
+  {% if loc['zone_tendue'] or loc['regime_location'] == 'Meublé' %}
+    <strong>un (1) mois</strong>
+    {% if loc['zone_tendue'] %} (zone tendue — art. 15 loi 89-462){% endif %}
+    {% if loc['regime_location'] == 'Meublé' %} (bail meublé — art. 25-8 loi 89-462){% endif %}
+  {% else %}
+    <strong>trois (3) mois</strong>
+    (réduit à 1 mois en cas de mutation professionnelle, perte d'emploi, motif de santé ou
+    sur un logement situé en zone tendue)
+  {% endif %}
+  , notifié par lettre recommandée avec accusé de réception (art. 15-I loi 89-462).
+  Le délai court à compter de la réception du courrier par le bailleur.
+  </p>
+</div>
+<div class="art">
+  <div class="art-title">8.3 — Clause résolutoire</div>
+  <p>À défaut de paiement du loyer ou des charges à leur terme, ou de versement du dépôt de garantie, la clause résolutoire ne produit effet que six semaines après un commandement de payer demeuré infructueux (deux mois pour un bail conclu avant le 29 juillet 2023) (art. 24, I, loi 89-462). En cas de non-souscription de l'assurance obligatoire, elle ne produit effet qu'un mois après un commandement demeuré infructueux (art. 7 g loi 89-462). Sa mise en œuvre reste soumise à la procédure légale et aux pouvoirs du juge.</p>
+</div>
+
+{% endif %}
+
+{% if loc['garant_nom'] %}
+
+<h2>Article 9 — Acte de cautionnement solidaire</h2>
+<div class="art"><p>
+  <strong>{{ loc['garant_nom'] }}</strong>{% if loc['garant_adresse'] %}, demeurant {{ loc['garant_adresse'] }}{% endif %},
+  se porte caution solidaire du locataire pour le paiement de l'ensemble des sommes dues
+  en vertu du présent bail (loyer, charges, réparations locatives, indemnités d'occupation),
+  jusqu'à restitution des clés par le locataire.
+  En qualité de caution solidaire, le garant renonce au bénéfice de discussion et de division
+  (art. 2305 et 2306 du Code civil).
+  Le garant, personne physique, appose lui-même, à peine de nullité, la mention prévue à l'article 2297
+  du Code civil : il s'engage à payer au bailleur ce que lui doit le locataire en cas de défaillance
+  de celui-ci, dans la limite d'un montant en principal et accessoires écrit en toutes lettres et en
+  chiffres ; s'il n'y reconnaît pas cette renonciation, il conserve les bénéfices de discussion et de division.
+</p></div>
+<div class="art"><p>
+  Le garant déclare avoir pris connaissance du présent contrat de bail, auquel il est annexé
+  une copie du présent acte de cautionnement. Il reconnaît avoir reçu communication de l'ensemble
+  des informations nécessaires à son engagement{% if not parking_seul %}, conformément à l'article 22-1 de la loi du 6 juillet 1989{% endif %}.
+</p></div>
+{% set art_suivant = 10 %}
+{% else %}
+{% set art_suivant = 9 %}
+{% endif %}
+
+
+<h2>Article {{ art_suivant }} — Clauses particulières</h2>
+<p style="font-size:.87em;color:#888;font-style:italic">Néant — aucune clause particulière au présent contrat.</p>
+{% if loc.get('co_titulaire_nom') %}
+<p style="font-size:.88em;line-height:1.5">
+  <strong>Clause de solidarité</strong> — Les co-titulaires du présent bail sont tenus solidairement
+  et indivisiblement de l'exécution de toutes les obligations résultant du bail, et notamment du
+  paiement du loyer et des charges. Cette solidarité subsiste en cas de congé donné par l'un des
+  co-titulaires, jusqu'à l'expiration du bail en cours, sauf accord contraire du bailleur.
+</p>
+{% endif %}
+
+
+<h2>Article {{ art_suivant + 1 }} — Annexes obligatoires</h2>
+<div class="art"><p>
+  Les documents suivants sont annexés au présent contrat et en font partie intégrante :
+</p></div>
+<ul style="font-size:.87em;line-height:1.8;margin-left:1.5em">
+  {% if parking_seul %}
+  <li>État des lieux d'entrée (description de l'emplacement, marques éventuelles)</li>
+  <li>Plan de situation de l'emplacement dans l'ensemble immobilier (si disponible)</li>
+  {% else %}
+  <li>État des lieux d'entrée contradictoire (décret n°2016-382 du 30 mars 2016)</li>
+  <li>Notice d'information relative aux droits et obligations des locataires et des bailleurs (arrêté du 29 mai 2015)</li>
+  <li>Dossier de Diagnostic Technique (DDT) : DPE, ERP, ERNMT, état de l'installation électrique/gaz, plomb, amiante (selon date de construction)</li>
+  {% endif %}
+  {% if loc['regime_location'] == 'Meublé' %}
+  <li>Inventaire et état du mobilier</li>
+  {% endif %}
+  {% if loc['garant_nom'] %}
+  <li>Acte de cautionnement solidaire — {{ loc['garant_nom'] }}</li>
+  {% endif %}
+  {% if loc['zone_tendue'] and not parking_seul %}
+  <li>Attestation d'encadrement des loyers (zone tendue)</li>
+  {% endif %}
+</ul>
+
+
+<div class="sig-section page-break">
+  <h2>Signatures</h2>
+  <p style="font-size:.83em;color:#555;margin-bottom:.5em">
+    Fait à _________________________________, le {{ today }}, en <strong>deux (2) exemplaires originaux</strong>
+    (un pour chaque partie), après lecture et approbation de chaque page.
+  </p>
+  <div class="sig-row">
+    <div>
+      <div class="sig-label"><strong>Le Bailleur</strong><br>{{ loc['nom_societe'] or '' }}<br>Représenté par {{ loc['representant_legal'] or '…' }}</div>
+      <div class="sig-box"></div>
+      <div style="font-size:.72em;color:#888;margin-top:.25em">Signature précédée de la mention « Lu et approuvé »</div>
+    </div>
+    <div>
+      <div class="sig-label"><strong>Le Locataire</strong><br>{{ loc['identite_complete'] }}<br>&nbsp;</div>
+      <div class="sig-box"></div>
+      <div style="font-size:.72em;color:#888;margin-top:.25em">Signature précédée de la mention « Lu et approuvé »</div>
+    </div>
+    {% if loc.get('co_titulaire_nom') %}
+    <div>
+      <div class="sig-label"><strong>Le Co-titulaire</strong><br>{{ loc['co_titulaire_nom'] }}<br>&nbsp;</div>
+      <div class="sig-box"></div>
+      <div style="font-size:.72em;color:#888;margin-top:.25em">Signature précédée de la mention « Lu et approuvé »</div>
+    </div>
+    {% endif %}
+  </div>
+  {% if loc['garant_nom'] %}
+  <div style="margin-top:1.8em">
+    <div class="sig-label"><strong>Le Garant (caution solidaire)</strong><br>{{ loc['garant_nom'] }}<br>&nbsp;</div>
+    <div class="sig-box" style="max-width:46%"></div>
+    <div style="font-size:.72em;color:#888;margin-top:.25em">Signature précédée de la mention « Lu et approuvé — bon pour caution solidaire »</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="mention">
+  {% if parking_seul %}Contrat soumis aux dispositions du Code Civil (art. 1714 et suivants). Pas de régime légal spécial : les parties sont libres de fixer les conditions du bail sous réserve de l'ordre public.
+  {% else %}
+  Contrat soumis à la loi n°89-462 du 6 juillet 1989 tendant à améliorer les rapports locatifs,
+  modifiée par la loi ALUR n°2014-366 du 24 mars 2014 et la loi ÉLAN n°2018-1021 du 23 novembre 2018.
+  Révision du loyer : art. 17-1. Dépôt de garantie : art. 22. Préavis : art. {{ '25-8' if loc['regime_location'] == 'Meublé' else '15' }}.
+  Réparations locatives : décret n°87-712 du 26 août 1987.
+  {% if loc['zone_tendue'] %}Zone tendue : art. 17 et 18.{% endif %}
+  {% endif %}
+  Document généré automatiquement par Gestion Locative — {{ today }}.
+</div>
+
+</body>
+</html>

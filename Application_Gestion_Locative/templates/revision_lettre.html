@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Lettre-Revision-IRL_{{ loc['id_locataire']|slug }}_{{ date_effet }}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:11pt; color:#1a1a1a; background:#fff; padding:2cm; }
+    .header { text-align:right; margin-bottom:2em; }
+    .header .bailleur { font-weight:700; font-size:1em; }
+    .header .adresse  { font-size:.88em; color:#444; line-height:1.6; }
+    .dest { margin-bottom:2.5em; }
+    .dest .locataire-nom  { font-weight:700; }
+    .dest .locataire-adr  { font-size:.88em; color:#444; line-height:1.6; }
+    .lieu-date { text-align:right; margin-bottom:2em; font-size:.9em; color:#555; }
+    .objet { font-weight:700; margin-bottom:1.5em; text-decoration:underline; font-size:.95em; }
+    .corps { line-height:1.8; font-size:.92em; }
+    .corps p { margin-bottom:.9em; }
+    .tableau { width:100%; border-collapse:collapse; margin:1.2em 0; font-size:.9em; }
+    .tableau th { background:#f4f6f9; padding:.5em .8em; text-align:left; font-size:.8em; text-transform:uppercase; }
+    .tableau td { padding:.5em .8em; border-bottom:1px solid #eee; }
+    .tableau .row-new td { font-weight:700; background:#f0fff4; }
+    .mention { font-size:.72em; color:#888; margin-top:3em; border-top:1px solid #eee; padding-top:.8em; line-height:1.5; }
+    .signature { margin-top:14pt; border-collapse:collapse; page-break-inside:avoid; }
+    .sig-label { font-size:.8em; color:#666; margin-bottom:.5em; }
+    .sig-box { border:1px solid #ddd; height:32pt; }
+    .authenticite { margin-top:10pt; padding-top:6pt; border-top:1px solid #ddd; page-break-inside:avoid; }
+    .notification { font-size:9pt; line-height:1.35; color:#333; }
+    @media print {
+      body { padding:1cm; }
+      .no-print { display:none; }
+      @page { margin:1.5cm; size:A4; }
+    }
+    {% if mode_pdf %}
+    @page { size:A4; margin:16mm 18mm; }
+    body { padding:0; font-size:10pt; }
+    .header { margin-bottom:12pt; }
+    .header .adresse, .dest .locataire-adr { line-height:1.3; }
+    .dest { margin-bottom:10pt; }
+    .lieu-date { margin-bottom:10pt; }
+    .objet { margin-bottom:10pt; font-size:10pt; }
+    .corps { line-height:1.35; font-size:10pt; }
+    .corps p { margin-bottom:6pt; }
+    .tableau { margin:8pt 0; font-size:9pt; }
+    .tableau th, .tableau td { padding:5pt 7pt; }
+    .mention, .footer-legal { font-size:7pt; margin-top:10pt; padding-top:5pt; line-height:1.3; }
+    .signature { margin-top:10pt; }
+    .no-print { display:none; }
+    {% endif %}
+  </style>
+</head>
+<body>
+
+{% if not mode_pdf %}<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  <a href="{{ url_for('revision_lettre_pdf', id_locataire=loc['id_locataire'], id_revision=id_revision_doc|default(none), ancien_loyer=ancien_loyer, nouveau_loyer=nouveau_loyer, variation_pct=variation_pct, irl_ref=irl_ref, irl_nouveau=irl_nouveau, trimestre_ref=trimestre_ref, trimestre_nouveau=trimestre_nouveau, indice=indice) }}"
+     style="padding:.5em 1.5em;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>
+  <button onclick="window.print()"
+          style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>
+  <a href="{{ url_for('revision_liste') }}"
+     style="padding:.5em 1.5em;margin-left:1em;border:1px solid #ddd;border-radius:6px;cursor:pointer;text-decoration:none;color:#333;font-size:1em;display:inline-block;">
+    ← Retour à la révision
+  </a>
+</div>
+
+{% endif %}
+
+
+<div class="header">
+  <div class="bailleur">{{ loc['nom_societe'] or '—' }}</div>
+  {% if loc['forme_juridique'] %}<div class="adresse">{{ loc['forme_juridique'] }}</div>{% endif %}
+  {% if loc['representant_legal'] %}<div class="adresse">Représentée par {{ loc['representant_legal'] }}</div>{% endif %}
+  {% if loc['adresse_siege'] %}<div class="adresse">{{ loc['adresse_siege'] }}</div>{% endif %}
+  {% if loc['siret'] %}<div class="adresse">SIRET : {{ loc['siret'] }}</div>{% endif %}
+</div>
+
+
+<div class="dest">
+  <div class="locataire-nom">{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}</div>
+  <div class="locataire-adr">{{ loc['adresse_complete'] or '—' }}</div>
+</div>
+
+
+<div class="lieu-date">
+  Le {{ today }}
+</div>
+
+
+<p class="objet">
+  {% if revision_manuelle %}Objet : Modification de loyer saisie manuellement — Date renseignée : {{ date_effet_label }}
+  {% else %}Objet : Révision annuelle du loyer — Indexation {{ indice }} — Effet au {% if not date_effet_exacte %}1<sup>er</sup> {% endif %}{{ date_effet_label }}{% endif %}
+</p>
+
+
+<div class="corps">
+  <p>Madame, Monsieur,</p>
+
+  {% if revision_manuelle %}
+  <p>Nous vous informons de la modification de loyer renseignée pour le bien situé au <strong>{{ loc['adresse_complete'] or '—' }}</strong>, selon les montants et la date enregistrés ci-dessous.</p>
+  <p>Cette restitution reprend une saisie manuelle. Elle ne constitue pas une vérification automatique du droit à réviser ni un calcul d’indexation certifié.</p>
+  {% else %}
+  <p>
+    Conformément au I de l'article 17-1 de la loi n° 89-462 du 6 juillet 1989 et à la clause d'indexation
+    prévue au bail d'habitation signé pour le bien situé au <strong>{{ loc['adresse_complete'] or '—' }}</strong>,
+    nous vous informons de la révision annuelle de votre loyer.
+  </p>
+
+  <p>
+    Cette révision est calculée en appliquant la variation de l'<strong>Indice de Référence des Loyers ({{ indice }})</strong>
+    publié par l'INSEE, selon la formule légale :<br>
+    <em style="font-size:.88em">Loyer révisé = Loyer actuel × (IRL du trimestre de référence nouveau ÷ IRL du trimestre de référence ancien)</em>
+  </p>
+
+  {% endif %}
+
+  
+  {% if not revision_manuelle and not mode_pdf and ancien_loyer and irl_ref and irl_nouveau %}
+  <p class="no-print" style="font-size:.82em;color:#555;background:#f4f6f9;padding:.6em .9em;border-radius:4px;">
+    <strong>Détail du calcul :</strong>
+    {{ ancien_loyer|montant_fr }} × ({{ irl_nouveau|nombre_fr }} ÷ {{ irl_ref|nombre_fr }})
+    = {{ nouveau_loyer|montant_fr }}
+    <span style="color:#888;">(cette ligne n'apparaît pas sur le courrier imprimé/PDF)</span>
+  </p>
+  {% endif %}
+
+  {% if serie_irl %}<p>Série INSEE {{ serie_irl }} — {{ territoire_irl }}</p>{% endif %}
+  {% if not revision_manuelle %}
+  <p class="notification"><strong>Date de demande enregistrée : {{ date_demande_label or 'non documentée dans cet historique' }}.</strong></p>
+  {% if not mode_pdf %}<p class="notification no-print"><strong>Traçabilité interne de cette révision (non imprimée)</strong><br>
+    Justificatif de notification : {{ source_notification or 'non documenté dans cette preuve historique' }}.</p>{% endif %}
+  {% endif %}
+  <table class="tableau">
+    <thead>
+      <tr>
+        <th>Désignation</th>
+        {% if not revision_manuelle %}<th style="text-align:right">Indice ({{ indice }})</th>{% endif %}
+        <th style="text-align:right">Loyer HC mensuel</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <strong>Loyer en cours</strong>
+          {% if not revision_manuelle and trimestre_ref %}<br><span style="font-size:.8em;color:#666">Indice de référence : {{ indice }}-{{ trimestre_ref }}</span>{% endif %}
+        </td>
+{% if not revision_manuelle %}        <td style="text-align:right">
+          {% if irl_ref %}{{ irl_ref|nombre_fr }}{% else %}<span style="font-size:.78em;color:#888">information non disponible</span>{% endif %}
+        </td>{% endif %}
+        <td style="text-align:right">
+          {% if ancien_loyer %}{{ ancien_loyer|montant_fr }}{% else %}<span style="font-size:.78em;color:#888">information non disponible</span>{% endif %}
+        </td>
+      </tr>
+      <tr class="row-new">
+        <td>
+          <strong>Loyer révisé</strong>
+          {% if not revision_manuelle and trimestre_nouveau %}<br><span style="font-size:.8em;color:#1a6644">Nouvel indice : {{ indice }}-{{ trimestre_nouveau }}</span>{% endif %}
+        </td>
+{% if not revision_manuelle %}        <td style="text-align:right">
+          {% if irl_nouveau %}{{ irl_nouveau|nombre_fr }}{% else %}<span style="font-size:.78em;color:#888">information non disponible</span>{% endif %}
+        </td>{% endif %}
+        <td style="text-align:right">
+          <strong>{{ nouveau_loyer|montant_fr }}</strong>
+        </td>
+      </tr>
+    </tbody>
+    <tfoot>
+      <tr style="background:#1a2035;color:#fff">
+        <td colspan="{{ 1 if revision_manuelle else 2 }}"><strong>Variation</strong></td>
+        <td style="text-align:right">
+          <strong>{% if variation_pct %}{{ variation_pct|nombre_fr(signe=True) }}&nbsp;%{% else %}<span style="font-size:.78em;font-weight:400">information non disponible</span>{% endif %}</strong>
+          {% if ancien_loyer and nouveau_loyer %}
+            {% set _ecart_loyer = nouveau_loyer - ancien_loyer %}
+            ({% if _ecart_loyer > 0 %}+{% endif %}{{ _ecart_loyer|montant_fr }})
+          {% endif %}
+        </td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <p>
+    {% if revision_manuelle %}La date de révision renseignée est le {% else %}Cette révision prend effet à compter du {% endif %}<strong>{% if not date_effet_exacte %}1<sup>er</sup> {% endif %}{{ date_effet_label }}</strong>.
+    {% if ancien_loyer %}
+    {% if not revision_manuelle %}Votre loyer mensuel hors charges passera donc de <strong>{{ ancien_loyer|montant_fr }}</strong>
+    à <strong>{{ nouveau_loyer|montant_fr }}</strong> à partir de cette date.{% else %}Loyer mensuel hors charges enregistré : <strong>{{ ancien_loyer|montant_fr }}</strong> avant, <strong>{{ nouveau_loyer|montant_fr }}</strong> après.{% endif %}
+    {% endif %}
+    Le montant de vos charges ne change pas à ce stade.
+  </p>
+
+  <p>
+    Nous vous remercions de prendre bonne note de cette révision et restons à votre disposition
+    pour tout renseignement complémentaire.
+  </p>
+
+  <p>Veuillez agréer, Madame, Monsieur, l'expression de nos salutations distinguées.</p>
+</div>
+
+
+<table class="signature" width="100%"><tr>
+  <td width="48%" valign="top">
+    <div class="sig-label">{{ loc['nom_societe'] or 'Le Bailleur' }}<br>{{ loc['representant_legal'] or '' }}</div>
+    <div class="sig-box"></div>
+  </td>
+  <td width="52%" valign="top" style="font-size:8pt;color:#555;padding-left:16pt;">
+    <strong>Rappel des termes du bail</strong><br>
+    Locataire : {{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}<br>
+    Bien : {{ loc['adresse_complete'] or '—' }}<br>
+    {% if loc['date_entree_bail'] %}Entrée dans les lieux : {{ loc['date_entree_bail'] }}<br>{% endif %}
+    {% if loc['date_derniere_revision'] %}Dernière révision : {{ loc['date_derniere_revision'] }}{% endif %}
+  </td>
+</tr></table>
+
+{% if not revision_manuelle %}<div class="mention">
+  Référence légale : <a href="https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000043977085">article 17-1, I, de la loi n° 89-462 du 6 juillet 1989</a> (Légifrance). Indice de Référence des Loyers publié par l'INSEE.
+  Document généré le {{ today }}.
+</div>{% else %}<div class="footer-legal">Saisie manuelle — date et montants enregistrés. Document généré le {{ today }}.</div>{% endif %}
+
+
+{% if qr_base64 %}
+<table class="authenticite" width="100%"><tr>
+  <td width="70pt" valign="top"><img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité" width="80" height="80" /></td>
+  <td valign="middle" style="font-size:7pt;color:#666;line-height:1.3;">
+    <strong>Document authentifié</strong><br>
+    Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+    Code de vérification : {{ code_verification or 'non disponible' }}<br>
+    ID : Rev-{{ date_effet }} - {{ today }}
+  </td>
+</tr></table>
+{% endif %}
+</body>
+</html>

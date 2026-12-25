@@ -1,0 +1,392 @@
+
+
+{% macro fmt_eur(centimes) -%}
+  {%- if centimes is none -%}0,00 €
+  {%- else -%}{{ '{:,.2f}'.format((centimes|int) / 100).replace(',', ' ').replace('.', ',') }} €
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro section_vide() -%}
+  {% if alertes.erreur_technique %}
+    <div class="alert alert-warning mb-0 py-2">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      {{ alertes.message_technique or 'Calcul des alertes indisponible — à vérifier.' }}
+    </div>
+  {% else %}
+    <div class="alert alert-success mb-0 py-2">
+      <i class="bi bi-check-circle me-1"></i> Aucune alerte
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+
+{% macro mention_total_section(cle) -%}
+  {% set n = alertes[cle]|length %}
+  {% set total = fmt_eur(alertes.totaux_centimes.get(cle, 0)) %}
+  <div class="text-muted small mt-2" data-testid="alertes-total-{{ cle }}">
+    {% if n > 50 %}
+      50 lignes affichées sur {{ n }} — total complet : <strong>{{ total }}</strong>
+    {% else %}
+      Total : <strong>{{ total }}</strong>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="{{ action_form or url_for('comptabilite.hub_comptabilite') }}" class="row g-2 align-items-end">
+      <input type="hidden" name="onglet" value="a-verifier">
+      <div class="col-md-4">
+        <label class="form-label small mb-1">Société (optionnelle)</label>
+        {% if carte_interne and vc05_societe_fixe %}<input type="hidden" name="id_societe" value="{{ vc05_societe.id_societe }}"><span class="form-control-plaintext py-0">{{ vc05_societe.nom_societe or vc05_societe.id_societe }}</span>{% else %}<select name="id_societe" class="form-select form-select-sm">
+          <option value="">— Toutes les entités —</option>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>
+              {{ s.nom_societe }}
+            </option>
+          {% endfor %}
+        </select>{% endif %}
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1">Année</label>
+        <select name="annee" class="form-select form-select-sm">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a == filtre_annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-funnel me-1"></i>Appliquer
+        </button>
+      </div>
+      <div class="col-12 col-md-auto ms-md-auto">
+        <a href="{{ url_for('comptabilite.rapprochements_liste') }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-left-right me-1"></i>Voir tous les rapprochements en détail
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if alertes.erreur_technique %}
+<div class="alert alert-warning mb-3">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  {{ alertes.message_technique or 'Calcul des alertes indisponible — à vérifier.' }}
+</div>
+{% endif %}
+
+
+<div class="card mb-3 border-danger">
+  <div class="card-header bg-danger bg-opacity-10">
+    <strong><i class="bi bi-exclamation-triangle me-1"></i> 1. Loyers non encaissés (échéance dépassée)</strong>
+    <span class="badge bg-danger ms-2">{{ alertes.loyers_non_encaisses|length }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if alertes.loyers_non_encaisses %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Mois</th>
+              <th>Locataire</th>
+              <th>Bien</th>
+              <th class="text-end">Attendu</th>
+              <th class="text-end">Encaissé</th>
+              <th class="text-end">Écart</th>
+              <th class="text-center">Retard (j)</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in alertes.loyers_non_encaisses[:50] %}
+              <tr>
+                <td>{{ a.mois_facturation }}</td>
+                <td>
+                  {% if a.id_locataire %}
+                    <a href="{{ url_for('locataires_modifier', id_locataire=a.id_locataire) }}">{{ a.locataire }}</a>
+                  {% else %}{{ a.locataire }}{% endif %}
+                </td>
+                <td>
+                  {% if a.id_bien %}
+                    <a href="{{ url_for('biens_modifier', id_bien=a.id_bien) }}">{{ a.bien }}</a>
+                  {% else %}{{ a.bien }}{% endif %}
+                </td>
+                <td class="text-end">{{ fmt_eur(a.montant_attendu_centimes) }}</td>
+                <td class="text-end">{{ fmt_eur(a.montant_encaisse_centimes) }}</td>
+                <td class="text-end text-danger">{{ fmt_eur(a.ecart_centimes) }}</td>
+                <td class="text-center">
+                  <span class="badge {% if a.jours_retard > 60 %}bg-danger{% elif a.jours_retard > 30 %}bg-warning{% else %}bg-secondary{% endif %}">
+                    {{ a.jours_retard }}
+                  </span>
+                </td>
+                <td>
+                  <a href="{{ url_for('flux_liste') }}" class="btn btn-sm btn-outline-primary"
+                     title="Ouvrir la liste des flux">
+                    <i class="bi bi-link-45deg"></i> Voir
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {{ mention_total_section('loyers_non_encaisses') }}
+        {% if alertes.loyers_non_encaisses|length > 50 %}
+          <div class="text-muted small">
+            <a href="{{ url_for('flux_liste') }}">Voir tout</a>
+          </div>
+        {% endif %}
+      </div>
+    {% else %}{{ section_vide() }}{% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3 border-warning">
+  <div class="card-header bg-warning bg-opacity-10">
+    <strong><i class="bi bi-arrow-left-right me-1"></i> 2. Paiements à vérifier</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ alertes.flux_non_rapproches|length }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if alertes.flux_non_rapproches %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Mois</th>
+              <th>Locataire</th>
+              <th>Bien</th>
+              <th class="text-end">Montant</th>
+              <th>Encaissé le</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in alertes.flux_non_rapproches[:50] %}
+              <tr>
+                <td>{{ a.mois_facturation }}</td>
+                <td>
+                  {% if a.id_locataire %}
+                    <a href="{{ url_for('locataires_modifier', id_locataire=a.id_locataire) }}">{{ a.locataire }}</a>
+                  {% else %}{{ a.locataire }}{% endif %}
+                </td>
+                <td>
+                  {% if a.id_bien %}
+                    <a href="{{ url_for('biens_modifier', id_bien=a.id_bien) }}">{{ a.bien }}</a>
+                  {% else %}{{ a.bien }}{% endif %}
+                </td>
+                <td class="text-end">{{ fmt_eur(a.montant_centimes) }}</td>
+                <td>{{ a.date_encaissement }}</td>
+                <td>
+                  <a href="{{ url_for('comptabilite.rapprochement_generique_vue',
+                                       type_origine='flux_loyer_attendu',
+                                       id_origine=a.id_flux) }}"
+                     class="btn btn-sm btn-outline-primary"
+                     title="Rapprocher ce flux">
+                    <i class="bi bi-link-45deg"></i> Rapprocher
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {{ mention_total_section('flux_non_rapproches') }}
+      </div>
+    {% else %}{{ section_vide() }}{% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3 border-warning">
+  <div class="card-header bg-warning bg-opacity-10">
+    <strong><i class="bi bi-file-earmark-x me-1"></i> 3. Régularisations sans décompte syndic attaché</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ alertes.regul_sans_justificatif|length }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if alertes.regul_sans_justificatif %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Année</th>
+              <th>Locataire</th>
+              <th>Bien</th>
+              <th>Syndic</th>
+              <th class="text-end">Écart</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in alertes.regul_sans_justificatif[:50] %}
+              <tr>
+                <td>{{ a.annee }}</td>
+                <td>
+                  {% if a.id_locataire %}
+                    <a href="{{ url_for('locataires_modifier', id_locataire=a.id_locataire) }}">{{ a.locataire }}</a>
+                  {% else %}{{ a.locataire }}{% endif %}
+                </td>
+                <td>
+                  {% if a.id_bien %}
+                    <a href="{{ url_for('biens_modifier', id_bien=a.id_bien) }}">{{ a.bien }}</a>
+                  {% else %}{{ a.bien }}{% endif %}
+                </td>
+                <td>
+                  {% if a.id_syndic %}
+                    <a href="{{ url_for('syndics.syndic_detail', id_syndic=a.id_syndic) }}">{{ a.syndic }}</a>
+                  {% else %}—{% endif %}
+                </td>
+                <td class="text-end">{{ fmt_eur(a.ecart_centimes) }}</td>
+                <td>
+                  <a href="{{ url_for('comptabilite.rapprochement_generique_vue',
+                                       type_origine='regularisation',
+                                       id_origine=a.id_reg) }}"
+                     class="btn btn-sm btn-outline-primary"
+                     title="Ouvrir la régularisation">
+                    <i class="bi bi-link-45deg"></i> Ouvrir
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {{ mention_total_section('regul_sans_justificatif') }}
+      </div>
+    {% else %}{{ section_vide() }}{% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3 border-warning">
+  <div class="card-header bg-warning bg-opacity-10">
+    <strong><i class="bi bi-receipt-cutoff me-1"></i> 4. Paiements aux tiers sans document</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ alertes.paiements_tiers_sans_document|length }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if alertes.paiements_tiers_sans_document %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Type</th>
+              <th>Date</th>
+              <th>Tiers</th>
+              <th>Bien</th>
+              <th class="text-end">Montant</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in alertes.paiements_tiers_sans_document[:50] %}
+              <tr>
+                <td>
+                  {% if a.type_paiement == 'versement_gestionnaire' %}
+                    <span class="badge bg-info text-dark">Gestionnaire</span>
+                  {% elif a.type_paiement == 'paiement_syndic' %}
+                    <span class="badge bg-secondary">Syndic</span>
+                  {% elif a.type_paiement == 'expert_comptable' %}
+                    <span class="badge bg-primary">Expert-comptable</span>
+                  {% elif a.type_paiement == 'logiciel' %}
+                    <span class="badge bg-dark">Logiciel</span>
+                  {% elif a.type_paiement == 'organisme_agree' %}
+                    <span class="badge bg-success">CGA</span>
+                  {% elif a.type_paiement == 'bien_cygnus' %}
+                    <span class="badge bg-warning text-dark">Copropriété sans décompte du syndic</span>
+                  {% else %}
+                    <span class="badge bg-light text-dark border">{{ a.libelle_type or 'A categoriser' }}</span>
+                  {% endif %}
+                </td>
+                <td>{{ a.date }}</td>
+                <td>
+                  {% if a.type_paiement == 'versement_gestionnaire' and a.id_tiers %}
+                    <a href="{{ url_for('gestionnaires.gestionnaire_detail', id_gestionnaire=a.id_tiers) }}">{{ a.tiers }}</a>
+                  {% else %}{{ a.tiers }}{% endif %}
+                </td>
+                <td>
+                  {% if a.id_bien %}
+                    <a href="{{ url_for('biens_modifier', id_bien=a.id_bien) }}">{{ a.bien }}</a>
+                  {% else %}{{ a.bien }}{% endif %}
+                </td>
+                <td class="text-end">{{ fmt_eur(a.montant_centimes) }}</td>
+                <td>
+                  {% if a.type_paiement == 'versement_gestionnaire' %}
+                    <a href="{{ url_for('comptabilite.rapprochement_generique_vue',
+                                         type_origine='honoraires_gestionnaire',
+                                         id_origine=a.id_paiement) }}"
+                       class="btn btn-sm btn-outline-primary">
+                      <i class="bi bi-link-45deg"></i> Ouvrir
+                    </a>
+                  {% elif a.type_paiement == 'paiement_syndic' %}
+                    <a href="{{ url_for('comptabilite.rapprochement_generique_vue',
+                                         type_origine='appel_fonds_syndic',
+                                         id_origine=a.id_paiement) }}"
+                       class="btn btn-sm btn-outline-primary">
+                      <i class="bi bi-link-45deg"></i> Ouvrir
+                    </a>
+                  {% else %}
+                    <a href="{{ url_for('depenses.depense_modifier', id_depense=a.id_depense or a.id_paiement) }}"
+                       class="btn btn-sm btn-outline-secondary">
+                      <i class="bi bi-pencil-square"></i> Classer
+                    </a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {{ mention_total_section('paiements_tiers_sans_document') }}
+      </div>
+    {% else %}{{ section_vide() }}{% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3 border-warning">
+  <div class="card-header bg-warning bg-opacity-10">
+    <strong><i class="bi bi-exclamation-diamond me-1"></i> 5. Écarts de montant (≥ 5%)</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ alertes.ecarts_de_montant|length }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if alertes.ecarts_de_montant %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Type origine</th>
+              <th>ID origine</th>
+              <th>Type flux</th>
+              <th class="text-end">Attendu</th>
+              <th class="text-end">Rapproché</th>
+              <th class="text-end">Écart</th>
+              <th class="text-end">% écart</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in alertes.ecarts_de_montant[:50] %}
+              <tr>
+                <td><code>{{ a.type_origine|libelle_type_origine_rapprochement }}</code></td>
+                <td><code>{{ a.id_origine }}</code></td>
+                <td><code>{{ a.type_flux }}</code></td>
+                <td class="text-end">{{ fmt_eur(a.montant_attendu_centimes) }}</td>
+                <td class="text-end">{{ fmt_eur(a.montant_rapproche_centimes) }}</td>
+                <td class="text-end text-danger">{{ fmt_eur(a.ecart_centimes) }}</td>
+                <td class="text-end">{{ '{:.1f}'.format(a.ecart_pct * 100) }} %</td>
+                <td><span class="badge bg-secondary">{{ a.statut|libelle_statut_rapprochement }}</span></td>
+                <td>
+                  <a href="{{ url_for('comptabilite.rapprochement_generique_vue',
+                                       type_origine=a.type_origine,
+                                       id_origine=a.id_origine) }}"
+                     class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-link-45deg"></i> Ouvrir
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {{ mention_total_section('ecarts_de_montant') }}
+      </div>
+    {% else %}{{ section_vide() }}{% endif %}
+  </div>
+</div>

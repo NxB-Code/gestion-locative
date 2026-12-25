@@ -1,0 +1,69 @@
+.layout-carte-interne .main-content { margin:0; padding:1rem; }
+.layout-carte-interne .fiche-contexte { border-bottom:1px solid var(--gl-border); padding:0 0 .8rem; margin-bottom:1rem; }
+.layout-carte-interne .fiche-chemin { color:var(--gl-text-muted); font-size:.82rem; margin:0 0 .35rem; }
+.layout-carte-interne .fiche-entete { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
+.layout-carte-interne .fiche-entete h1 { font-size:1.25rem; margin:0; line-height:1.4; }
+.layout-carte-interne .fiche-periode { font-size:.85rem; padding:.2rem .5rem; background:var(--gl-surface-2); border-radius:4px; }
+.layout-carte-interne .fiche-retour { display:inline-block; margin-top:.5rem; font-size:.85rem; }
+.layout-carte-interne .fiche-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin:.75rem 0; }
+.layout-carte-interne .fiche-resume { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:.75rem; margin:.75rem 0; }
+.layout-carte-interne details.fiche-section { border:1px solid var(--gl-border); border-radius:6px; padding:.75rem; margin:.75rem 0; }
+.layout-carte-interne details.fiche-section > summary { cursor:pointer; font-weight:500; }
+.layout-carte-interne details.fiche-section[open] > summary { margin-bottom:.75rem; }
+.carto-detail-inline--contextuel #carto-detail-title, .carto-detail-inline--contextuel #carto-detail-type,
+.carto-detail-inline--contextuel .carto-detail-retour { display:none; }
+.carto-detail-inline--contextuel .carto-fiche-retour[hidden] { display:none; }
+@media (max-width:600px) { .layout-carte-interne .main-content { padding:.75rem; } }
+.layout-carte-interne .ux-formulaire { width:100%; max-width:none!important; border-color:var(--gl-border); box-shadow:none; }
+.layout-carte-interne .ux-formulaire .card-body { padding:1rem; }
+.layout-carte-interne .ux-formulaire > .col-lg-6 { width:100%; }
+.layout-carte-interne .ux-formulaire .form-label { font-size:.88rem; font-weight:600; }
+.layout-carte-interne .ux-formulaire .accordion-button { background:var(--gl-surface-2)!important; color:var(--gl-text)!important; font-weight:600; padding:.9rem 1rem; }
+.layout-carte-interne .ux-formulaire .accordion-item { border-color:var(--gl-border); }
+.layout-carte-interne .ux-form-actions { display:flex; flex-wrap:wrap; gap:.6rem; padding-top:1rem; border-top:1px solid var(--gl-border); margin-top:1rem; }
+.layout-carte-interne .ux-document-context { padding:.85rem 1rem; background:var(--gl-surface-2); border:1px solid var(--gl-border); border-radius:8px; margin-bottom:1rem; color:var(--gl-text); }
+.layout-carte-interne .ux-formulaire input[readonly] { background:var(--gl-surface-2)!important; color:var(--gl-text); }
+.layout-carte-interne [data-testid="flux-table-contextuelle"] { max-width:100%; overflow-x:auto; border:1px solid var(--gl-border); border-radius:8px; }
+.layout-carte-interne [data-testid="flux-table-contextuelle"] table { margin-bottom:0; }
+.layout-carte-interne [data-testid="flux-table-contextuelle"] th,
+.layout-carte-interne [data-testid="flux-table-contextuelle"] td:first-child { white-space:nowrap; }
+.layout-carte-interne [data-testid="flux-table-contextuelle"] td,
+.layout-carte-interne [data-testid="flux-table-contextuelle"] th { padding:.7rem .65rem; }
+.layout-carte-interne [data-testid="flux-table-contextuelle"] td:last-child { min-width:230px; }
+.layout-carte-interne [data-testid="flux-table-contextuelle"]:focus-visible { outline:2px solid var(--gl-link); outline-offset:2px; }
+.ux-tri-prefix, .ux-cell-label { display:none; }
+@media (max-width:820px) {
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] { border:0; overflow:visible; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] table,
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] thead,
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] tbody { display:block; width:100%; }
+  .layout-carte-interne .ux-tri-prefix { display:block; caption-side:top; font-size:.78rem; color:var(--gl-text-muted); padding:.4rem 0; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] thead tr { display:flex; flex-wrap:wrap; gap:.35rem; margin-bottom:.8rem; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] th { border:1px solid var(--gl-border); border-radius:5px; font-size:.75rem; padding:.4rem .6rem; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] .ux-entete-secondaire { display:none; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] tbody tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.2rem; border:1px solid var(--gl-border); border-radius:9px; padding:.65rem; margin-bottom:.75rem; background:var(--gl-surface); }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] td { display:block; border:0; padding:.4rem .25rem; box-shadow:none; text-align:left!important; min-width:0; }
+  .layout-carte-interne .ux-cell-label { display:block; color:var(--gl-text-muted); font-size:.7rem; font-weight:400; margin-bottom:.15rem; }
+  .layout-carte-interne .ux-flux-mois,
+  .layout-carte-interne .ux-flux-dossier,
+  .layout-carte-interne .ux-flux-statut,
+  .layout-carte-interne .ux-flux-actions,
+  .layout-carte-interne .ux-flux-vide { grid-column:1 / -1; }
+  .layout-carte-interne .ux-flux-mois { font-weight:700; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] .ux-flux-montant { font-size:.85rem; }
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] .ux-flux-actions { min-width:0; border-top:1px solid var(--gl-border); padding-top:.6rem; }
+}
+@media (max-width:380px) {
+  .layout-carte-interne [data-testid="flux-table-contextuelle"] tbody tr { grid-template-columns:minmax(0,1fr); }
+  .layout-carte-interne .ux-flux-montant .ux-cell-label { display:inline-block; min-width:5rem; }
+}
+.layout-carte-interne .card.ux-formulaire { container-type:inline-size; }
+.layout-carte-interne .card.ux-formulaire form > .row > .col-md-6,
+.layout-carte-interne .card.ux-formulaire form > .row > .col-md-4 { flex:0 0 auto; width:100%; }
+@container (min-width:480px) {
+  .layout-carte-interne .card.ux-formulaire form > .row > .col-md-6,
+  .layout-carte-interne .card.ux-formulaire form > .row > .col-md-4 { width:50%; }
+}
+@container (min-width:600px) {
+  .layout-carte-interne .card.ux-formulaire form > .row > .col-md-4 { width:33.333333%; }
+}

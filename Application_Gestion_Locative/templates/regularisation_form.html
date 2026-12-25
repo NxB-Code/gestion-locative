@@ -1,0 +1,1229 @@
+{% extends 'base.html' %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Nouvelle régularisation{% endblock %}
+{% block page_title %}Régularisation des charges{% endblock %}
+{% block content %}
+<div class="card" style="max-width:860px">
+  <div class="card-body">
+    {% if carte_interne %}<details class="fiche-section mb-3"><summary>Rappel sur le décompte de charges</summary>{% endif %}
+<div class="alert alert-info py-2 small mb-3">
+      <i class="bi bi-info-circle me-1"></i>
+      Comparez les charges provisionnelles payées avec les charges réelles de l'année.
+      <strong>Obligation légale (Art. 23 loi 89-462) :</strong> le décompte doit être envoyé
+      au moins <strong>un mois calendaire avant la régularisation</strong>.
+    </div>
+{% if carte_interne %}</details>{% endif %}
+    {% include '_liens_issue_sans_regularisation.html' %}
+    
+    {% if saisie_archivee %}
+    <div class="alert alert-warning py-2 small mb-3"
+         data-testid="regularisation-form-archivee">
+      <i class="bi bi-archive me-1"></i>
+      <strong>Cette régularisation est archivée{% if saisie_date_archive %}
+      depuis le {{ saisie_date_archive }}{% endif %}.</strong>
+      Elle n'apparaît plus dans la liste. Les valeurs ci-dessous sont les
+      siennes : si vous les enregistrez, elle sera
+      <strong>réactivée</strong> et reparaîtra —
+      
+      y compris dans vos <strong>exports</strong> et dans le calcul de la
+      <strong>réintégration des provisions de copropriété</strong>
+      (déclaration 2072, ligne 14).
+    </div>
+    {% endif %}
+    
+    {% if tiers_hors_liste %}
+    <div class="alert alert-warning py-2 small mb-3"
+         data-testid="regularisation-form-tiers-hors-liste">
+      <i class="bi bi-person-dash me-1"></i>
+      {% for t in tiers_hors_liste %}
+        
+        {% if not loop.first %}<br>{% endif %}
+        <strong>Le {{ t['libelle'] }} « {{ t['nom'] }} » ne figure plus dans la
+        liste de choix.</strong>
+        
+        {% if t['recuperable'] and saisie and (saisie.get(t['cle']) or '') == t['id'] %}
+          Il reste sélectionné ci-dessous et sera <strong>conservé</strong> si vous
+          enregistrez tel quel. Mais si vous le remplacez, ou si vous laissez
+          « — Aucun — », il sera <strong>détaché définitivement</strong> de cette
+          régularisation, qui disparaîtra alors de la liste des régularisations
+          filtrée par ce {{ t['libelle'] }}.
+          
+        {% elif t['recuperable'] %}
+          <strong>Il a déjà été retiré de votre saisie en cours</strong> : le
+          sélecteur ci-dessous ne le porte plus. Enregistrer maintenant le
+          détacherait de cette régularisation. Re-choisissez-le dans la liste
+          (il y figure, marqué « hors liste ») si vous voulez le conserver.
+        {% else %}
+          Il a été supprimé du référentiel : il ne peut pas être conservé, et il
+          sera <strong>détaché à l'enregistrement</strong>.
+        {% endif %}
+        Cause : {{ t['phrase'] }}
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="{{ url_for('locatif.regularisation_ajouter') }}" enctype="multipart/form-data" onsubmit="syncChargesPreCalculee()" data-nav-formulaire="regularisation-charges" data-carte-formulaire="regularisation_form-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}"{% if 'retour_liste' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>{% endif %}
+    {% include '_retour_carte.html' %}
+    
+    <input type="hidden" name="vc02_ventilation_serveur" data-carte-resynchroniser value='{{ {"rejouer": vc02_rejouer_ventilation, "lignes": lignes_existantes|default([]), "locataire": ventilation_loc|default(''), "annee": ventilation_annee|default('')}|tojson }}'>
+<input type="hidden" name="ventilation_geree" value="1"{% if 'ventilation_geree' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"{% if 'csrf_token' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+<input type="hidden" name="gemma_propositions_json" id="gemma_propositions_json" value=""{% if 'gemma_propositions_json' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+
+<input type="hidden" name="saisie_source_loc" value="{{ saisie_source_loc|default('') }}"{% if 'saisie_source_loc' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+<input type="hidden" name="saisie_source_annee" value="{{ saisie_source_annee|default('') }}"{% if 'saisie_source_annee' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+
+<input type="hidden" name="id_syndic_charge" value="{{ id_syndic_charge|default('') }}"{% if 'id_syndic_charge' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+<input type="hidden" name="id_gestionnaire_charge" value="{{ id_gestionnaire_charge|default('') }}"{% if 'id_gestionnaire_charge' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+
+<input type="hidden" name="fiche_vide_signalee" value="{{ fiche_vide_signalee|default('') }}"{% if 'fiche_vide_signalee' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+
+
+<input type="hidden" name="charges_pre_calculee" id="charges_pre_calculee" value="{{ charges_pre_recalcul }}"{% if 'charges_pre_calculee' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+      <div id="phrases_annee">{% for phrase in phrases_annee|default([]) %}<div class="alert alert-info py-2" data-testid="phrase-annee">{{ phrase }}</div>{% endfor %}</div>
+      <div class="row g-3">
+        {% if carte_interne and vc02_cibles.get('id_locataire') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_locataire') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label class="form-label fw-semibold">Locataire *</label>
+          <select name="id_locataire" id="locataire" class="form-select" required onchange="chargesAuto(); if (typeof viderVentilationSiAutreDossier === 'function') viderVentilationSiAutreDossier();"{% if 'id_locataire' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+            <option value="">— Choisir —</option>
+            {% for l in locataires %}
+              <option value="{{ l['id_locataire'] }}" {% if pre_loc==l['id_locataire'] %}selected{% endif %}>
+                {{ l['identite_complete'] }}
+                {% if l['statut_locataire'] == 'Sorti' %} (Sorti){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+{% if carte_interne and vc02_cibles.get('id_locataire') %}</details>{% endif %}
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Année *</label>
+          <select name="annee" id="annee" class="form-select" required onchange="chargesAuto(); if (typeof viderVentilationSiAutreDossier === 'function') viderVentilationSiAutreDossier(); majListeLocataires();"{% if 'annee' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+            {% if g.retour_carte %}<option value="">— Choisir une année —</option>{% endif %}
+            {% for a in annees %}
+              <option value="{{ a }}" {% if a==pre_annee %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+            
+            {% if pre_annee and pre_annee not in annees %}
+              <option value="{{ pre_annee }}" selected>{{ pre_annee }}</option>
+            {% endif %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Statut</label>
+          <select name="statut" id="statut_select" class="form-select"{% if 'statut' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+            
+            {% set statut_actuel = (saisie.get('statut') or '') if saisie else none %}
+            {% if statut_actuel is not none and statut_actuel not in ['A régulariser','Régularisé'] %}
+              <option value="{{ statut_actuel }}" selected>{{ statut_actuel or '(vide)' }} — valeur actuelle hors liste</option>
+            {% endif %}
+            {% for s in ['A régulariser','Régularisé'] %}
+              <option value="{{ s }}" {% if saisie and saisie.get('statut') == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Charges appelées (€)
+            <small class="text-muted">(calculé auto)</small>
+          </label>
+          
+          <input type="number" name="charges_appelees" id="ch_appelees" class="form-control" step="0.01"
+                 value="{{ charges_appelees_aff|default(charges_pre) }}" data-valeur-calculee="{{ charges_pre_recalcul }}" required
+                 {% if charges_gardees is defined and charges_gardees is not none and not gardees_a_la_main %}data-valeur-gardee="{{ '%.2f'|format(charges_gardees / 100) }}"{% endif %}
+                 oninput="calcEcart(); majConfirmationZero(); majBadgeModifieManuellement('ch_appelees')"{% if 'charges_appelees' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <div id="ch_appelees_badge" class="mt-1">
+            {% set lignes_ch_app = [] %}
+            {% for f in charges_pre_detail %}
+              {% set _ = lignes_ch_app.append(f.mois_facturation ~ " : " ~ (f.charges_appelees|montant_fr)) %}
+            {% endfor %}
+            {{ calc.badge_calcule('charges-appelees', libelle="Calculé automatiquement", lignes=lignes_ch_app,
+                                   formule="Somme des charges appelées sur les flux mensuels du locataire pour l'année sélectionnée.") }}
+          </div>
+          <div id="ch_appelees_modifie" class="mt-1 d-none">
+            <span class="badge bg-info text-dark"><i class="bi bi-pencil-square me-1"></i>Modifié manuellement</span>
+          </div>
+          <div class="small text-warning-emphasis mt-1" id="provisions_gardees" data-testid="provisions-gardees">{{ provisions_gardees or '' }}</div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Charges réelles (€)
+            <small class="text-muted" id="label_reelles_note">saisissez ou ventilées auto</small>
+          </label>
+          <input type="number" name="charges_reelles" id="ch_reelles" class="form-control" step="0.01"
+                 value="{{ saisie.get('charges_reelles', '0') if saisie else '0' }}"
+                 oninput="calcEcart(); majConfirmationZero()"{% if 'charges_reelles' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <div class="form-text d-none" id="aide_total_postes">Total des postes. Ajoutez un poste pour le changer.</div>
+          
+          <div class="form-check mt-1" id="confirm_zero_wrap">
+            <input class="form-check-input" type="checkbox" value="1"
+                   name="confirmer_zero" id="confirmer_zero"
+                   {% if saisie and saisie.get('confirmer_zero') %}checked{% endif %}{% if 'confirmer_zero' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+            <label class="form-check-label text-danger" style="font-size:.8rem"
+                   for="confirmer_zero">
+              {% if proposition and proposition.incomplet %}Confirmer 0 € de charges réelles (la proposition est incomplète : un point bloquant est affiché)
+              {% else %}Confirmer 0 € de charges réelles (aucune charge récupérable cette année){% endif %}
+            </label>
+          </div>
+          
+          {% if maj_total_propose %}
+          <div class="form-check mt-1" data-carte-confirmation data-testid="maj-total">
+            <input class="form-check-input" type="checkbox" value="1" name="maj_total" id="maj_total">
+            <label class="form-check-label" for="maj_total">Mettre à jour le total ({{ maj_total_propose.ancien|montant_fr }} → {{ maj_total_propose.nouveau|montant_fr }})</label>
+          </div>
+          {% endif %}
+          {% if bilan_de_sortie is defined %}
+          <div class="mt-1" data-carte-confirmation data-testid="loyers-a-creer"><a href="{{ url_for('locataires.locataire_sortie_bilan', id_locataire=bilan_de_sortie) }}#mois_sans_loyer" target="_blank" rel="noopener">Ouvrir le bilan de sortie</a></div>
+          {% endif %}
+          {% if garder_charges_propose is defined %}
+          <div class="form-check mt-1" data-carte-confirmation data-testid="garder-charges">
+            <input class="form-check-input" type="checkbox" value="1" name="garder_charges" id="garder_charges">
+            <label class="form-check-label" for="garder_charges">Garder {{ garder_charges_propose|montant_fr }}</label>
+          </div>
+          {% endif %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Écart (réelles − appelées)</label>
+          
+          <input type="text" id="ecart_affiche" class="form-control" readonly
+                 style="font-weight:600;" value="{{ ecart_pre|default(-charges_pre) }}">
+        </div>
+        
+        <div class="col-md-3" data-testid="regularisation-cle-teom">
+          <label class="form-label fw-semibold" for="cle_teom">Part du local dans la TEOM (%)</label>
+          <input type="text" inputmode="decimal" name="cle_teom" id="cle_teom" class="form-control"
+                 value="{{ cle_teom_saisie|default('') }}" placeholder="ex. : 75"
+                 oninput="proposerCharges()"{% if 'cle_teom' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+        </div>
+        <div class="col-md-9" id="proposition_charges" data-testid="regularisation-proposition">
+          {% include 'regularisation_proposition.html' %}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date d'envoi du décompte
+            <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+               data-bs-toggle="tooltip"
+               title="Date à laquelle vous envoyez le décompte au locataire. La régularisation doit intervenir au moins un mois calendaire après (Art. 23)."></i>
+          </label>
+          <input type="date" name="date_envoi_decompte" id="date_decompte" class="form-control"
+                 value="{{ saisie.get('date_envoi_decompte', '') if saisie else '' }}"
+                 onchange="checkDelai()"{% if 'date_envoi_decompte' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <small class="form-text text-muted">
+            Art. 23 loi 89-462 : le décompte doit être envoyé <strong>au moins un mois calendaire avant</strong> la date de régularisation.
+          </small>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date de régularisation</label>
+          <input type="date" name="date_reg" id="date_reg" class="form-control"
+                 value="{{ saisie.get('date_reg', '') if saisie else '' }}" onchange="checkDelai()"{% if 'date_reg' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <div id="alerte_delai" class="form-text text-danger d-none">
+            <i class="bi bi-exclamation-triangle me-1"></i>Délai de un mois calendaire non respecté (Art. 23).
+          </div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Total décompte syndic (€)
+            <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+               data-bs-toggle="tooltip"
+               title="Montant total de la quote-part récupérable indiqué par le syndic. Sert à vérifier la cohérence avec la ventilation par poste."></i>
+          </label>
+          <input type="number" name="total_decompte_syndic" id="total_decompte_syndic"
+                 class="form-control" step="0.01" oninput="checkCoherence()"
+                 value="{{ saisie.get('total_decompte_syndic', '0') if saisie else '0' }}"{% if 'total_decompte_syndic' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <div id="alerte_coherence" class="form-text text-warning d-none">
+            <i class="bi bi-exclamation-triangle me-1"></i>Écart avec la somme ventilée.
+          </div>
+        </div>
+        
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">
+            Syndic émetteur
+            <small class="text-muted">(optionnel)</small>
+          </label>
+          <select name="id_syndic" id="id_syndic" class="form-select"{% if 'id_syndic' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+            <option value="">— Aucun —</option>
+            {% if syndics is defined %}
+              {% for s in syndics %}
+                <option value="{{ s['id_syndic'] }}" {% if saisie and saisie.get('id_syndic') == s['id_syndic'] %}selected{% endif %}>{{ s['nom'] }}{% if s.get('hors_liste') %} — hors liste{% endif %}</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+          <small class="form-text text-muted">Renseigné automatiquement si le bien a un syndic actif.</small>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">
+            Gestionnaire transmetteur
+            <small class="text-muted">(optionnel)</small>
+          </label>
+          <select name="id_gestionnaire" id="id_gestionnaire" class="form-select"{% if 'id_gestionnaire' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+            <option value="">— Aucun —</option>
+            {% if gestionnaires is defined %}
+              {% for g in gestionnaires %}
+                <option value="{{ g['id_gestionnaire'] }}" {% if saisie and saisie.get('id_gestionnaire') == g['id_gestionnaire'] %}selected{% endif %}>{{ g['nom'] }}{% if g.get('hors_liste') %} — hors liste{% endif %}</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+          <small class="form-text text-muted">Renseigné automatiquement si le bien a un gestionnaire actif.</small>
+        </div>
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Notes complémentaires</summary>{% endif %}
+<div class="col-12">
+          <label class="form-label fw-semibold">Notes</label>
+          <textarea name="notes" class="form-control" rows="2"{% if 'notes' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>{{ saisie.get('notes', '') if saisie else '' }}</textarea>
+        </div>
+{% if carte_interne %}</details>{% endif %}
+        <div class="col-12">
+          <label class="form-label fw-semibold">Décompte syndic — PDF ou image (optionnel)
+            <small class="text-muted">Uploadé aussi dans l'onglet Documents</small>
+          </label>
+          <input type="file" name="decompte_syndic_fichier" id="decompte_syndic_fichier"
+                 class="form-control" accept=".pdf,.jpg,.jpeg,.png"
+                 onchange="majBoutonGemma()">
+          
+          {% if decompte_existant %}
+          <div class="alert alert-secondary py-2 small mb-0 mt-2"
+               data-testid="regularisation-form-decompte-existant">
+            <i class="bi bi-paperclip me-1"></i>
+            Un décompte est <strong>déjà attaché</strong> à cette régularisation :
+            <strong>{{ decompte_existant['nom'] }}</strong>.
+            Laisser ce champ vide le <strong>conserve</strong>.
+            En téléverser un autre le <strong>remplacera</strong> : l'ancien sera
+            archivé — jamais supprimé — et c'est le nouveau qui fera foi comme
+            pièce justificative auprès du locataire (art. 23 loi 89-462).
+          </div>
+          {% endif %}
+          {% if lecture_ia %}
+          <div class="d-flex align-items-center gap-2 mt-2">
+            <button type="button" id="btn-gemma-analyser"
+                    class="btn btn-sm btn-outline-primary"
+                    {% if not gemma_actif %}disabled{% endif %}
+                    title="{% if not gemma_actif %}Service Gemma non disponible — activez-le dans Paramètres > IA locale.{% else %}Uploadez un fichier puis cliquez pour extraire les postes automatiquement.{% endif %}"
+                    onclick="analyserAvecGemma()">
+              <i class="bi bi-robot me-1"></i>Analyser avec Gemma
+            </button>
+            <span id="gemma-status" class="small text-muted"></span>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      
+      <div class="mt-4">
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-toggle-ventilation"
+                onclick="toggleVentilation()">
+          <i class="bi bi-chevron-right me-1" id="chevron-ventilation"></i>Ventilation par poste
+          <span class="badge bg-secondary ms-1" id="nb-lignes-badge">0 ligne</span>
+        </button>
+        <div id="section-ventilation" class="d-none mt-3">
+          <div class="d-flex gap-2 mb-2 flex-wrap">
+            <div class="dropdown">
+              <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button"
+                      data-bs-toggle="dropdown">
+                <i class="bi bi-plus-lg me-1"></i>Ajouter un poste standard
+              </button>
+              <ul class="dropdown-menu">
+                {% for code, libelle in postes %}
+                  <li><a class="dropdown-item" href="#" onclick="ajouterPoste('{{ code }}','{{ libelle }}'); return false;">{{ libelle }}</a></li>
+                {% endfor %}
+              </ul>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+                    onclick="ajouterPosteLibre()">
+              <i class="bi bi-pencil me-1"></i>Poste libre
+            </button>
+          </div>
+          <div class="small text-muted mb-2">
+            Montants en euros. Quote-part = part du locataire (selon tantiè mes ou ratio).
+          </div>
+          <div id="lignes-container">
+            
+          </div>
+          <div class="d-flex align-items-center gap-3 mt-2 p-2 bg-light rounded border">
+            <span class="fw-semibold">Somme des quote-parts :</span>
+            <span id="somme_qp" class="fw-bold text-primary">0,00 €</span>
+            <span class="text-muted small" id="info-charges-reelles-auto"></span>
+          </div>
+        </div>
+      </div>
+
+      
+      {% if doublon_existant %}
+      <div class="alert alert-warning mt-3" data-carte-confirmation>
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <strong>Une régularisation existe déjà pour cette année et ce locataire.</strong>
+        <p class="mt-2 mb-0"><a href="{{ url_for('locatif.regularisation_ajouter', locataire=pre_loc, annee=pre_annee) }}"
+           class="alert-link" target="_blank" rel="noopener">Consulter la régularisation existante</a>
+          <span class="small">(nouvel onglet, votre saisie reste ouverte)</span></p>
+        <div class="form-check mt-2">
+          <input class="form-check-input" type="checkbox" name="confirmer_ecrasement"
+                 value="1" id="confirmEcrasement" required{% if 'confirmer_ecrasement' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <label class="form-check-label fw-semibold" for="confirmEcrasement">
+            Je confirme vouloir remplacer la régularisation existante pour cette année et ce locataire.
+          </label>
+        </div>
+        
+        {% if saisie and saisie.get('maj_total') %}
+        <div class="form-check mt-2" data-testid="maj-total-accorde">
+          <input class="form-check-input" type="checkbox" value="1" name="maj_total" id="maj_total" checked>
+          <label class="form-check-label" for="maj_total">Mettre à jour le total</label>
+        </div>
+        {% endif %}
+        {% if saisie and saisie.get('garder_charges') %}
+        <div class="form-check mt-2" data-testid="garder-charges-accorde">
+          <input class="form-check-input" type="checkbox" value="1" name="garder_charges" id="garder_charges" checked>
+          <label class="form-check-label" for="garder_charges">Garder l'ancien montant</label>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      
+      {% if fiche_vide_a_confirmer %}
+      <div class="alert alert-warning mt-3" data-carte-confirmation>
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <strong>Cette régularisation serait enregistrée entièrement vide</strong>
+        
+        (ni charges, ni ventilation, ni date, ni note) : elle
+        masquerait ce locataire dans le tableau « Locataires sans régularisation » sans
+        rien corriger. Un syndic ou un gestionnaire encore rattaché au bien ne
+        compte pas comme une donnée d'exercice.
+        <div class="form-check mt-2">
+          <input class="form-check-input" type="checkbox" name="confirmer_fiche_vide"
+                 value="1" id="confirmFicheVide" required{% if 'confirmer_fiche_vide' in vc02_resynchroniser %} data-carte-resynchroniser{% endif %}>
+          <label class="form-check-label fw-semibold" for="confirmFicheVide">
+            Je confirme vouloir enregistrer une régularisation vide pour ce locataire et cette année.
+          </label>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="ux-form-actions d-flex gap-2 mt-3">
+        <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Enregistrer</button>
+        <a href="{{ g.retour_carte.url if g.retour_carte else url_for('regularisation_liste', annee=pre_annee) }}" class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Mission R10, spec 2 : synchronise le champ caché charges_pre_calculee
+// avec la dernière valeur de référence connue (data-valeur-calculee, tenue à
+// jour par chargesAuto() — R03) juste avant l'envoi du formulaire. Le serveur
+// compare cette valeur à celle réellement soumise pour tracer une éventuelle
+// modification manuelle (aucun calcul recalculé ici, simple recopie).
+function syncChargesPreCalculee() {
+  const champ = document.getElementById('ch_appelees');
+  const cache = document.getElementById('charges_pre_calculee');
+  if (champ && cache) {
+    const ref = champ.getAttribute('data-valeur-calculee');
+    if (ref !== null) cache.value = ref;
+  }
+}
+
+// ── Charges auto ─────────────────────────────────────────────────────────────
+function chargesAuto() {
+  const loc   = document.getElementById('locataire').value;
+  const annee = document.getElementById('annee').value;
+  if (!loc || !annee) return;
+  fetch(`/regularisation/charges_auto?locataire=${encodeURIComponent(loc)}&annee=${encodeURIComponent(annee)}`)
+    .then(r => r.json())
+    .then(d => {
+      const champ = document.getElementById('ch_appelees');
+      // Campagne « chiffres remis » 16/07 (constat reguls[1]) : l'API rend
+      // des CENTIMES (comme le badge de détail ci-dessous, qui divise déjà
+      // par 100) — l'ancien code injectait « 100000.00 » dans le champ (€),
+      // et l'enregistrement repassait par euros_to_cents : montant ×100.
+      const chargesEuros = (d.charges_appelees / 100).toFixed(2);
+      // 1.1 : un dossier réglé ou envoyé garde ses provisions ; la référence reste celle des loyers du jour.
+      const gardees = d.charges_gardees == null ? null : (d.charges_gardees / 100).toFixed(2);
+      champ.value = gardees === null ? chargesEuros : gardees;
+      if (gardees !== null && !d.gardees_a_la_main) champ.setAttribute('data-valeur-gardee', gardees);
+      else champ.removeAttribute('data-valeur-gardee');
+      document.getElementById('provisions_gardees').textContent = d.provisions_gardees || '';
+      // Mission R03 : nouvelle valeur calculée = référence pour détecter une
+      // future modification manuelle (le rechargement AJAX n'est pas une
+      // modification manuelle).
+      champ.setAttribute('data-valeur-calculee', chargesEuros);
+      majBadgeModifieManuellement('ch_appelees');
+      calcEcart();
+      // ⚠ Une affectation `.value` en JS ne declenche PAS `oninput` : sans cet
+      // appel, la case « Confirmer 0 € » restait masquee au moment meme ou le
+      // serveur invite a la cocher — le bailleur lisait « cochez la case »
+      // devant un ecran ou elle n'etait pas. Cul-de-sac mesure par la revue,
+      // sur le chemin d'entree le plus courant (choisir un locataire).
+      majConfirmationZero();
+      // Mission R03 : régénère le badge « calculé automatiquement » avec le détail
+      // reçu du serveur (aucun calcul refait côté JS, simple ré-affichage).
+      majBadgeChargesAppelees(d.detail || []);
+      // Lot RB-a1 : la proposition de charges réelles et la clé TEOM du dossier choisi.
+      const cleChamp = document.getElementById('cle_teom');
+      if (cleChamp && d.cle_teom_saisie !== undefined) cleChamp.value = d.cle_teom_saisie;
+      const zoneProp = document.getElementById('proposition_charges');
+      if (zoneProp && d.proposition_html) zoneProp.innerHTML = d.proposition_html;
+      if (document.querySelector('.ligne-ventilation')) majSomme();
+    });
+  // P5.07i : auto-fill syndic/gestionnaire depuis le bien du locataire
+  autoFillTiers(loc);
+}
+
+// ── 1.1 : la liste des locataires et les phrases d'année suivent l'année choisie, sans toucher à la saisie en cours.
+function majListeLocataires() {
+  const annee = document.getElementById('annee').value;
+  const liste = document.getElementById('locataire');
+  if (!annee || !liste) return;
+  const adresse = new URL(window.location.href);
+  adresse.searchParams.set('annee', annee);
+  adresse.searchParams.set('locataire', liste.value);
+  fetch(adresse)
+    .then(r => r.text())
+    .then(html => {
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      const neuve = page.getElementById('locataire');
+      if (!neuve || document.getElementById('annee').value !== annee) return;
+      const choisi = liste.value;
+      const ancienne = liste.options[liste.selectedIndex];
+      liste.replaceChildren(...Array.from(neuve.options, o => new Option(o.text, o.value)));
+      // Jamais un locataire perdu en silence : absent de la nouvelle liste, il reste choisi (le serveur tranche).
+      if (choisi && !Array.from(liste.options).some(o => o.value === choisi)) liste.appendChild(ancienne);
+      liste.value = choisi;
+      const zone = document.getElementById('phrases_annee');
+      const phrases = page.getElementById('phrases_annee');
+      if (zone && phrases) zone.replaceChildren(...Array.from(phrases.children, p => {
+        const bloc = document.createElement('div');
+        bloc.className = p.className;
+        bloc.setAttribute('data-testid', p.getAttribute('data-testid'));
+        bloc.textContent = p.textContent;
+        return bloc;
+      }));
+    })
+    .catch(() => {});   // échec du chargement : la liste et la saisie restent telles quelles
+}
+
+// ── Lot RB-a1 : la proposition suit la part du local dans la TEOM saisie (le serveur recalcule, le JS affiche) ──
+let _tempoProposition = null;
+function proposerCharges() {
+  clearTimeout(_tempoProposition);
+  _tempoProposition = setTimeout(function () {
+    const loc   = document.getElementById('locataire').value;
+    const annee = document.getElementById('annee').value;
+    const cle   = document.getElementById('cle_teom').value;
+    if (!loc || !annee) return;
+    fetch(`/regularisation/charges_auto?locataire=${encodeURIComponent(loc)}&annee=${encodeURIComponent(annee)}&cle_teom=${encodeURIComponent(cle)}`)
+      .then(r => r.json())
+      .then(d => {
+        const zone = document.getElementById('proposition_charges');
+        if (zone && d.proposition_html) zone.innerHTML = d.proposition_html;
+        if (document.querySelector('.ligne-ventilation')) majSomme();     // le supplément (TEOM) a pu changer
+      });
+  }, 250);
+}
+// Lot RB-a1 ronde 2 : la clé d'une année précédente n'entre dans le champ que sur un geste explicite du bailleur.
+function reprendreCle(texte) {
+  const champ = document.getElementById('cle_teom');
+  if (!champ) return;
+  champ.value = texte;
+  proposerCharges();
+}
+// Supplément hors décompte du syndic (TEOM du local + dépenses récupérables hors copropriété), lu dans la
+// proposition rendue par le serveur : il s'ajoute à la somme des lignes du décompte (en euros).
+function supplementProposition() {
+  const el = document.querySelector('#proposition_charges [data-supplement-centimes]');
+  return el ? (parseInt(el.dataset.supplementCentimes, 10) || 0) / 100 : 0;
+}
+function supplementTeom() {
+  const el = document.querySelector('#proposition_charges [data-supplement-teom-centimes]');
+  return el ? (parseInt(el.dataset.supplementTeomCentimes, 10) || 0) / 100 : 0;
+}
+function reprendreProposition() {
+  const bouton = document.getElementById('btn_reprendre_proposition');
+  const champ  = document.getElementById('ch_reelles');
+  if (!bouton || bouton.disabled || !champ) return;
+  // Avec des lignes de décompte saisies, le total repris = lignes + supplément (TEOM, autres dépenses), jamais le
+  // total de la proposition calculée sans elles : le serveur recompose la même chose à l'enregistrement.
+  champ.value = document.querySelector('.ligne-ventilation')
+    ? (getSommeQP() + supplementProposition()).toFixed(2) : bouton.dataset.total;
+  calcEcart();
+  majConfirmationZero();
+}
+
+// ── Mission R03 : badge « modifié manuellement » (avertissement non bloquant,
+//    D3 — le bailleur reste décisionnaire) affiché quand la valeur saisie
+//    diverge de la dernière valeur calculée automatiquement reçue du serveur. ──
+function majBadgeModifieManuellement(idChamp) {
+  const champ = document.getElementById(idChamp);
+  const badge = document.getElementById(idChamp + '_modifie');
+  if (!champ || !badge) return;
+  const calc = parseFloat(champ.getAttribute('data-valeur-calculee'));
+  const actuel = parseFloat(champ.value);
+  // 1.1 : les provisions gardées d'un dossier réglé ne sont pas une saisie à la main.
+  const gardee = parseFloat(champ.getAttribute('data-valeur-gardee'));
+  const modifie = !isNaN(calc) && !isNaN(actuel) && Math.abs(calc - actuel) > 0.001
+    && !(Math.abs(gardee - actuel) <= 0.001);
+  badge.classList.toggle('d-none', !modifie);
+}
+
+// ── Mission R03 : régénère le badge « calculé automatiquement » du champ
+//    Charges appelées avec le détail mensuel reçu du serveur (même structure
+//    HTML que la macro Jinja badge_calcule, réutilisée ici car alimentée en AJAX). ──
+function majBadgeChargesAppelees(detail) {
+  const cont = document.getElementById('ch_appelees_badge');
+  if (!cont) return;
+  let lignesHtml = '<div class="text-muted fst-italic">Détail indisponible.</div>';
+  if (detail && detail.length > 0) {
+    lignesHtml = '<ul class="mb-1 ps-3">' + detail.map(function (f) {
+      const euros = (f.charges_appelees / 100).toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+      return '<li>' + f.mois_facturation + ' : ' + euros + '</li>';
+    }).join('') + '</ul>';
+  }
+  cont.innerHTML =
+    '<span class="d-inline-block">' +
+      '<a href="#detail-calc-charges-appelees" role="button" ' +
+         'class="badge text-decoration-none bg-light text-dark border" ' +
+         'data-bs-toggle="collapse" aria-expanded="false" aria-controls="detail-calc-charges-appelees" ' +
+         'title="Cliquez pour voir le détail du calcul">' +
+        '<i class="bi bi-calculator me-1"></i>Calculé automatiquement' +
+        '<i class="bi bi-chevron-down ms-1" style="font-size:.7rem"></i>' +
+      '</a>' +
+      '<div class="collapse mt-1" id="detail-calc-charges-appelees">' +
+        '<div class="card card-body py-2 px-3 small border-secondary-subtle" style="max-width:480px">' +
+          lignesHtml +
+          '<div class="text-muted border-top pt-1 mt-1">' +
+            '<i class="bi bi-info-circle me-1"></i>Somme des charges appelées sur les flux mensuels du locataire pour l\'année sélectionnée.' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</span>';
+}
+
+// ── P5.07i : Auto-fill syndic/gestionnaire ────────────────────────────────────
+function autoFillTiers(id_locataire) {
+  if (!id_locataire) return;
+  // RONDE 4, U5 : capturé AVANT le fetch -- `viderVentilationSiAutreDossier()`
+  // (même onchange, appelée juste après `chargesAuto()`) s'exécute de façon
+  // SYNCHRONE avant que ce `.then()` ne résolve (JS mono-thread) : par la
+  // valeur lue ici, ce drapeau reflète déjà la décision de CE cycle-ci.
+  fetch(`/regularisation/auto_fill_tiers?id_locataire=${encodeURIComponent(id_locataire)}`)
+    .then(r => r.json())
+    .then(d => {
+      // Un vidage vient de vider ces deux champs pour faire coïncider
+      // l'écran avec ce que le serveur va écrire (T11) -- ne pas les
+      // re-remplir en silence avec une valeur que le serveur neutralisera
+      // peut-être. Consommé (un seul cycle), le bailleur reste libre de
+      // resélectionner un tiers pour le nouveau couple.
+      if (_dossierVientDEtreVide) { _dossierVientDEtreVide = false; return; }
+      const selSyn  = document.getElementById('id_syndic');
+      const selGest = document.getElementById('id_gestionnaire');
+      if (selSyn  && d.id_syndic)      selSyn.value  = d.id_syndic;
+      if (selGest && d.id_gestionnaire) selGest.value = d.id_gestionnaire;
+    })
+    .catch(() => { /* silencieux si indisponible */ });
+}
+
+function calcEcart() {
+  const app  = parseFloat(document.getElementById('ch_appelees').value) || 0;
+  const reel = parseFloat(document.getElementById('ch_reelles').value)  || 0;
+  const ecart = reel - app;
+  const el = document.getElementById('ecart_affiche');
+  el.value = (ecart >= 0 ? '+' : '') + ecart.toFixed(2) + ' €';
+  el.style.color = ecart > 0 ? '#dc3545' : ecart < 0 ? '#198754' : '#212529';
+}
+
+// Mission « zero silencieux » 28/07 : la case de confirmation n'a de sens que
+// si les charges reelles valent 0 ALORS QUE des provisions ont ete appelees.
+// ⚠ Ce JS ne fait que MASQUER : la case est visible par defaut dans le gabarit,
+// pour rester atteignable si le script ne s'execute pas. Le controle reel et
+// non contournable est cote serveur (regularisations.py, regularisation_ajouter),
+// comme pour le workflow guide.
+function majConfirmationZero() {
+  const wrap = document.getElementById('confirm_zero_wrap');
+  if (!wrap) return;
+  const app  = parseFloat(document.getElementById('ch_appelees').value) || 0;
+  const reel = parseFloat(document.getElementById('ch_reelles').value)  || 0;
+  const sansObjet = !(app > 0 && reel === 0);
+  wrap.classList.toggle('d-none', sansObjet);
+  if (sansObjet) {
+    const c = document.getElementById('confirmer_zero');
+    if (c) c.checked = false;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', majConfirmationZero);
+
+function checkDelai() {
+  const d1 = document.getElementById('date_decompte').value;
+  const d2 = document.getElementById('date_reg').value;
+  const alerte = document.getElementById('alerte_delai');
+  if (d1 && d2) {
+    const [y, m, d] = d1.split('-').map(Number);
+    const dernierJour = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const minimum = new Date(Date.UTC(y, m, Math.min(d, dernierJour))).toISOString().slice(0, 10);
+    alerte.classList.toggle('d-none', d2 >= minimum);
+  } else {
+    alerte.classList.add('d-none');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', checkDelai);
+
+// ── Cohérence décompte syndic vs ventilation ─────────────────────────────────
+function checkCoherence() {
+  const total = parseFloat(document.getElementById('total_decompte_syndic').value) || 0;
+  const somme = getSommeQP();
+  const alerte = document.getElementById('alerte_coherence');
+  if (total > 0 && Math.abs(total - somme) > 1.0) {
+    alerte.textContent = `⚠ Écart de ${Math.abs(total - somme).toFixed(2)} € entre le total syndic et la somme ventilée.`;
+    alerte.classList.remove('d-none');
+  } else {
+    alerte.classList.add('d-none');
+  }
+}
+
+// ── Ventilation ───────────────────────────────────────────────────────────────
+var ligneIdx = 0;
+
+function toggleVentilation() {
+  const sec = document.getElementById('section-ventilation');
+  const chevron = document.getElementById('chevron-ventilation');
+  sec.classList.toggle('d-none');
+  chevron.classList.toggle('bi-chevron-right');
+  chevron.classList.toggle('bi-chevron-down');
+}
+
+function ajouterPoste(code, libelle) {
+  _ajouterLigne(code, libelle, false);
+}
+
+function ajouterPosteLibre() {
+  _ajouterLigne('_libre', '', true);
+  // Ouvrir la section si elle est fermée
+  const sec = document.getElementById('section-ventilation');
+  if (sec.classList.contains('d-none')) toggleVentilation();
+}
+
+// SEC-CODEQL A r2 : fonction UNIQUE d'échappement de ce gabarit (& < > " ' : texte comme attribut). Le libellé et la
+// catégorie d'une ligne peuvent venir des lignes lues par l'IA dans un décompte importé : tout ce qui est inséré dans
+// le HTML de `_ajouterLigne` passe par elle.
+function echapperHtmlLigne(valeur) {
+  return String(valeur == null ? '' : valeur)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function _ajouterLigne(code, libelle, libre, parent, recuperable, nature) {
+  // Mission P4 SM2 : parent (catégorie) et recuperable (flag) sont additifs.
+  // Par défaut : pas de parent, ligne récupérable.
+  // OR-C1 : `nature` ('deductible' | 'non_deductible') est le 6e paramètre, TOUJOURS posté par le champ caché
+  // `ligne_nature_fiscale`. Une ligne récupérable est toujours « deductible » (le choix est alors désactivé) ; seule
+  // une ligne NON récupérable peut être « non_deductible » (art. 31 CGI : elle ne réduit pas la réintégration).
+  const sec = document.getElementById('section-ventilation');
+  if (sec.classList.contains('d-none')) toggleVentilation();
+
+  parent = parent || '';
+  const recupFlag = (recuperable === false || recuperable === 0 || recuperable === '0') ? 0 : 1;
+  const natureVal = (nature === 'non_deductible' && !recupFlag) ? 'non_deductible' : 'deductible';
+
+  const idx = ligneIdx++;
+  const div = document.createElement('div');
+  div.className = 'row g-2 mb-2 align-items-center ligne-ventilation';
+  if (parent) div.classList.add('ligne-avec-parent');
+  if (!recupFlag) div.classList.add('ligne-non-recup');
+  div.dataset.idx = idx;
+  div.dataset.parent = parent;
+  div.style.paddingLeft = parent ? '18px' : '0';
+  div.innerHTML = `
+    <input type="hidden" name="ligne_poste" value="${echapperHtmlLigne(libre ? '_libre' : code)}">
+    <input type="hidden" name="ligne_parent" value="${echapperHtmlLigne(parent)}">
+    <div class="col-md-4">
+      ${parent
+        ? `<span class="badge bg-secondary-subtle text-secondary me-1" title="Catégorie parent">${echapperHtmlLigne(parent)}</span>`
+        : ''
+      }
+      ${!recupFlag
+        ? `<i class="bi bi-x-circle text-muted me-1" title="Non récupérable — non décompté au locataire"></i>`
+        : ''
+      }
+      ${libre
+        ? `<input type="text" name="ligne_libelle" class="form-control form-control-sm d-inline-block" style="width:auto; min-width:180px;" placeholder="Libellé libre" value="${echapperHtmlLigne(libelle)}" required>`
+        : `<input type="text" name="ligne_libelle" class="form-control form-control-sm d-inline-block" style="width:auto; min-width:180px;" value="${echapperHtmlLigne(libelle)}" readonly>`
+      }
+    </div>
+    
+    <div class="col-md-3">
+      <div class="input-group input-group-sm">
+        <span class="input-group-text" title="Montant total immeuble">Immeuble</span>
+        <input type="number" name="ligne_montant_total_syndic" class="form-control form-control-sm"
+               step="0.01" value="0" placeholder="0.00" oninput="majSomme()">
+        <span class="input-group-text">€</span>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="input-group input-group-sm">
+        <span class="input-group-text" title="Quote-part locataire">Quote-part</span>
+        <input type="number" name="ligne_quote_part" class="form-control form-control-sm"
+               step="0.01" value="0" placeholder="0.00" oninput="majSomme()">
+        <span class="input-group-text">€</span>
+      </div>
+    </div>
+    <div class="col-md-1">
+      <input type="text" name="ligne_notes" class="form-control form-control-sm" placeholder="Note">
+      <div class="form-text" style="font-size:.7rem">Imprimée sur le décompte</div>
+    </div>
+    <div class="col-auto d-flex gap-1 align-items-center">
+      <div class="form-check form-switch form-check-inline mb-0" title="Récupérable sur le locataire (SM2)">
+        
+        <input type="hidden" name="ligne_recuperable"
+               class="ligne-recuperable-valeur" value="${recupFlag ? '1' : '0'}">
+        <input class="form-check-input ligne-recuperable-toggle" type="checkbox"
+               ${recupFlag ? 'checked' : ''}
+               onchange="majRecupLigne(this); majSomme();">
+      </div>
+      <div class="ligne-nature-fiscale" title="Fiscalité du poste : « non déductible des revenus fonciers » pour la construction, la reconstruction, l'agrandissement et la cotisation au fonds de travaux. À confirmer par le comptable.">
+        
+        <input type="hidden" name="ligne_nature_fiscale"
+               class="ligne-nature-fiscale-valeur" value="${natureVal}">
+        <div class="small text-muted ligne-nature-libelle">Fiscalité</div>
+        <select class="form-select form-select-sm ligne-nature-fiscale-choix" aria-label="Fiscalité du poste"
+                ${recupFlag ? 'disabled' : ''} onchange="majNatureLigne(this)">
+          <option value="deductible" ${natureVal === 'deductible' ? 'selected' : ''}>Déductible</option>
+          <option value="non_deductible" ${natureVal === 'non_deductible' ? 'selected' : ''}>Non déductible des revenus fonciers</option>
+        </select>
+        <div class="small text-muted ligne-nature-aide ${recupFlag ? 'd-none' : ''}">Construction, reconstruction, agrandissement ; cotisation au fonds de travaux. À confirmer par le comptable.</div>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-danger" onclick="supprimerLigne(this)">
+        <i class="bi bi-x"></i>
+      </button>
+    </div>`;
+  document.getElementById('lignes-container').appendChild(div);
+  majSomme();
+}
+
+// ⚠ CONTAMINATION CROISEE : les lignes rechargees appartiennent a UN couple
+// (locataire, annee). Les deux selects restent modifiables, et `chargesAuto()`
+// ne vidait pas le conteneur : basculer vers un second locataire puis
+// enregistrer ecrivait les postes du PREMIER sur la fiche du SECOND — mesure
+// par la revue, poste exclu a 1 000 € compris. Avant le rechargement l'ecran
+// etait vide, donc rien ne partait : la contamination est nee du correctif.
+// ⚠ RONDE 3, T11 : cette fonction (et VENTILATION_LOC/ANNEE) est désormais
+// définie INCONDITIONNELLEMENT -- avant, elle vivait uniquement sous la
+// condition Jinja "lignes_existantes", donc un dossier sans ventilation (le
+// cas le plus courant) n'avait PAS ce filet côté client, alors que les
+// champs scalaires en avaient toujours besoin. `ventilation_loc`/
+// `ventilation_annee` sont fournis par TOUS les rendus du serveur (GET,
+// réaffichage de refus, doublon).
+// ⚠⚠ RONDE 4, U3, LE RISQUE ANNONCÉ EN RONDE 3 S'EST RÉALISÉ -- ET LE
+// COMMENTAIRE CI-DESSUS AFFIRMAIT L'INVERSE DU CODE. Sur un formulaire
+// VIERGE, `ventilation_loc` est VIDE ('') mais `ventilation_annee` NE L'EST
+// PAS : `pre_annee` a une valeur par défaut côté serveur (l'année civile
+// précédente), jamais '' -- donc VENTILATION_ANNEE vaut par exemple "2025",
+// pas "". C'est précisément PARCE QU'aucune valeur de <select> locataire
+// n'égale jamais la chaîne vide que la comparaison `loc.value ===
+// VENTILATION_LOC` échoue dès que le bailleur choisit UN locataire -- et le
+// bloc de vidage s'exécute alors en entier, sur un formulaire où RIEN n'a
+// jamais été chargé depuis la base. Scénario mesuré : ouvrir « Saisie
+// unitaire », recopier le décompte du syndic (total, notes, dates) puis
+// choisir le locataire -- tout s'efface à l'écran alors que le serveur
+// (`_couple_a_change`, regularisations.py) n'aurait RIEN neutralisé.
+// Correctif : un booléen EXPLICITE, qui reproduit la précondition serveur
+// de `_couple_a_change` (un dossier a réellement été rechargé depuis la
+// base) au lieu de la DÉDUIRE d'une comparaison de valeurs de <select> --
+// et une sortie immédiate s'il est faux, avant toute autre comparaison.
+var VENTILATION_LOC = {{ (ventilation_loc or '')|tojson }};
+var VENTILATION_ANNEE = {{ (ventilation_annee or '')|tojson }};
+var SAISIE_CHARGEE = {{ 'true' if saisie else 'false' }};
+// ── RONDE 4, U5 : `chargesAuto()` (déclenchée par le MÊME onchange, voir les
+// deux <select> ci-dessus) démarre `autoFillTiers()`, dont le `.then()` ne
+// résout qu'APRÈS que ce vidage synchrone se soit exécuté -- il re-remplit
+// alors `id_syndic`/`id_gestionnaire` juste après que ce crochet les a vidés
+// pour faire coïncider l'écran avec ce que le serveur va écrire (T11).
+// L'écran affichait ensuite un syndic que le serveur neutralise pourtant à
+// NULL (`_couple_a_change`, regularisations.py) dès qu'il coïncide encore
+// avec la source -- exactement au moment où ce crochet devait les faire
+// COÏNCIDER. Ce drapeau, posé UNIQUEMENT quand un vidage RÉEL vient de
+// vider ces deux champs (jamais sur un simple retour anticipé), dit à
+// `autoFillTiers()` de ne pas les re-remplir pour CE cycle -- le bailleur
+// reste libre de resélectionner un tiers pour le nouveau couple.
+var _dossierVientDEtreVide = false;
+function viderVentilationSiAutreDossier() {
+  if (!SAISIE_CHARGEE) return;
+  var loc = document.getElementById('locataire');
+  var an = document.getElementById('annee');
+  if (!loc || !an) return;
+  if (loc.value === VENTILATION_LOC && String(an.value) === VENTILATION_ANNEE) return;
+  _dossierVientDEtreVide = true;
+  var cont = document.getElementById('lignes-container');
+  if (cont) cont.innerHTML = '';
+  majSomme();
+  // ── T11 (ronde 3) : ANNONCER LA NEUTRALISATION À L'ÉCRAN, au moment du
+  // geste -- étendre le même crochet aux champs scalaires. Sans ceci, le
+  // bailleur change une liste déroulante, rien ne bouge à l'écran, et il
+  // croit que ce qu'il voit sera écrit alors que le serveur (T1) va
+  // neutraliser tout ce qui correspond encore à l'ancien dossier. Purement
+  // VISUEL : le contrôle réel et non contournable reste côté serveur
+  // (regularisations.py, `_couple_a_change`) -- si ce script ne s'exécute
+  // pas, le filet serveur protège quand même, champ par champ.
+  var statutSel = document.getElementById('statut_select');
+  if (statutSel) statutSel.selectedIndex = 0;
+  var notesEl = document.querySelector('textarea[name="notes"]');
+  if (notesEl) notesEl.value = '';
+  var dateDecompte = document.getElementById('date_decompte');
+  if (dateDecompte) dateDecompte.value = '';
+  var dateReg = document.getElementById('date_reg');
+  if (dateReg) dateReg.value = '';
+  var totalDecompte = document.getElementById('total_decompte_syndic');
+  if (totalDecompte) { totalDecompte.value = '0'; if (typeof checkCoherence === 'function') checkCoherence(); }
+  var selSyndic = document.getElementById('id_syndic');
+  if (selSyndic) selSyndic.value = '';
+  var selGest = document.getElementById('id_gestionnaire');
+  if (selGest) selGest.value = '';
+  var chReelles = document.getElementById('ch_reelles');
+  if (chReelles) {
+    chReelles.value = '0';
+    if (typeof calcEcart === 'function') calcEcart();
+    if (typeof majConfirmationZero === 'function') majConfirmationZero();
+  }
+  var alerteDelai = document.getElementById('alerte_delai');
+  if (alerteDelai) alerteDelai.classList.add('d-none');
+}
+
+
+{% if lignes_existantes %}
+document.addEventListener('DOMContentLoaded', function () {
+  {% for lg in lignes_existantes %}
+  
+  _ajouterLigne(
+    {{ (lg['poste'] or '')|tojson }},
+    {{ (postes_libelles.get(lg['poste'], lg['poste']) if not lg['poste_libre'] else (lg['poste'] or ''))|tojson }},
+    {{ 'true' if lg['poste_libre'] else 'false' }},
+    {{ (lg['poste_parent'] or '')|tojson }},
+    {{ 'true' if (lg['recuperable'] if lg['recuperable'] is not none else 1) == 1 else 'false' }},
+    {{ (lg['nature_fiscale'] or 'deductible')|tojson }}
+  );
+  {% endfor %}
+  const lignes = document.querySelectorAll('.ligne-ventilation');
+  {% for lg in lignes_existantes %}
+  if (lignes[{{ loop.index0 }}]) {
+    const r = lignes[{{ loop.index0 }}];
+    const mt = r.querySelector('input[name="ligne_montant_total_syndic"]');
+    const qp = r.querySelector('input[name="ligne_quote_part"]');
+    const nt = r.querySelector('input[name="ligne_notes"]');
+    if (mt) mt.value = {{ ((lg['montant_total_syndic'] or 0) / 100)|round(2)|tojson }};
+    if (qp) qp.value = {{ ((lg['quote_part_locataire'] or 0) / 100)|round(2)|tojson }};
+    if (nt) nt.value = {{ (lg['notes'] or '')|tojson }};
+  }
+  {% endfor %}
+  majSomme();
+});
+{% endif %}
+
+document.addEventListener('carte:saisie-resynchronisee', function (event) {
+  const form = event.target;
+  const source = form.querySelector('[name="vc02_ventilation_serveur"]');
+  if (!source) return;
+  const data = JSON.parse(source.value);
+  if (data.rejouer) {
+    document.getElementById('lignes-container').replaceChildren();
+    data.lignes.forEach(function (lg) {
+      _ajouterLigne(lg.poste || '', ({{ postes_libelles|tojson }})[lg.poste] || lg.poste || '', !!lg.poste_libre,
+                    lg.poste_parent || '', lg.recuperable !== 0, lg.nature_fiscale || 'deductible');
+      const row = document.getElementById('lignes-container').lastElementChild;
+      row.querySelector('[name="ligne_montant_total_syndic"]').value = (lg.montant_total_syndic || 0) / 100;
+      row.querySelector('[name="ligne_quote_part"]').value = (lg.quote_part_locataire || 0) / 100;
+      row.querySelector('[name="ligne_notes"]').value = lg.notes || '';
+    });
+    VENTILATION_LOC = data.locataire || '';
+    VENTILATION_ANNEE = String(data.annee || '');
+    majSomme();
+  }
+  const charges = form.querySelector('#ch_appelees');
+  if (charges) charges.dataset.valeurCalculee = form.querySelector('#charges_pre_calculee').value;
+  calcEcart();
+  majConfirmationZero();
+  majBadgeModifieManuellement('ch_appelees');
+});
+
+function majRecupLigne(checkbox) {
+  // Bascule l'apparence de la ligne si le flag récupérable change
+  const row = checkbox.closest('.ligne-ventilation');
+  if (!row) return;
+  // ⚠ LE CHAMP POSTÉ EST LE HIDDEN, PAS LA CASE. C'est ici, et seulement ici,
+  // que la case prend effet sur ce qui part au serveur : oublier cette ligne
+  // rendrait le basculement purement cosmétique, et le bailleur croirait avoir
+  // exclu un poste du décompte du locataire sans l'avoir fait.
+  const valeur = row.querySelector('input.ligne-recuperable-valeur');
+  if (valeur) valeur.value = checkbox.checked ? '1' : '0';
+  row.classList.toggle('ligne-non-recup', !checkbox.checked);
+  // Pictogramme visuel
+  const firstCol = row.querySelector('.col-md-4');
+  const existing = firstCol && firstCol.querySelector('.bi-x-circle');
+  if (!checkbox.checked && firstCol && !existing) {
+    const icon = document.createElement('i');
+    icon.className = 'bi bi-x-circle text-muted me-1';
+    icon.title = 'Non récupérable — non décompté au locataire';
+    firstCol.insertBefore(icon, firstCol.firstChild);
+  }
+  if (checkbox.checked && existing) {
+    existing.remove();
+  }
+  // OR-C1 : une ligne RÉCUPÉRABLE est toujours « déductible » -- le choix de fiscalité est désactivé et ramené à
+  // « Déductible » (le champ caché suit, c'est lui qui part au serveur). Une ligne non récupérable le réactive.
+  const choix = row.querySelector('select.ligne-nature-fiscale-choix');
+  const valeurNature = row.querySelector('input.ligne-nature-fiscale-valeur');
+  const aide = row.querySelector('.ligne-nature-aide');
+  if (choix) {
+    if (checkbox.checked) choix.value = 'deductible';
+    choix.disabled = checkbox.checked;
+    if (valeurNature) valeurNature.value = choix.value;
+    if (aide) aide.classList.toggle('d-none', checkbox.checked);
+  }
+}
+
+function majNatureLigne(choix) {
+  // OR-C1 : le <select> n'est pas posté ; le champ caché qui l'accompagne l'est.
+  const row = choix.closest('.ligne-ventilation');
+  const valeur = row && row.querySelector('input.ligne-nature-fiscale-valeur');
+  if (valeur) valeur.value = choix.value;
+}
+
+function supprimerLigne(btn) {
+  btn.closest('.ligne-ventilation').remove();
+  majSomme();
+}
+
+function getSommeQP() {
+  // Mission P4 SM2 : ne compte que les lignes récupérables (checkbox cochée)
+  let total = 0;
+  document.querySelectorAll('.ligne-ventilation').forEach(row => {
+    const recupInput = row.querySelector('input.ligne-recuperable-toggle');
+    const recup = recupInput ? recupInput.checked : true;
+    if (!recup) return;
+    const qpInput = row.querySelector('input[name="ligne_quote_part"]');
+    if (qpInput) total += parseFloat(qpInput.value) || 0;
+  });
+  return total;
+}
+
+function majSomme() {
+  const somme = getSommeQP();
+  const nb = document.querySelectorAll('.ligne-ventilation').length;
+
+  document.getElementById('somme_qp').textContent = somme.toFixed(2).replace('.', ',') + ' €';
+  const badge = document.getElementById('nb-lignes-badge');
+  badge.textContent = nb + (nb > 1 ? ' lignes' : ' ligne');
+  badge.className = nb > 0 ? 'badge bg-primary ms-1' : 'badge bg-secondary ms-1';
+
+  // 1.1 : dès qu'il y a un poste, le total est celui des postes et le champ n'est plus modifiable.
+  document.getElementById('ch_reelles').readOnly = nb > 0;
+  const aide = document.getElementById('aide_total_postes');
+  if (aide && aide.classList) aide.classList.toggle('d-none', nb === 0);
+
+  // Mettre à jour charges_reelles si des lignes existent
+  // Lot RB-a1 ronde 2 : le total n'est plus la seule somme des lignes. Il comprend aussi la TEOM du local et les
+  // autres dépenses récupérables proposées (le serveur recalcule la même composition à l'enregistrement).
+  if (nb > 0) {
+    const supplement = supplementProposition();
+    document.getElementById('ch_reelles').value = (somme + supplement).toFixed(2);
+    const fr = function (x) { return x.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+    const teom = supplementTeom(), autres = supplement - teom;
+    document.getElementById('label_reelles_note').textContent = 'syndic ' + fr(somme)
+      + (teom ? ' + TEOM ' + fr(teom) : '') + (autres > 0.004 ? ' + autres ' + fr(autres) : '');
+  } else {
+    document.getElementById('label_reelles_note').textContent = 'saisissez ou ventilées auto';
+  }
+  calcEcart();
+  // ⚠ Meme raison qu'en tete de `chargesAuto()` : ecrire `.value` en JS ne
+  // declenche pas `oninput`. Une ventilation dont les postes s'annulent (un
+  // avoir compensant un poste) ramene le total a 0 sans faire reapparaitre la
+  // case de confirmation, alors que le serveur va la reclamer.
+  majConfirmationZero();
+  checkCoherence();
+}
+
+// Tooltips Bootstrap
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el =>
+  new bootstrap.Tooltip(el));
+
+// ── Mission P4 SM1 : Analyse via Gemma local ────────────────────────────────
+var GEMMA_ACTIF = {{ 'true' if gemma_actif else 'false' }};
+
+function majBoutonGemma() {
+  // Active le bouton seulement si Gemma est actif ET un fichier est choisi.
+  var btn = document.getElementById('btn-gemma-analyser');
+  if (!btn) return;
+  var file = document.getElementById('decompte_syndic_fichier');
+  var hasFile = !!(file && file.files && file.files.length > 0);
+  if (!GEMMA_ACTIF) {
+    btn.disabled = true;
+    btn.title = "Service Gemma non disponible — activez-le dans Paramètres > IA locale.";
+    return;
+  }
+  btn.disabled = !hasFile;
+  btn.title = hasFile
+    ? "Analyser le PDF avec Gemma pour pré-remplir la ventilation."
+    : "Uploadez d'abord un décompte syndic puis cliquez ici.";
+}
+
+function analyserAvecGemma() {
+  var fileInput = document.getElementById('decompte_syndic_fichier');
+  if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+    alert("Uploadez d'abord un décompte syndic.");
+    return;
+  }
+  var status = document.getElementById('gemma-status');
+  var btn = document.getElementById('btn-gemma-analyser');
+  status.textContent = '⏳ Analyse en cours… (peut prendre 10 à 60 s)';
+  status.className = 'small text-info';
+  btn.disabled = true;
+
+  var formData = new FormData();
+  formData.append('decompte_syndic_fichier', fileInput.files[0]);
+  // CSRF : on lit le token caché du formulaire parent
+  var csrfInput = document.querySelector('input[name="csrf_token"]');
+  if (csrfInput) {
+    formData.append('csrf_token', csrfInput.value);
+  }
+
+  fetch('/regularisation/gemma/analyser', {
+    method: 'POST',
+    body: formData,
+    headers: {
+      'X-CSRFToken': csrfInput ? csrfInput.value : '',
+    },
+  })
+    .then(function (resp) {
+      return resp.json().then(function (data) {
+        return { status: resp.status, data: data };
+      });
+    })
+    .then(function (res) {
+      btn.disabled = false;
+      if (res.status !== 200 || res.data.statut === 'erreur') {
+        var msg = res.data.erreur || ('Erreur HTTP ' + res.status);
+        status.textContent = '❌ ' + msg;
+        status.className = 'small text-danger';
+        return;
+      }
+      var lignes = res.data.lignes || [];
+      if (lignes.length === 0) {
+        status.textContent = "⚠ Aucune ligne détectée dans le document — saisie manuelle.";
+        status.className = 'small text-warning';
+        return;
+      }
+      var prefilled = prefillLignesGemma(lignes);
+      status.textContent =
+        '✅ ' + prefilled + ' ligne(s) pré-remplie(s) par Gemma en ' +
+        Math.round((res.data.duree_ms || 0) / 1000) + ' s.';
+      status.className = 'small text-success';
+    })
+    .catch(function (err) {
+      btn.disabled = false;
+      status.textContent = '❌ Erreur réseau : ' + err;
+      status.className = 'small text-danger';
+    });
+}
+
+function prefillLignesGemma(lignes) {
+  // Mission P4 SM2 : ajoute les lignes détectées par Gemma dans le tableau
+  // de ventilation en respectant la hiérarchie (poste_parent) et le flag
+  // recuperable retournés par le nouveau prompt. Sérialise aussi les
+  // propositions initiales dans un champ hidden pour la traçabilité SM2.
+  var postesDispoCodes = [];
+  document.querySelectorAll('.dropdown-menu a.dropdown-item').forEach(function (a) {
+    var match = a.getAttribute('onclick');
+    if (match) {
+      var m = match.match(/ajouterPoste\('([^']+)'/);
+      if (m) postesDispoCodes.push(m[1]);
+    }
+  });
+
+  var compteur = 0;
+  var propositionsForTrace = [];
+
+  lignes.forEach(function (l) {
+    var code = l.poste_standard;
+    var libelle = l.poste || code || 'Poste détecté';
+    var mtTotal = Number(l.montant_total_syndic_euros || 0);
+    var mtQP = Number(l.quote_part_locataire_euros || 0);
+    var parent = l.poste_parent || '';
+    // recuperable peut être bool, 0/1 ou string — on normalise
+    var recupBool = l.recuperable;
+    if (recupBool === undefined || recupBool === null) recupBool = true;
+    if (typeof recupBool === 'string') {
+      recupBool = ['true', '1', 'oui', 'yes'].indexOf(recupBool.toLowerCase()) !== -1;
+    } else {
+      recupBool = !!recupBool;
+    }
+
+    // OR-C1 : Gemma ne propose jamais « non déductible » (le bailleur le choisit) : 6e argument explicite.
+    if (code && postesDispoCodes.indexOf(code) !== -1) {
+      _ajouterLigne(code, libelle, false, parent, recupBool, 'deductible');
+    } else {
+      _ajouterLigne('_libre', libelle, true, parent, recupBool, 'deductible');
+    }
+
+    // Récupère la dernière ligne insérée et remplit les champs numériques
+    var lignesDom = document.querySelectorAll('.ligne-ventilation');
+    var derniere = lignesDom[lignesDom.length - 1];
+    if (!derniere) return;
+
+    derniere.dataset.origine = 'gemma';
+    derniere.classList.add('ligne-gemma');
+
+    // Remplit montant total syndic et quote-part
+    var mtInput = derniere.querySelector('input[name="ligne_montant_total_syndic"]');
+    var qpInput = derniere.querySelector('input[name="ligne_quote_part"]');
+    if (mtInput) mtInput.value = mtTotal.toFixed(2);
+    if (qpInput) qpInput.value = mtQP.toFixed(2);
+
+    // Pictogramme robot visuel en début de ligne
+    if (!derniere.querySelector('.gemma-icon')) {
+      var badge = document.createElement('i');
+      badge.className = 'bi bi-robot text-primary gemma-icon ms-1';
+      badge.title = 'Ligne pré-remplie par Gemma';
+      var firstCol = derniere.querySelector('.col-md-4');
+      if (firstCol) {
+        firstCol.insertBefore(badge, firstCol.firstChild);
+      }
+    }
+
+    // Trace la proposition Gemma initiale pour le few-shot futur
+    propositionsForTrace.push({
+      poste: libelle,
+      poste_standard: code || '',
+      poste_parent: parent,
+      recuperable: recupBool,
+      montant_total_cents: Math.round(mtTotal * 100),
+      quote_part_cents: Math.round(mtQP * 100)
+    });
+
+    // Au moindre clic/saisie, on retire le pictogramme (l'utilisateur l'a touché)
+    var libelleInput = derniere.querySelector('input[name="ligne_libelle"]');
+    var removeBadge = function () {
+      var icon = derniere.querySelector('.gemma-icon');
+      if (icon) icon.remove();
+      derniere.classList.remove('ligne-gemma');
+    };
+    if (libelleInput) libelleInput.addEventListener('input', removeBadge, { once: true });
+    if (mtInput) mtInput.addEventListener('input', removeBadge, { once: true });
+    if (qpInput) qpInput.addEventListener('input', removeBadge, { once: true });
+
+    compteur++;
+  });
+
+  // Sérialise la totalité des propositions Gemma dans le champ hidden. Au
+  // submit, le backend comparera ce JSON aux lignes finales et enregistrera
+  // les divergences dans `gemma_corrections_historique`.
+  var tracerInput = document.getElementById('gemma_propositions_json');
+  if (tracerInput) {
+    try {
+      tracerInput.value = JSON.stringify(propositionsForTrace);
+    } catch (err) {
+      tracerInput.value = '';
+    }
+  }
+
+  majSomme();
+  return compteur;
+}
+
+// Init : mise à jour du bouton Gemma au chargement
+document.addEventListener('DOMContentLoaded', majBoutonGemma);
+</script>
+{% endblock %}

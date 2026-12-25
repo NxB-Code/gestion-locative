@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import pastille with context %}
+{% block title %}Suivi du compte — lot {{ lot.numero_lot }} — {{ copro.nom }}{% endblock %}
+{% block page_title %}Suivi du compte — lot {{ lot.numero_lot }}{% endblock %}
+{% block breadcrumb %}<nav aria-label="Retour" class="mb-3 small" data-testid="retour-controle"><a href="{{ url_for('copro.controle', id_lot=lot.id_lot, exercice=id_exercice) if id_exercice else url_for('copro.controle', id_lot=lot.id_lot) }}" class="text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour au contrôle du lot</a></nav>{% endblock %}
+{% block content %}
+{% macro mont(v) %}{% if v is none %}<span class="text-muted">—</span>{% else %}{{ v|montant_fr }}{% endif %}{% endmacro %}
+{% include 'copro/_style.html' %}
+{% if message %}<div class="alert alert-warning" role="status" data-testid="compte-message">{{ message }}</div>{% endif %}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3 sy-barre" data-testid="barre-exercice">
+  {% if syndic %}<span class="text-muted small">Syndic : {{ syndic.nom }}</span>{% endif %}
+  <span class="ms-auto small text-muted">Exercice :</span>
+  {% for e in exercices %}
+    <a class="btn btn-sm {{ 'btn-secondary' if e.id_exercice == id_exercice else 'btn-outline-secondary' }}" href="{{ url_for('copro.compte_lot', id_lot=lot.id_lot, exercice=e.id_exercice) }}">{{ e.date_debut[:4] }}{% if e.date_fin[:4] != e.date_debut[:4] %}–{{ e.date_fin[:4] }}{% endif %}</a>
+  {% endfor %}
+  <a class="btn btn-sm {{ 'btn-secondary' if not id_exercice else 'btn-outline-secondary' }}" href="{{ url_for('copro.compte_lot', id_lot=lot.id_lot, exercice='tous') }}">Tout l’historique</a>
+  <a class="btn btn-sm btn-outline-secondary" data-testid="export-compte" href="{{ url_for('copro.compte_lot_xlsx', id_lot=lot.id_lot, exercice=id_exercice) if id_exercice else url_for('copro.compte_lot_xlsx', id_lot=lot.id_lot) }}"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Exporter vers Excel</a>
+</div>
+
+<div class="card shadow-sm mb-4" data-testid="bloc-compte-lot">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2"><strong>Compte copropriétaire, ligne à ligne</strong>
+    <span class="small text-muted">positif = dû par la SCI{% if exercice %} · exercice du {{ exercice.date_debut|copro_date }} au {{ exercice.date_fin|copro_date }}{% else %} · tout l’historique{% endif %}</span></div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0" data-testid="table-compte-lot">
+      <thead class="table-light"><tr>
+        <th>Date</th><th>Libellé</th><th class="text-end">Appelé par le syndic</th><th class="text-end">Recalculé</th><th class="text-end">Écart</th>
+        <th class="text-end">Paiement</th><th class="text-end">Solde selon le syndic</th><th class="text-end">Solde reçu cumulé</th><th class="text-end">Solde recalculé cumulé</th>
+      </tr></thead>
+      <tbody>
+        {% if tableau.debut %}
+        {% set d = tableau.debut %}
+        <tr data-testid="ligne-compte-debut"><td>{{ d.date|copro_date }}</td><td>{{ d.libelle }}</td><td></td><td></td><td></td><td></td><td></td>
+          <td class="text-end sy-montant" data-testid="debut-solde-recu" {% if d.solde_recu_centimes is not none %}data-centimes="{{ d.solde_recu_centimes }}"{% endif %}>{% if d.solde_recu_centimes is none %}<span class="text-muted">à vérifier</span>{% else %}{{ d.solde_recu_centimes|montant_fr }}{% endif %}</td>
+          <td class="text-end sy-montant" data-testid="debut-solde-recalcule" {% if d.solde_recalcule_centimes is not none %}data-centimes="{{ d.solde_recalcule_centimes }}"{% endif %}>{% if d.solde_recalcule_centimes is none %}<span class="text-muted">{{ 'à vérifier' if d.solde_a_verifier else 'incomplet' }}</span>{% else %}{{ d.solde_recalcule_centimes|montant_fr }}{% endif %}</td></tr>
+        {% endif %}
+        {% for l in tableau.lignes %}
+        <tr data-testid="ligne-compte-{{ loop.index }}" data-type="{{ l.type }}">
+          <td>{{ l.date|copro_date }}</td>
+          <td>{{ l.libelle }}{% if l.type == 'appel' %} {{ pastille(l.statut, l.nature_ecart) }}{% endif %}{% if l.type == 'releve' %} <a class="btn btn-sm btn-outline-secondary py-0 ms-2" data-testid="saisir-ecritures-{{ l.id }}" href="{{ url_for('copro.releve_ecritures', id_releve=l.id) }}">Saisir les écritures</a>{% endif %}</td>
+          <td class="text-end sy-montant" data-col="appele" {% if l.appele_centimes is not none %}data-centimes="{{ l.appele_centimes }}"{% endif %}>{{ mont(l.appele_centimes) }}</td>
+          <td class="text-end sy-montant" data-col="recalcule" {% if l.recalcule_centimes is not none %}data-centimes="{{ l.recalcule_centimes }}"{% endif %}>{% if l.base_manquante %}<span class="text-muted" title="Cet appel n’a pas de base de calcul">base manquante</span>{% else %}{{ mont(l.recalcule_centimes) }}{% endif %}</td>
+          <td class="text-end sy-montant" data-col="ecart" {% if l.ecart_centimes is not none %}data-centimes="{{ l.ecart_centimes }}"{% endif %}>{% if l.ecart_centimes is none %}<span class="text-muted">—</span>{% elif l.ecart_centimes == 0 %}<span class="text-muted">{{ 0|montant_fr }}</span>{% else %}<span class="sy-ecart sy-ecart-definitif" data-nature="definitif">{{ l.ecart_centimes|copro_ecart }}</span>{% endif %}</td>
+          <td class="text-end sy-montant" data-col="paiement" {% if l.paiement_centimes is not none %}data-centimes="{{ l.paiement_centimes }}"{% endif %}>{{ mont(l.paiement_centimes) }}{% if l.debit %}<small class="d-block text-muted" data-testid="debit-rattache">Débit bancaire du {{ l.debit.date_operation|copro_date }} : {{ l.debit.libelle }}</small>{% endif %}</td>
+          <td class="text-end sy-montant" data-col="syndic" {% if l.solde_syndic_centimes is not none %}data-centimes="{{ l.solde_syndic_centimes }}"{% endif %}>{{ mont(l.solde_syndic_centimes) }}</td>
+          <td class="text-end sy-montant" data-col="recu" {% if l.solde_recu_centimes is not none %}data-centimes="{{ l.solde_recu_centimes }}"{% endif %}>{% if l.solde_recu_centimes is none %}<span class="text-muted">à vérifier</span>{% else %}{{ l.solde_recu_centimes|montant_fr }}{% endif %}</td>
+          <td class="text-end sy-montant" data-col="recalcule-cumule" {% if l.solde_recalcule_centimes is not none %}data-centimes="{{ l.solde_recalcule_centimes }}"{% endif %}>{% if l.solde_recalcule_centimes is none and l.solde_a_verifier %}<span class="text-muted">à vérifier</span>{% elif l.solde_recalcule_centimes is none %}<span class="text-muted" title="Au moins un appel n’a pas de base de calcul">incomplet</span>{% else %}{{ l.solde_recalcule_centimes|montant_fr }}{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-muted py-4 text-center" data-testid="compte-vide">Aucun mouvement saisi{% if exercice %} pour cet exercice{% endif %}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+{% for l in tableau.lignes if l.type == 'releve' and pointages.get(l.id) and not pointages[l.id].sans_ecriture %}
+{% set p = pointages[l.id] %}
+<details class="sy-detail" data-testid="ecritures-releve-{{ l.id }}">
+  <summary>Écritures du relevé du {{ l.date|copro_date }} : {{ p.nb_pointees }} pointée(s), {{ p.nb_ecarts }} en écart, {% if p.nb_a_justifier_au_moins %}au moins {{ p.nb_a_justifier + p.nb_a_justifier_au_moins }} à justifier ({{ p.nb_a_justifier_au_moins }} parmi les {{ p.nb_a_verifier }} à vérifier){% else %}{{ p.nb_a_justifier }} à justifier{% endif %}{% if p.nb_a_verifier %}, {{ p.nb_a_verifier }} à vérifier{% endif %}</summary>
+  <p class="small text-muted mt-2 mb-2">Période pointée : {% if p.debut %}du {{ p.debut|copro_date }}{% else %}depuis la première écriture{% endif %} au {{ p.fin|copro_date }}. Chaque appel ou paiement ne sert qu’une fois.</p>
+  <table class="table table-sm mb-2">
+    <thead class="table-light"><tr><th>Date</th><th>Libellé</th><th class="text-end">Débit</th><th class="text-end">Crédit</th><th>État</th><th>Cause</th></tr></thead>
+    <tbody>
+      {% for e in p.ecritures %}
+      <tr data-testid="ecriture-{{ e.id_ecriture }}" data-etat="{{ e.etat }}" data-date="{{ e.date_ecriture }}">
+        <td>{{ e.date_ecriture|copro_date }}</td><td>{{ e.libelle }}</td>
+        <td class="text-end sy-montant" data-col="debit" {% if e.debit_centimes %}data-centimes="{{ e.debit_centimes }}"{% endif %}>{% if e.debit_centimes %}{{ e.debit_centimes|montant_fr }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td class="text-end sy-montant" data-col="credit" {% if e.credit_centimes %}data-centimes="{{ e.credit_centimes }}"{% endif %}>{% if e.credit_centimes %}{{ e.credit_centimes|montant_fr }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td><span class="sy-pastille sy-pastille-{{ 'conforme' if e.etat == 'pointee' else ('ecart' if e.etat == 'ecart' else 'verifier') }}">{{ libelles_etat[e.etat] }}</span></td>
+        <td data-col="cause">{{ e.cause }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if p.paiements_absents %}
+  <p class="fw-semibold small mb-1">Paiement absent du relevé du syndic</p>
+  <ul class="small mb-2">{% for x in p.paiements_absents %}<li data-testid="paiement-absent" data-date="{{ x.date_paiement }}" data-centimes="{{ x.montant_centimes }}">Paiement du {{ x.date_paiement|copro_date }} : {{ x.montant_centimes|montant_fr }} (paiement non imputé ?)</li>{% endfor %}</ul>
+  {% endif %}
+  {% if p.appels_absents %}
+  <p class="fw-semibold small mb-1">Appel absent du relevé</p>
+  <ul class="small mb-2">{% for a in p.appels_absents %}<li data-testid="appel-absent" data-date="{{ a.date_exigibilite }}" data-centimes="{{ a.total_annonce_centimes }}">{{ ('Appel n° ' ~ a.rang) if a.rang else 'Appel hors budget' }} exigible le {{ a.date_exigibilite|copro_date }} : {{ a.total_annonce_centimes|montant_fr }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if p.paiements_hors_periode %}
+  <p class="fw-semibold small mb-1">Paiement antérieur à la période du relevé (hors période, non compté)</p>
+  <ul class="small mb-2">{% for x in p.paiements_hors_periode %}<li data-testid="paiement-hors-periode" data-date="{{ x.date_paiement }}" data-centimes="{{ x.montant_centimes }}">Paiement du {{ x.date_paiement|copro_date }} : {{ x.montant_centimes|montant_fr }}</li>{% endfor %}</ul>
+  {% endif %}
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('copro.releve_ecritures', id_releve=l.id) }}">Modifier les écritures</a>
+</details>
+{% endfor %}
+
+
+{% for l in tableau.lignes if l.type == 'appel' %}
+{% set a = l.appel %}
+<details class="sy-detail" id="calcul-appel-{{ a.id_appel }}" data-testid="calcul-appel-{{ a.id_appel }}">
+  <summary>Comment c’est calculé : {{ l.libelle }} du {{ a.date_exigibilite|copro_date }} — total annoncé {{ a.total_annonce_centimes|montant_fr }}</summary>
+  {% if a.raisons_base_manquante %}<p class="small text-muted mt-2 mb-1">Base manquante : {{ a.raisons_base_manquante|join(' ; ')|copro_texte }}.</p>{% endif %}
+  <table class="table table-sm mt-2 mb-2">
+    <thead class="table-light"><tr><th>Ligne</th><th class="text-end">Reçu</th><th class="text-end">Attendu</th><th class="text-end">Écart</th><th>Constat</th></tr></thead>
+    <tbody>
+      {% for k in a.lignes %}
+      <tr><td>{{ k.libelle or libelles_nature.get(k.kind, k.kind) }}</td>
+        <td class="text-end sy-montant">{{ k.recu_centimes|montant_fr }}</td>
+        <td class="text-end sy-montant">{% if k.attendu_centimes is none %}—{% else %}{{ k.attendu_centimes|montant_fr }}{% endif %}</td>
+        <td class="text-end sy-montant">{% if k.ecart_centimes is none %}—{% else %}{{ k.ecart_centimes|copro_ecart }}{% endif %}</td>
+        <td>{{ pastille(k.statut, k.nature_ecart) }}</td></tr>
+      {% else %}<tr><td colspan="5" class="text-muted">Aucune ligne saisie.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endfor %}
+
+
+<div class="card shadow-sm mb-4" data-testid="conclusion-compte">
+  <div class="card-header"><strong>Conclusion</strong></div>
+  <div class="card-body">
+    <p class="mb-1" data-testid="conclusion-releve">{{ conclusion.phrase_releve|copro_texte }}</p>
+    {% if conclusion.doute %}<p class="mb-1"><a data-testid="trancher-premier-releve" href="{{ url_for('copro.releve_ecritures', id_releve=conclusion.doute.id_releve) }}">Saisir les écritures de ce relevé</a></p>{% endif %}
+    {% if conclusion.lignes_parts %}
+    <ul class="mb-2">{% for code, phrase in conclusion.lignes_parts %}<li data-testid="part-{{ code }}">{{ phrase }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if conclusion.details_inexplique %}<div class="small text-muted mb-2" data-testid="detail-inexplique"><span class="fw-semibold">{{ conclusion.titre_details_inexplique }}</span> <span>{{ conclusion.details_inexplique|join(' ; ') }}</span></div>{% endif %}
+    {% if conclusion.phrase_ecritures %}<p class="mb-1" data-testid="conclusion-ecritures">{{ conclusion.phrase_ecritures }}</p>{% endif %}
+    {% if conclusion.phrase_verification %}<p class="mb-1 small text-muted" data-testid="conclusion-verification">{{ conclusion.phrase_verification }}</p>{% endif %}
+    <p class="mb-0" data-testid="conclusion-paiements">{{ conclusion.phrase_paiements }}</p>
+    {% for phrase, lien in reserve_partage %}<p class="mt-1 mb-0 small text-muted" data-testid="reserve-partage-debits">{{ phrase }}{% if lien %} <a href="{{ lien[0] }}">{{ lien[1] }}</a>{% endif %}</p>{% endfor %}
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-debits-non-saisis">
+  <div class="card-header"><strong>Débits au syndic non enregistrés comme paiements</strong> <span class="text-muted small">({{ debits|length }})</span></div>
+  <div class="card-body">
+    {% if debits %}
+    <table class="table table-sm mb-2" data-testid="table-debits"><thead class="table-light"><tr><th>Date</th><th>Libellé</th><th class="text-end">Montant</th></tr></thead><tbody>
+      {% for p in debits %}<tr data-testid="debit-non-saisi"><td>{{ p.date_operation|copro_date }}</td><td>{{ p.libelle }}</td><td class="text-end sy-montant" data-centimes="{{ p.montant_centimes }}">{{ p.montant_centimes|montant_fr }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small text-muted mb-0">Ces débits ressemblent à des règlements au syndic que vous n’avez pas saisis. <a href="{{ url_for('copro.controle', id_lot=lot.id_lot, exercice=id_exercice) if id_exercice else url_for('copro.controle', id_lot=lot.id_lot) }}">Saisir un paiement dans le contrôle du lot</a> (rubrique « Nouveau paiement »).</p>
+    {% else %}
+    <p class="text-muted mb-0" data-testid="debits-vides">Aucun débit au syndic en attente de saisie.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

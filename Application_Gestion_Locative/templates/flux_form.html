@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} un paiement{% endblock %}
+{% block page_title %}{{ action }} un paiement{% endblock %}
+{% block content %}
+{% set saisie_carte = request.form if request.method == 'POST' else {} %}
+{% if saisie_carte and action == 'Ajouter' %}{% set transaction = saisie_carte %}{% endif %}
+
+{% set mois_max = now.strftime('%Y-%m') %}
+{% if action == 'Modifier' and transaction and (transaction.mois_facturation or '') > mois_max %}{% set mois_max = transaction.mois_facturation %}{% endif %}
+<div class="card ux-formulaire">
+  <div class="card-body">
+    <form method="post" action="{{ url_for('flux.flux_modifier', id_transaction=request.view_args.id_transaction) if action == 'Modifier' else url_for('flux.flux_ajouter') }}" enctype="multipart/form-data" data-nav-formulaire="flux_form-{{ request.path }}" data-carte-formulaire="flux_form-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+      {% include '_retour_carte.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label for="id_transaction" class="form-label fw-semibold">Référence du paiement *</label>
+          <input id="id_transaction" type="text" name="id_transaction" class="form-control" required
+                 value="{{ transaction['id_transaction'] if transaction else '' }}"
+                 {% if action == 'Modifier' %}readonly{% endif %}
+                 placeholder="ex : 2024-01-EXEMPLE">
+        </div>
+        <div class="col-md-6">
+          <label for="mois_facturation" class="form-label fw-semibold">Mois de facturation *</label>
+          <input id="mois_facturation" type="month" name="mois_facturation" class="form-control" required
+                 value="{{ saisie_carte.get('mois_facturation', '') if saisie_carte else (transaction.mois_facturation if transaction else mois_defaut) }}"
+                 min="{{ plancher_mois() }}"
+                 max="{{ mois_max }}">
+        </div>
+        {% if carte_interne and vc02_cibles.get('id_locataire') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_locataire') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-12">
+          <label for="id_locataire" class="form-label fw-semibold">Locataire *</label>
+          <select id="id_locataire" name="id_locataire" class="form-select" required>
+            <option value="">— Choisir —</option>
+            {% for l in locataires %}
+              <option value="{{ l['id_locataire'] }}"
+                {% if ((saisie_carte.get('id_locataire') if saisie_carte else (transaction['id_locataire'] if transaction else '')) == l['id_locataire']) or (not transaction and g.retour_carte and g.retour_carte.parent==l['id_locataire']) or (not transaction and not saisie_carte and not g.retour_carte and preneur_choisi and preneur_choisi==l['id_locataire']) %}selected{% endif %}>
+                {{ l['identite_complete'] }} ({{ l['id_locataire'] }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+{% if carte_interne and vc02_cibles.get('id_locataire') %}</details>{% endif %}
+        <div class="col-md-4">
+          <label for="loyer" class="form-label fw-semibold">Loyer HC appelé (€)</label>
+          <input type="number" name="loyer_hc_appele" class="form-control" step="0.01" min="0" id="loyer"
+                 value="{{ saisie_carte.get('loyer_hc_appele', '') if saisie_carte else ('%.2f'|format(transaction['loyer_hc_appele']|cents_to_euros) if transaction and transaction['loyer_hc_appele'] else '') }}" oninput="calcTotal()">
+        </div>
+        <div class="col-md-4">
+          <label for="charges" class="form-label fw-semibold">Charges appelées (€)</label>
+          <input type="number" name="charges_appelees" class="form-control" step="0.01" min="0" id="charges"
+                 value="{{ saisie_carte.get('charges_appelees', '') if saisie_carte else ('%.2f'|format(transaction['charges_appelees']|cents_to_euros) if transaction and transaction['charges_appelees'] else '') }}" oninput="calcTotal()">
+        </div>
+        <div class="col-md-4">
+          <label for="total_display" id="libelle_appele" class="form-label fw-semibold">{% if flux_taxe %}Appelé (loyer + TVA + charges) (€){% else %}Appelé (loyer + charges) (€){% endif %}</label>
+          
+          <input type="number" name="total_appele_display" class="form-control" id="total_display" readonly
+                 value="{{ '%.2f'|format(appel_propre|cents_to_euros) if appel_propre is not none else '' }}" style="background:#f9f9f9">
+          {% if action == 'Ajouter' %}
+          
+          <div class="form-text" id="aide_appele" data-testid="flux-appele-ajout">{% if preneur_choisi in preneurs_a_renseigner %}TVA à renseigner sur la fiche du bien : l'échéance sera enregistrée sans TVA calculée.{% elif flux_taxe %}Total TVA comprise : calculé à l'enregistrement.{% endif %}</div>
+          {% elif flux_taxe %}<div class="form-text" data-testid="flux-appele-ttc">Montant TVA comprise, recalculé à l'enregistrement.</div>{% endif %}
+        </div>
+        {% if action == 'Modifier' and transaction and transaction.get('nb_details') %}
+        
+        <div class="col-md-8" data-testid="flux-encaisse-detaille">
+          <label class="form-label fw-semibold">Encaissé réel</label>
+          <input type="hidden" name="total_encaisse_reel" id="encaisse"
+                 value="{{ '%.2f'|format(transaction['total_encaisse_reel']|cents_to_euros) if transaction['total_encaisse_reel'] else '' }}">
+          <input type="hidden" name="date_encaissement" id="date_encaissement"
+                 value="{{ transaction['date_encaissement'] or '' }}">
+          <div class="form-control-plaintext">
+            Encaissé {{ (transaction['total_encaisse_reel'] or 0)|montant_fr }}
+            ({{ transaction['nb_details'] }} paiement{{ 's' if transaction['nb_details'] > 1 else '' }})
+            — <a href="{{ url_for('flux.flux_enregistrer_paiement', id_transaction=transaction['id_transaction'], _anchor='historique-paiements') }}">modifier dans « Détail paiements »</a>
+          </div>
+        </div>
+        {% else %}
+        <div class="col-md-4">
+          <label for="encaisse" class="form-label fw-semibold">Total encaissé réel (€)</label>
+          <input type="number" name="total_encaisse_reel" class="form-control" step="0.01" min="0" id="encaisse"
+                 value="{{ saisie_carte.get('total_encaisse_reel', '') if saisie_carte else ('%.2f'|format(transaction['total_encaisse_reel']|cents_to_euros) if transaction and transaction['total_encaisse_reel'] else '') }}" oninput="calcSolde()">
+        </div>
+        <div class="col-md-4">
+          <label for="date_encaissement" class="form-label fw-semibold">Date d'encaissement</label>
+          <input id="date_encaissement" type="date" name="date_encaissement" class="form-control"
+                 value="{{ saisie_carte.get('date_encaissement', '') if saisie_carte else (transaction['date_encaissement'] if transaction else '') }}">
+        </div>
+        {% endif %}
+        <div class="col-md-4">
+          <label for="type_document" class="form-label fw-semibold">Type de document</label>
+          <select id="type_document" name="type_document" class="form-select">
+            {% for t in ['Quittance','Reçu partiel','Avis d\'échéance'] %}
+              <option {% if (saisie_carte.get('type_document') if saisie_carte else (transaction['type_document'] if transaction else ''))==t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Notes complémentaires</summary>{% endif %}
+<div class="col-12">
+          <label for="notes_paiement" class="form-label fw-semibold">Notes</label>
+          <textarea id="notes_paiement" name="notes_paiement" class="form-control" rows="2">{{ saisie_carte.get('notes_paiement', '') if saisie_carte else (transaction['notes_paiement'] if transaction else '') }}</textarea>
+        </div>
+{% if carte_interne %}</details>{% endif %}
+      </div>
+      
+      {% if carte_interne %}<details class="fiche-section mb-3"><summary>Justificatifs et documents</summary>{% endif %}
+<div class="card mt-4 shadow-sm">
+        <div class="card-header bg-secondary text-white d-flex align-items-center">
+          <i class="bi bi-paperclip me-2"></i>
+          <strong>Justificatifs</strong>
+        </div>
+        <div class="card-body">
+          {% if action == 'Modifier' and docs_flux %}
+          <ul class="list-group list-group-flush mb-3">
+            {% for doc in docs_flux %}
+            <li class="list-group-item d-flex justify-content-between align-items-center py-2">
+              <div>
+                <a href="{{ url_for('flux.telecharger_document_flux', id_document=doc.id_document) }}" target="_blank">
+                  <i class="bi bi-file-earmark"></i> {{ doc.nom_fichier }}
+                </a>
+                <small class="text-muted ms-2">{{ doc.date_ajout }}</small>
+              </div>
+                <button type="submit" form="flux-archiver-document-{{ loop.index }}" class="btn btn-sm btn-outline-danger" title="Archiver">
+                  <i class="bi bi-trash"></i>
+                </button>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+
+          <input type="file" class="form-control" name="justificatifs" multiple
+                 accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xlsx,.xls,.txt">
+          <div class="form-text">
+            Justificatif de paiement, relevé bancaire, virement, chèque scanné, facture...
+          </div>
+        </div>
+      </div>
+{% if carte_interne %}</details>{% endif %}
+
+      <hr>
+      <div class="d-flex gap-2 flex-wrap ux-form-actions">
+        <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ action }}</button>
+        <a href="{{ nav_retour_url or (vc02_retour_liste if carte_interne and vc02_retour_liste else (g.retour_carte.url if g.retour_carte else url_for('flux_liste'))) }}" class="btn btn-outline-secondary">Annuler</a>
+        {% if transaction and transaction.get('rapproche') == 1 %}
+          <button type="submit" form="flux-annuler-rapprochement" class="btn btn-outline-warning ms-auto">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Annuler le rapprochement
+          </button>
+        {% endif %}
+      </div>
+    </form>
+    
+    {% if action == 'Modifier' %}
+    {% for doc in docs_flux %}
+    <form id="flux-archiver-document-{{ loop.index }}" method="post"
+          action="{{ url_for('flux.supprimer_document_flux', id_document=doc.id_document) }}"
+          onsubmit="return confirm('Archiver ce justificatif ? Il sera déplacé dans les archives et pourra être restauré.');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% include '_champs_retour_carte.html' %}
+      {% include '_navigation_champs.html' %}
+    </form>
+    {% endfor %}
+    {% if transaction and transaction.get('rapproche') == 1 %}
+    <form id="flux-annuler-rapprochement" method="post"
+          action="{{ url_for('flux.flux_derapprocher', id_transaction=transaction['id_transaction']) }}"
+          onsubmit="return confirm('Annuler le rapprochement bancaire de ce loyer ? Le paiement enregistré par ce rapprochement sera aussi retiré, sauf s\'il remplace votre « Marquer payé » : il est alors gardé.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% include '_champs_retour_carte.html' %}
+      {% include '_navigation_champs.html' %}
+    </form>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const fluxTaxe = {{ 'true' if (flux_taxe and action != 'Ajouter') else 'false' }};
+// TVA-LOY L5c-2 (n° 11, D-L5c-3 (A)) : à l'AJOUT, les preneurs dont le bien est soumis à la TVA (listes du serveur) n'ont AUCUN total
+// calculé ici : aucune TVA en JS, le serveur fige la TVA à l'enregistrement.
+const preneursSoumis = {{ preneurs_soumis|default([])|tojson }};
+function preneurSoumis() {
+  const choix = document.getElementById('id_locataire');
+  return !!choix && preneursSoumis.includes(choix.value);
+}
+{% if action == 'Ajouter' %}
+const preneursARenseigner = {{ preneurs_a_renseigner|default([])|tojson }};
+function majAppelePreneur() {
+  const aide = document.getElementById('aide_appele');
+  if (!aide) { return; }
+  const choix = document.getElementById('id_locataire');
+  const soumis = preneurSoumis();
+  document.getElementById('libelle_appele').textContent = soumis ? 'Appelé (loyer + TVA + charges) (€)' : 'Appelé (loyer + charges) (€)';
+  aide.textContent = !soumis ? '' : (preneursARenseigner.includes(choix.value)
+    ? "TVA à renseigner sur la fiche du bien : l'échéance sera enregistrée sans TVA calculée."
+    : "Total TVA comprise : calculé à l'enregistrement.");
+  calcTotal();
+}
+{% endif %}
+function calcTotal() {
+  const l = parseFloat(document.getElementById('loyer').value)||0;
+  const c = parseFloat(document.getElementById('charges').value)||0;
+  // aperçu, la valeur fait foi au serveur (CA-3 β : + TVA) : la SEULE addition loyer + charges écrite à la main
+  // TVA-LOY L5 : un flux TAXÉ garde le montant TTC du serveur (la TVA se recalcule à l'enregistrement), jamais un recalcul hors taxe.
+  if (preneurSoumis()) {
+    document.getElementById('total_display').value = '';
+  } else if (!fluxTaxe) {
+    document.getElementById('total_display').value = (l+c).toFixed(2);
+  }
+  calcSolde();
+}
+{% if action == 'Ajouter' %}
+const choixPreneur = document.getElementById('id_locataire');
+if (choixPreneur) { choixPreneur.addEventListener('change', majAppelePreneur); }
+{% endif %}
+function calcSolde() {
+  const total = parseFloat(document.getElementById('total_display').value)||0;
+  const enc   = parseFloat(document.getElementById('encaisse').value)||0;
+}
+{% if request.method == 'POST' %}calcTotal();{% endif %}
+</script>
+{% endblock %}

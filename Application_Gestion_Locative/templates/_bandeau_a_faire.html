@@ -1,0 +1,55 @@
+
+{% set _a_faire_code = (request.args.get('a_faire') or '').strip() %}
+{% if _a_faire_code %}
+  
+  {% set _creable = creable if creable is defined else none %}
+  {% set _bouton_exercice = _creable is not none and not _creable.refus %}
+  {% set _bouton_compte = _creable is not none and _creable.compte_a_creer and not _bouton_exercice %}
+  {% set _bandeaux = {
+    'creer_exercice': [
+      ('Cliquez « ' ~ libelle_bouton_creer_exercice(_creable.annee) ~ ' » : l\'exercice ' ~ _creable.annee ~ ' est créé « à vérifier ». Passez-le ensuite à « ouvert » avec « Mettre à jour ».') if _bouton_exercice
+      else (_creable.refus.message if _creable is not none else 'Rechargez la page : l\'exercice à créer n\'a pas pu être calculé.'),
+      '[data-testid="socle-bouton-creer-exercice"]' if _bouton_exercice else ''],
+    'initialiser_socle': [
+      ('Cliquez « ' ~ libelle_bouton_compte_provisoire ~ ' » : un compte bancaire provisoire est créé pour cette société, sans exercice.') if _bouton_compte
+      else (('Cliquez « ' ~ libelle_bouton_creer_exercice(_creable.annee) ~ ' » : un compte bancaire provisoire est créé en même temps que l\'exercice ' ~ _creable.annee ~ '.') if (_bouton_exercice and _creable.compte_a_creer)
+      else ('Un compte bancaire actif existe déjà pour cette société.' if _creable is not none else 'Rechargez la page : l\'exercice à créer n\'a pas pu être calculé.')),
+      '[data-testid="socle-bouton-compte-provisoire"]' if _bouton_compte else ('[data-testid="socle-bouton-creer-exercice"]' if (_bouton_exercice and _creable.compte_a_creer) else '')],
+    'valider_exercice': ['Passez l\'exercice en surbrillance au statut « ouvert » (ou « clos »), puis cliquez « Mettre à jour ».', ''],
+    'rattacher_mouvements': ['Pour chaque mouvement de la liste, choisissez le compte et l\'exercice, puis cliquez « Rattacher ». Si le rattachement est indisponible, traitez d\'abord les points « compte » et « exercice » de la préparation.', ''],
+    'rapprocher_releve': ['Pour chaque ligne non rapprochée, cliquez « Rapprocher » (ou créez la dépense liée s\'il s\'agit d\'une dépense).', ''],
+    'associer_loyers': ['Dans le premier cadre, cliquez « Rapprocher » sur chaque loyer et associez-le à sa ligne bancaire.', 'a[href*="/rapprochement/flux_loyer_attendu/"]'],
+    'associer_justificatif': ['Associez ce justificatif au paiement bancaire correspondant (section « Rapprochement manuel »). Revenez ensuite à la préparation pour le suivant.', ''],
+    'rapprocher_regularisation': ['Associez cette régularisation de charges au paiement correspondant. Revenez ensuite à la préparation pour la suivante.', ''],
+    'rattacher_depenses': ['Pour chaque dépense : choisissez son bien avec « Modifier », ou cliquez « Valider manuellement » si le bien proposé est le bon.', ''],
+    'saisir_depense': ['Saisissez les dépenses de l\'année pour cette société. Si elle n\'en a vraiment aucune, ce point restera affiché.', ''],
+    'ajouter_pieces': ['Pour chaque pièce « Aucun document trouvé », cliquez « Ajouter » et joignez le document.', 'a[href*="/documents/ajouter"]'],
+    'verifier_pieces': ['Pour chaque pièce signalée incertaine, cliquez « Qualifier » et confirmez le type et la date.', '.btn-outline-warning'],
+    'regime': ['Renseignez le régime fiscal de la société dans le champ en surbrillance (par exemple 2072-IR, 2065-IS ou LMNP-BIC), puis enregistrez.', 'input[name^="regime_fiscal_"]'],
+    'regime_mixte': ['Revenus mixtes : vérifiez le régime (biens nus en 2044, biens meublés en BIC) avec votre comptable.', 'input[name^="regime_fiscal_"]'],
+    'siren': ['Renseignez le SIREN (9 chiffres), puis enregistrez.', '#siren'],
+    'associes': ['Ajoutez au moins un associé actif avec son nombre de parts, dans le cadre en surbrillance.', '#associes'],
+    'mode_suivi': ['Choisissez « Suivi complet bailleur » dans « Suivi par défaut de l\'entité » pour voir tous les contrôles, puis enregistrez.', '#mode_suivi_defaut'],
+    'tva': ['Cochez ou décochez « Assujetti TVA » selon la situation réelle de la société, puis enregistrez.', '#assujetti_tva'],
+    'taux_tva': ['Renseignez le « Taux de TVA (%) » de ce bien commercial, puis enregistrez.', '#taux_tva'],
+    'rattacher_bien': ['Ouvrez le bien concerné (Modifier), choisissez cette société dans la fiche, puis enregistrez. Aucun bien ? Utilisez « Ajouter ».', ''],
+    'date_paiement': ['Ouvrez le travail (Modifier), renseignez « Payé le » (la date à laquelle vous avez payé, acompte compris), puis enregistrez : un travail se déduit l\'année où il est payé.', '#date_paiement'],
+    'reintegration_copro': ['Dans le cadre « Régularisation des provisions de copropriété », saisissez le montant à réintégrer (0,00 € si rien), cochez la confirmation et enregistrez.', '[data-testid="fiscal-2072-reintegration-section"]'],
+    'part_teom': ['Dans « Dont TEOM », saisissez la taxe d\'enlèvement des ordures ménagères lue sur l\'avis (0,00 € s\'il n\'y en a pas), puis enregistrez : la TEOM n\'est pas déductible.', '#part_teom'],
+    'part_fonds_travaux': ['Dans la carte « Fonds de travaux de la copropriété », saisissez pour chaque appel la part de cotisation au fonds de travaux lue sur l\'appel du syndic (0,00 € s\'il n\'y en a pas), puis enregistrez : cette cotisation n\'est pas déductible quand elle est versée.', '#fonds-travaux'],
+    'constat_225': ['Dans la carte « Charges non récupérées (ligne 225) », contrôlez le montant proposé de chaque ligne, corrigez-le si besoin (0,00 € si rien n\'est à déduire), puis cliquez « Valider ». Un bien sans locataire enregistré : saisissez son bail, ou validez vous-même le montant de vacance. Un constat « À revoir » : retirez-le ou validez-le de nouveau.', '[data-testid="fiscal-2072-constats-225"]'],
+    'deduction_ancienne': ['Ouvrez chaque dépense « Régularisation de charges » et vérifiez : si le locataire est parti, faites un constat de départ sur la 2072 (la proposition tient compte de cette dépense) ; sinon archivez la dépense, car un locataire en place n\'ouvre aucune déduction.', ''],
+    'amortissement': ['Vérifiez les valeurs proposées, puis cliquez « Initialiser ou compléter le plan ».', 'section[aria-labelledby="amort-init-title"] button[type="submit"]'],
+  } %}
+  {% set _bandeau = _bandeaux.get(_a_faire_code) %}
+  {% if _bandeau %}
+    <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" role="status"
+         data-testid="bandeau-a-faire" data-a-faire="{{ _a_faire_code }}">
+      <i class="bi bi-lightbulb-fill fs-5"></i>
+      <div><strong>Pour lever le point :</strong> {{ _bandeau[0] }}</div>
+    </div>
+    {% if _bandeau[1] %}
+      <style>{{ _bandeau[1]|safe }}{outline:3px solid #ffc107;outline-offset:2px;box-shadow:0 0 0 .3rem rgba(255,193,7,.35)}</style>
+    {% endif %}
+  {% endif %}
+{% endif %}

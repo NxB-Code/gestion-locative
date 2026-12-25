@@ -1,0 +1,5 @@
+{% if g.retour_carte %}
+{% if champs_retour_carte|default(true) %}{% include '_champs_retour_carte.html' %}{% endif %}
+{% if g.retour_carte.jeton_depense %}<input type="hidden" name="carte_creation" value="{{ g.retour_carte.jeton_depense }}">{% endif %}
+{% if not (carte_interne and fiche_contexte) %}<div class="mb-3"><a href="{{ g.retour_carte.url }}" class="btn btn-sm btn-outline-secondary" data-testid="retour-carte">Annuler et revenir à la carte</a></div>{% endif %}
+{% endif %}

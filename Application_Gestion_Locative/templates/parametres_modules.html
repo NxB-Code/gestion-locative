@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Modules{% endblock %}
+{% block page_title %}Modules{% endblock %}
+{% block content %}
+<div style="max-width:680px" data-testid="parametres-modules">
+  <form method="post" action="{{ url_for('parametres.parametres_modules') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="section_modules" value="1">
+    <div class="card mb-3">
+      <ul class="list-group list-group-flush">
+        {% for m in modules %}
+        <li class="list-group-item d-flex align-items-center justify-content-between py-3">
+          <label class="form-check-label fs-5 mb-0" for="module-{{ m.id }}">{{ m.libelle }}</label>
+          <div class="form-check form-switch mb-0">
+            <input type="checkbox" role="switch" class="form-check-input" id="module-{{ m.id }}" name="{{ m.champ }}" value="1"{% if m.actif %} checked{% endif %}>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <p class="text-muted small mb-3"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Désactiver masque le module ; aucune donnée n'est effacée.</p>
+    <button type="submit" class="btn btn-primary">Enregistrer</button>
+  </form>
+</div>
+{% endblock %}

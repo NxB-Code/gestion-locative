@@ -1,0 +1,324 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Importer un document (IA Gemma)' if lecture_ia else 'Importer un document' }}{% endblock %}
+{% block page_title %}{{ 'Importer un document — analyse IA' if lecture_ia else 'Importer un document' }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('documents.documents_liste') }}">Documents</a></li>
+<li class="breadcrumb-item active">Importer</li>
+{% endblock %}
+{% block content %}
+<div style="max-width: 900px">
+  <p class="fiche-resume">1. Choisir le fichier et sa destination · 2. Vérifier les données · 3. Valider</p>
+  <details class="fiche-section mb-3" id="import-aide"><summary>{{ 'Analyse automatique et contexte de départ' if lecture_ia else 'Contexte de départ' }}</summary>
+
+  
+  <div class="mb-3">
+    {% if not lecture_ia %}
+    {% elif ollama_ok %}
+      <div class="alert alert-success py-2 px-3 small mb-0" role="alert">
+        <i class="bi bi-check-circle me-1"></i>
+        <strong>Ollama est joignable.</strong>
+        L'analyse par l'IA locale sera utilisée pour pré-remplir les métadonnées.
+      </div>
+    {% else %}
+      <div class="alert alert-warning py-2 px-3 small mb-0" role="alert">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        <strong>Ollama non disponible.</strong>
+        L'analyse automatique est hors ligne. Vous pourrez saisir les metadonnees manuellement a l'etape suivante.
+      </div>
+    {% endif %}
+  </div>
+
+  
+  {% if nb_imports_auto_non_revus %}
+    <div class="alert alert-warning py-2 px-3 small mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
+      <span>
+        <i class="bi bi-robot me-1"></i>
+        <strong>{{ nb_imports_auto_non_revus }}</strong> import{{ 's' if nb_imports_auto_non_revus > 1 }}
+        automatique{{ 's' if nb_imports_auto_non_revus > 1 }} en attente de vérification.
+      </span>
+      
+      <a href="{{ url_for('parametres.parametres_import_auto') }}" class="btn btn-sm btn-warning">
+        Voir le journal
+      </a>
+    </div>
+  {% endif %}
+
+  
+  {% if type_document_prefer %}
+    <div class="alert alert-info py-2 px-3 small mb-3" role="alert">
+      <i class="bi bi-magic me-1"></i>
+      Import pre-rempli depuis la simulation de completude :
+      type de document pre-selectionne = <code>{{ type_document_prefer }}</code>.
+      Vous pourrez le verifier a l'etape suivante.
+    </div>
+  {% endif %}
+
+  
+  {% if types_attendus_famille %}
+    <div class="alert alert-info py-2 px-3 small mb-3" role="alert" id="bandeau-origine">
+      <i class="bi bi-funnel-fill me-1"></i>
+      <strong>Import depuis {{ libelle_origine_ui or origine }}</strong>
+      {% if id_entite_source %}
+        (entite <code>{{ id_entite_source }}</code>)
+      {% endif %}
+      {% if lecture_ia %}— l'IA sera guidee vers <strong>{{ types_attendus_famille|length }}
+      types probables</strong> :
+      <span class="text-muted">
+        {% for t in types_attendus_famille[:6] %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if types_attendus_famille|length > 6 %}, &hellip;{% endif %}
+      </span>{% endif %}
+    </div>
+  {% endif %}
+
+  </details>
+  <form method="post"
+        data-carte-formulaire="import-analyse-{{ import_demande }}"
+        data-carte-etat-saisie="propre"
+        action="{{ url_for('documents.documents_importer_analyser') }}"
+        enctype="multipart/form-data"
+        class="card p-4 shadow-sm"
+        {% if types_attendus_famille %}data-types-attendus='{{ types_attendus_famille|tojson }}'{% endif %}>
+    {% include '_navigation_champs.html' %}
+    <input type="hidden" name="import_demande" value="{{ import_demande }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    
+    <input type="hidden" name="type_document_prefer"
+           value="{{ type_document_prefer or '' }}">
+    
+    <input type="hidden" name="origine" value="{{ origine or '' }}">
+    <input type="hidden" name="id_entite_source" value="{{ id_entite_source or '' }}">
+
+    <h5 class="fw-semibold mb-3">
+      <i class="bi bi-cloud-upload me-2"></i>
+      Nouveau document a importer
+    </h5>
+
+    <div class="mb-3">
+      <label for="fichier" class="form-label fw-semibold">
+        Fichier <span class="text-danger">*</span>
+      </label>
+      <input type="file" name="fichier" id="fichier" class="form-control"
+             accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+      <div class="form-text">
+        Formats acceptes : PDF, JPG, JPEG, PNG, WEBP. Taille max : {{ taille_max_mo }} Mo.
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label for="bien" class="form-label fw-semibold">
+        Bien concerne {% if bien_facultatif %}<span class="text-muted small">(optionnel)</span>{% else %}<span class="text-danger">*</span>{% endif %}
+      </label>
+      <select name="bien" id="bien" class="form-select" {% if not bien_facultatif %}required{% endif %}>
+        <option value="">{{ '— Aucun bien précis —' if bien_facultatif else '— Choisir un bien —' }}</option>
+        {% for b in biens %}
+          <option value="{{ b['id_bien'] }}"
+                  {% if b['id_bien'] == id_bien_prefer %}selected{% endif %}>
+            {{ b['id_bien'] }} — {{ b.get('adresse_complete') or b.get('adresse_numero_rue') or 'Adresse non renseignee' }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="mb-3">
+      <label for="locataire" class="form-label fw-semibold">
+        Locataire concerne <span class="text-muted small">(optionnel)</span>
+      </label>
+      <select name="locataire" id="locataire" class="form-select">
+        <option value="">— Aucun locataire specifique —</option>
+        {% for l in locataires %}
+          <option value="{{ l['id_locataire'] }}"
+                  {% if l['id_locataire'] == id_locataire_prefer %}selected{% endif %}>
+            {{ l.get('identite_complete') or l['id_locataire'] }}
+            {% if l.get('adresse_complete') %}— {{ l['adresse_complete'] }}{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+      <div class="form-text">
+        Laissez vide si le document ne concerne pas un locataire specifique
+        (ex : facture travaux, avis taxe fonciere).
+      </div>
+    </div>
+
+    
+    
+    {% if types_attendus_famille %}
+    <div class="mb-3">
+      <label for="type_document_selectionne" class="form-label fw-semibold">
+        Type du document
+        {% if lecture_ia %}<span class="text-danger">*</span>
+        <span class="text-muted small">(active l'analyse IA ciblee)</span>{% else %}<span class="text-muted small">(optionnel)</span>{% endif %}
+      </label>
+      <select name="type_document_selectionne" id="type_document_selectionne"
+              class="form-select">
+        <option value="">{{ "— Choisir le type pour activer l'IA —" if lecture_ia else '— Choisir le type —' }}</option>
+        {% for t in types_attendus_famille %}
+          <option value="{{ t }}"
+                  {% if t == type_document_prefer %}selected{% endif %}>
+            {{ t }}
+          </option>
+        {% endfor %}
+      </select>
+      {% if lecture_ia %}<div class="form-text">
+        Selectionnez le type reel du document. L'IA utilisera un schema
+        d'extraction dedie, plus rapide et plus precis (< 20 s par document).
+      </div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if lecture_ia %}<div class="alert alert-info py-2 px-3 small" role="alert">
+      <i class="bi bi-info-circle me-1"></i>
+      Apres upload, l'IA analysera le document.
+      {% if types_attendus_famille %}
+      En mode extraction pure (type pre-selectionne), la latence cible est
+      inferieure a 20 secondes par document.
+      {% else %}
+      L'IA locale analysera le document (30 à 60 secondes en mode global).
+      {% endif %}
+      Vous pourrez ensuite verifier et corriger les metadonnees extraites
+      avant la sauvegarde definitive.
+    </div>{% endif %}
+
+    <div class="d-flex gap-2 flex-wrap mt-3">
+      <button type="submit" id="btnAnalyserIA" class="btn btn-primary"
+              {% if lecture_ia and types_attendus_famille and not type_document_prefer %}disabled
+              data-bs-toggle="tooltip"
+              title="Selectionnez d'abord le type de document pour activer l'extraction IA ciblee"{% endif %}>
+        <i class="bi bi-magic me-1"></i>
+        <span id="btnAnalyserIALabel">{{ 'Analyser avec IA' if lecture_ia else 'Continuer' }}</span>
+      </button>
+      <a href="{{ nav_retour_url or nav_url('documents.documents_liste') }}" class="btn btn-outline-secondary">
+        Annuler
+      </a>
+    </div>
+  </form>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Pre-selection locataire dependant du bien (filtrage client) ──────────── */
+(function() {
+  var selBien = document.getElementById('bien');
+  var selLoc = document.getElementById('locataire');
+  if (!selBien || !selLoc) return;
+
+  var locataires = [
+    {% for l in locataires %}
+    {
+      id: {{ l['id_locataire']|tojson }},
+      id_bien: {{ (l.get('id_bien_affecte') or '')|tojson }},
+      libelle: {{ ((l.get('identite_complete') or l['id_locataire']))|tojson }}
+    }{{ ',' if not loop.last }}
+    {% endfor %}
+  ];
+
+  function filtrerLocataires() {
+    var idBien = selBien.value;
+    var valeurCourante = selLoc.value;
+    // Vider puis reconstruire la liste
+    selLoc.innerHTML = '<option value="">— Aucun locataire specifique —</option>';
+    locataires.forEach(function(l) {
+      if (!idBien || l.id_bien === idBien) {
+        var opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = l.libelle;
+        if (l.id === valeurCourante) opt.selected = true;
+        selLoc.appendChild(opt);
+      }
+    });
+  }
+
+  selBien.addEventListener('change', filtrerLocataires);
+  // Filtrage initial si bien pre-selectionne
+  if (selBien.value) filtrerLocataires();
+})();
+
+/* ── Mission P5 Refonte IA (2026-04-23) : expose types attendus au DOM ──── */
+(function() {
+  var form = document.querySelector('form[data-types-attendus]');
+  if (!form) return;
+  try {
+    var types = JSON.parse(form.getAttribute('data-types-attendus') || '[]');
+    // Point d'extension : on publie la liste sur window pour que la page
+    // preview (iframe ou popup eventuel) puisse y acceder. Aucun effet
+    // visible pour le bailleur ici, mais facilite les tests d'integration
+    // et l'evolution future (ex. popup "voir tous les types").
+    window.GEMMA_TYPES_ATTENDUS = types;
+    window.GEMMA_ORIGINE_IMPORT = form.querySelector('input[name="origine"]')
+      ? form.querySelector('input[name="origine"]').value : '';
+  } catch (exc) {
+    console.warn('Types attendus : JSON invalide dans data-types-attendus', exc);
+  }
+})();
+
+/* ── Spinner lors de l'envoi (extraction pure < 20s, mode global 30-60s) ─── */
+(function() {
+  var form = document.querySelector('form[data-carte-formulaire]');
+  var btn = form ? form.querySelector('button[type="submit"]') : null;
+  if (!form || !btn) return;
+  var initialHTML = btn.innerHTML;
+  form.addEventListener('carte:soumission-terminee', function() {
+    btn.innerHTML = initialHTML;
+    var selType = document.getElementById('type_document_selectionne');
+    btn.disabled = form.dataset.carteEtatSaisie === 'a_verifier' || ({{ lecture_ia|default(false)|tojson }} && !!(selType && !selType.value));
+  });
+  form.addEventListener('submit', function() {
+    var selType = document.getElementById('type_document_selectionne');
+    var mode = (selType && selType.value) ? 'extraction ciblee (< 20s)' : 'global (30-60s)';
+    if (!{{ carte_interne|default(false)|tojson }}) btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>' +
+                    {% if lecture_ia %}'Analyse ' + mode + '...';{% else %}'Envoi du fichier…';{% endif %}
+  });
+})();
+
+/* ── Mission P5 Extraction Pure (2026-04-23) : activation conditionnelle ── */
+/* du bouton "Analyser avec IA" selon la selection du type dans le dropdown. */
+(function() {
+  var selType = document.getElementById('type_document_selectionne');
+  var btn = document.getElementById('btnAnalyserIA');
+  var labelSpan = document.getElementById('btnAnalyserIALabel');
+  if (!btn || !{{ lecture_ia|default(false)|tojson }}) return;
+
+  /* Initialiser les tooltips Bootstrap si disponibles. */
+  try {
+    if (window.bootstrap && bootstrap.Tooltip) {
+      var tooltipTargets = [].slice.call(
+        document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      );
+      tooltipTargets.forEach(function (el) { new bootstrap.Tooltip(el); });
+    }
+  } catch (exc) {
+    /* Pas de tooltip = comportement degrade accepte. */
+  }
+
+  if (!selType) {
+    /* Pas de dropdown = mode global pur, bouton toujours actif. */
+    return;
+  }
+
+  function majBouton() {
+    var typeChoisi = (selType.value || '').trim();
+    if (typeChoisi) {
+      btn.disabled = btn.form.dataset.carteEtatSaisie === 'a_verifier';
+      btn.removeAttribute('title');
+      if (labelSpan) {
+        labelSpan.textContent = 'Analyser avec IA (extraction ' + typeChoisi + ')';
+      }
+    } else {
+      btn.disabled = true;
+      btn.setAttribute(
+        'title',
+        "Selectionnez d'abord le type de document pour activer l'extraction IA ciblee"
+      );
+      if (labelSpan) {
+        labelSpan.textContent = 'Analyser avec IA';
+      }
+    }
+  }
+
+  selType.addEventListener('change', majBouton);
+  /* Etat initial */
+  majBouton();
+})();
+</script>
+{% endblock %}

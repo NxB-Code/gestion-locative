@@ -1,0 +1,114 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{% set _stats = alertes_bien_stats or {'total': 0, 'critique': 0, 'avertissement': 0, 'info': 0} %}
+{% set _par_cat = alertes_bien_par_categorie or {} %}
+{% set _cats = categories_alertes or {} %}
+
+<div class="card mb-3" id="card-alertes-bien">
+  <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2"
+       role="button" data-bs-toggle="collapse" data-bs-target="#collapse-alertes-bien"
+       aria-expanded="{{ 'true' if _stats.total > 0 else 'false' }}"
+       aria-controls="collapse-alertes-bien" style="cursor:pointer">
+    <span class="fw-semibold">
+      <i class="bi bi-bell-fill me-2"></i>Alertes de ce bien
+      <span class="badge bg-light text-dark fw-normal ms-2">{{ _stats.total }}</span>
+      {% if _stats.critique > 0 %}
+        <span class="badge bg-danger ms-1" title="Alertes critiques">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ _stats.critique }}
+        </span>
+      {% endif %}
+      {% if _stats.avertissement > 0 %}
+        <span class="badge bg-warning text-dark ms-1" title="Avertissements">
+          <i class="bi bi-exclamation-circle-fill me-1"></i>{{ _stats.avertissement }}
+        </span>
+      {% endif %}
+      {% if _stats.info > 0 %}
+        <span class="badge bg-info text-dark ms-1" title="Informations">
+          <i class="bi bi-info-circle-fill me-1"></i>{{ _stats.info }}
+        </span>
+      {% endif %}
+    </span>
+    <i class="bi bi-chevron-down"></i>
+  </div>
+  <div id="collapse-alertes-bien" class="collapse {% if _stats.total > 0 %}show{% endif %}">
+    <div class="card-body">
+      {% if _stats.total == 0 %}
+        <div class="alert alert-success mb-0" role="alert">
+          <i class="bi bi-check2-circle me-1"></i>
+          Aucune alerte active sur ce bien.
+        </div>
+      {% else %}
+        <div class="mb-3 d-flex align-items-center justify-content-between">
+          <div class="small text-muted">
+            <strong>{{ _stats.total }}</strong> alerte{% if _stats.total > 1 %}s{% endif %} concernant ce bien
+            <span class="mx-2">—</span>
+            <span class="text-danger">{{ _stats.critique }} critique{% if _stats.critique > 1 %}s{% endif %}</span>,
+            <span class="text-warning">{{ _stats.avertissement }} avertissement{% if _stats.avertissement > 1 %}s{% endif %}</span>,
+            <span class="text-info">{{ _stats.info }} info</span>
+          </div>
+          
+          <a href="{{ url_for('dashboard.a_traiter') }}"
+             class="btn btn-outline-primary btn-sm" title="Voir toutes les alertes">
+            <i class="bi bi-list-check me-1"></i>Toutes les alertes
+          </a>
+        </div>
+
+        
+        {% for cle_cat, meta in _cats.items() %}
+          {% set alertes_cat = _par_cat.get(cle_cat, []) %}
+          {% if alertes_cat %}
+            <div class="mb-3 js-alertes-bien-cat" data-categorie="{{ cle_cat }}">
+              <div class="fw-semibold mb-1">
+                <i class="{{ meta.icone }} me-1"></i>{{ meta.label }}
+                <span class="badge bg-secondary ms-1">{{ alertes_cat|length }}</span>
+              </div>
+              <ul class="list-group list-group-flush border rounded">
+                {% for a in alertes_cat %}
+                  {% set sev = a.severite or 'info' %}
+                  {% set cls = 'list-group-item-danger' if sev == 'critique' else ('list-group-item-warning' if sev == 'avertissement' else '') %}
+                  <li class="list-group-item {{ cls }} d-flex justify-content-between align-items-center">
+                    <div class="flex-grow-1">
+                      <div class="small">
+                        {% if sev == 'critique' %}
+                          <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>
+                        {% elif sev == 'avertissement' %}
+                          <i class="bi bi-exclamation-circle-fill text-warning me-1"></i>
+                        {% else %}
+                          <i class="bi bi-info-circle me-1"></i>
+                        {% endif %}
+                        {{ a.message }}
+                      </div>
+                      {% if a.date_echeance %}
+                        <div class="small text-muted mt-1">
+                          Échéance : {{ a.date_echeance }}
+                        </div>
+                      {% endif %}
+                    </div>
+                    {% if a.lien %}
+                      <a href="{{ a.lien }}" class="btn btn-outline-secondary btn-sm ms-2"
+                         title="Ouvrir la cible">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                      </a>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+</div>

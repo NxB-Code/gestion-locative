@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Doublons possibles{% endblock %}
+{% block page_title %}Doublons possibles{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('depenses_liste') }}">Dépenses</a></li>
+<li class="breadcrumb-item active">Doublons possibles</li>
+{% endblock %}
+{% block content %}
+
+<p class="small text-muted mb-3">Deux dépenses du même fournisseur qui portent le même numéro, ou, sans numéro, le même montant à 5 jours près. Une charge saisie deux fois serait déduite deux fois : ouvrez chaque dépense, puis archivez celle qui est en trop.</p>
+<div class="card" data-testid="doublons-liste">
+  <div class="card-body p-0">
+    {% if paires %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr><th>Pourquoi</th><th>Fournisseur</th><th>Première dépense</th><th>Seconde dépense</th></tr></thead>
+      <tbody>
+      {% for p in paires %}
+        <tr data-testid="doublon-paire" data-genre="{{ p.genre }}">
+          <td>{% if p.genre == 'numero' %}Même numéro ({{ p.a.reference }}){% elif p.genre == 'identique' %}Même société, même date, même montant{% else %}Même montant, sans numéro{% endif %}</td>
+          <td>{{ p.a.fournisseur }}</td>
+          <td><a href="{{ p.lien_a.url }}" data-testid="doublon-lien-a">{{ p.lien_a.texte }}</a></td>
+          <td><a href="{{ p.lien_b.url }}" data-testid="doublon-lien-b">{{ p.lien_b.texte }}</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="px-3 py-3 mb-0" data-testid="doublons-vide">Aucun doublon possible.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

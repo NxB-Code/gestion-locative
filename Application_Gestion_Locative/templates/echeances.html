@@ -1,0 +1,211 @@
+
+{% extends 'base.html' %}
+{% block title %}Échéances{% endblock %}
+{% block page_title %}Tableau de suivi des échéances{% endblock %}
+{% block content %}
+
+{% set ICONS = {
+  'flux':     'bi-cash-stack',
+  'bail':     'bi-calendar-x',
+  'document': 'bi-file-earmark-text',
+  'travaux':  'bi-tools'
+} %}
+{% set COLORS = {
+  'flux':     'danger',
+  'bail':     'warning',
+  'document': 'info',
+  'travaux':  'secondary'
+} %}
+{% set LABELS = {
+  'flux':     'Loyer impayé',
+  'bail':     'Bail expirant',
+  'document': 'Document',
+  'travaux':  'Travaux'
+} %}
+{% set ROUTES = {
+  'flux':            'relances_liste',
+  'bail':            'alertes_bail',
+  'documents_liste': 'documents_liste',
+  'travaux_liste':   'travaux_liste'
+} %}
+{% set afficher_echeances_locatives = couverture_locatif_active if couverture_locatif_active is defined else mode_suivi_ui_locatif %}
+
+{% if mode_suivi_ui_filtre_entite %}
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <div class="ui-filter-summary" data-testid="echeances-filtres-actifs">
+      <span class="ui-filter-summary-label">Contexte</span>
+  {% set _badge = mode_suivi_badge %}
+  {% set mode_suivi_badge_mode = _badge.mode %}
+  {% set mode_suivi_badge_label = _badge.label %}
+  {% set mode_suivi_badge_source = _badge.source %}
+  {% set mode_suivi_badge_title = _badge.title %}
+  {% set mode_suivi_badge_testid = 'echeances-mode-suivi-badge' %}
+  {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center' %}
+  {% include '_mode_suivi_badge.html' %}
+      <span class="ui-filter-pill" data-testid="echeances-couverture-locatif-message">
+    {% if couverture_locatif_statut|default('couvert') in ('partiel', 'hors_perimetre') %}
+      {{ couverture_locatif_message }}
+      {% if couverture_locatif_statut|default('couvert') == 'partiel' %}
+        Les echeances locatives sont limitees aux biens couverts.
+      {% endif %}
+    {% else %}
+      Les echeances locatives sont affichees pour le perimetre selectionne.
+    {% endif %}
+      </span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+<div class="row g-3 mb-4" data-ux-section="secondary-kpi">
+  {% set flux_items     = items | selectattr('type_echeance','equalto','flux')     | list %}
+  {% set bail_items     = items | selectattr('type_echeance','equalto','bail')     | list %}
+  {% set doc_items      = items | selectattr('type_echeance','equalto','document') | list %}
+  {% set travaux_items  = items | selectattr('type_echeance','equalto','travaux')  | list %}
+
+  {% if afficher_echeances_locatives %}
+  <div class="col-md-3">
+    <a href="{{ url_for('relances_liste') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm text-center py-3 {% if flux_items %}border-start border-4 border-danger{% endif %}">
+        <div class="fs-2 fw-bold {% if flux_items %}text-danger{% else %}text-success{% endif %}">{{ flux_items|length }}</div>
+        <div class="text-muted small"><i class="bi bi-cash-stack me-1"></i>Loyers impayés</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-3">
+    <a href="{{ url_for('alertes_bail') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm text-center py-3 {% if bail_items %}border-start border-4 border-warning{% endif %}">
+        <div class="fs-2 fw-bold {% if bail_items %}text-warning{% else %}text-success{% endif %}">{{ bail_items|length }}</div>
+        <div class="text-muted small"><i class="bi bi-calendar-x me-1"></i>Baux expirants</div>
+      </div>
+    </a>
+  </div>
+  {% endif %}
+  <div class="col-md-3">
+    <a href="{{ url_for('documents_liste') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm text-center py-3 {% if doc_items %}border-start border-4 border-info{% endif %}">
+        <div class="fs-2 fw-bold {% if doc_items %}text-info{% else %}text-success{% endif %}">{{ doc_items|length }}</div>
+        <div class="text-muted small"><i class="bi bi-file-earmark-text me-1"></i>Documents à renouveler</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-3">
+    <a href="{{ url_for('travaux_liste') }}" class="text-decoration-none">
+      <div class="card border-0 shadow-sm text-center py-3 {% if travaux_items %}border-start border-4 border-secondary{% endif %}">
+        <div class="fs-2 fw-bold {% if travaux_items %}text-secondary{% else %}text-success{% endif %}">{{ travaux_items|length }}</div>
+        <div class="text-muted small"><i class="bi bi-tools me-1"></i>Travaux à surveiller</div>
+      </div>
+    </a>
+  </div>
+</div>
+
+
+{% if items %}
+<div class="card ui-table-card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-clock-history me-2 text-primary"></i>
+    <strong>{{ items|length }} échéance(s) en attente</strong>
+    <div class="ms-auto d-flex gap-1">
+      {% if afficher_echeances_locatives %}
+      <span class="badge ui-status-red">Impayé</span>
+      <span class="badge ui-status-yellow">Bail</span>
+      {% endif %}
+      <span class="badge ui-status-yellow">Document</span>
+      <span class="badge ui-status-gray">Travaux</span>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="echeances-table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th style="width:130px">Date</th>
+          <th style="width:120px">Catégorie</th>
+          <th>Élément</th>
+          <th>Détail</th>
+          <th style="width:110px">Montant</th>
+          <th style="width:80px">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% set prev_date = namespace(v='') %}
+      {% for item in items %}
+        {% if item['date_echeance'] != prev_date.v %}
+          <tr class="table-light">
+            <td colspan="6" class="fw-semibold text-muted small py-1 px-3">
+              <i class="bi bi-calendar3 me-1"></i>{{ item['date_echeance'] or 'Sans date' }}
+            </td>
+          </tr>
+          {% set prev_date.v = item['date_echeance'] %}
+        {% endif %}
+        <tr>
+          <td class="text-muted small ui-date" data-val="{{ item['date_echeance'] or '' }}">{{ item['date_echeance'] or '—' }}</td>
+          <td>
+            <span class="badge bg-{{ COLORS.get(item['type_echeance'], 'secondary') }}
+                         {% if COLORS.get(item['type_echeance']) == 'warning' %}text-dark{% endif %}">
+              <i class="bi {{ ICONS.get(item['type_echeance'], 'bi-dot') }} me-1"></i>
+              {{ LABELS.get(item['type_echeance'], item['type_echeance']) }}
+            </span>
+          </td>
+          <td class="fw-semibold">{{ item['libelle'] or '—' }}</td>
+          <td class="text-muted small">{{ (item['sous_libelle'] or '')[:50] }}</td>
+          <td class="ui-amount" data-val="{{ item['montant'] or 0 }}">
+            {% if item['montant'] %}
+              <span class="fw-semibold {% if item['type_echeance']=='flux' %}text-danger{% endif %}">
+                {{ item['montant']|montant_fr }}
+              </span>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            <div class="row-actions justify-content-start">
+            {% set route_map = {
+              'flux':     ('relances_liste', {}),
+              'bail':     ('alertes_bail', {}),
+              'document': ('documents_liste', {}),
+              'travaux':  ('travaux_liste', {})
+            } %}
+            {% if item['type_echeance'] == 'flux' and item['id_ref'] %}
+              <a href="{{ url_for('relance_apercu', id_locataire=item['id_ref']) }}"
+                 class="btn btn-sm btn-outline-danger" title="Voir relance">
+                <i class="bi bi-arrow-right"></i>
+              </a>
+            {% elif item['type_echeance'] == 'bail' and item['id_ref'] %}
+              <a href="{{ url_for('alertes_bail') }}"
+                 class="btn btn-sm btn-outline-warning" title="Alertes bail">
+                <i class="bi bi-arrow-right"></i>
+              </a>
+            {% elif item['type_echeance'] == 'document' and item['id_ref'] %}
+              <a href="{{ url_for('documents_modifier', id_document=item['id_ref']) }}"
+                 class="btn btn-sm btn-outline-info" title="Voir document">
+                <i class="bi bi-arrow-right"></i>
+              </a>
+            {% elif item['type_echeance'] == 'travaux' and item['id_ref'] %}
+              <a href="{{ url_for('travaux_modifier', id_travaux=item['id_ref']) }}"
+                 class="btn btn-sm btn-outline-secondary" title="Voir travaux">
+                <i class="bi bi-arrow-right"></i>
+              </a>
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+{% else %}
+<div class="card ui-table-card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle-fill text-success display-4 d-block mb-2"></i>
+    Aucune échéance urgente en ce moment. Tout est à jour !
+    <div class="small mt-1">Les prochains loyers, baux, documents et travaux a surveiller apparaitront ici.</div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

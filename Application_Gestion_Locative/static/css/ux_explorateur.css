@@ -1,0 +1,87 @@
+
+.ux-disposition { margin:0 0 .65rem; }
+.ux-patrimoine > summary { padding:.9rem; font-size:1rem; font-weight:700; cursor:pointer; }
+.ux-dossier-vide { display:none; }
+.carto-carte.carto-explorateur { display:grid; grid-template-columns:280px minmax(0,1fr); gap:1.25rem; align-items:start; position:relative; }
+.carto-explorateur .ux-patrimoine { grid-column:1; grid-row:1; border:1px solid var(--gl-border); background:var(--gl-surface); border-radius:12px; min-width:0; position:sticky; top:1rem; max-height:calc(100vh - 2rem); overflow:auto; }
+.carto-explorateur .ux-arbre { padding:0 .8rem 1rem; }
+.carto-explorateur .ux-patrimoine > summary { padding:.75rem .8rem .4rem; }
+.carto-explorateur .carto-filtre-puce { font-size:.68rem; padding:.2rem .35rem; }
+.carto-explorateur .ux-dossier-vide { display:block; grid-column:2; grid-row:1; padding:2rem; border:1px solid var(--gl-border); border-radius:12px; background:var(--gl-surface); min-height:340px; color:var(--gl-text-muted); }
+.carto-explorateur .ux-dossier-vide h2 { color:var(--gl-text); font-size:1.5rem; margin:1rem 0; }
+.ux-surtexte { font-size:.72rem; letter-spacing:.12em; font-weight:700; }
+.ux-vues > summary { color:var(--gl-text-muted); font-size:.8rem; cursor:pointer; padding:.5rem 0; }
+.ux-actions-dossier > summary { cursor:pointer; font-weight:600; padding:.9rem; border:1px solid var(--gl-border); border-radius:8px; background:var(--gl-surface-2); }
+.carto-explorateur .ux-dossier-vide[hidden] { display:none; }
+.carto-carte.carto-explorateur > .carto-detail-inline { grid-column:2; grid-row:1; position:relative; width:100%; max-width:none; min-width:0; max-height:none; overflow:visible; margin:0; border:1px solid var(--gl-border); border-radius:12px; box-shadow:none; padding:1.2rem; }
+.carto-explorateur .carto-detail-caret { display:none; }
+.carto-explorateur .carto-detail-retour { font-size:.78rem; }
+.carto-explorateur #carto-detail-title { font-size:1.35rem; line-height:1.4; }
+.carto-explorateur .carto-detail-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:1.4rem; }
+.carto-explorateur .carto-detail-grid[hidden] { display:none; }
+.carto-explorateur .carto-detail-actions { border-top:1px solid var(--gl-border); padding-top:1rem; }
+.carto-explorateur .carto-detail-actions--multi { columns:1; }
+.carto-explorateur .carto-detail-row { padding:.55rem 0; border-bottom:1px solid var(--gl-border); }
+.carto-explorateur .carto-detail-destinations { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:1rem 0; padding:0 0 .8rem; border-bottom:1px solid var(--gl-border); }
+.ux-rubriques { display:flex; align-items:center; flex-wrap:wrap; gap:.2rem; }
+.ux-rubriques > a, .ux-rubriques > button, .ux-acces > summary { border:0; background:transparent; color:var(--gl-text-muted); border-radius:6px; padding:.65rem .6rem; font-size:.85rem; text-decoration:none; cursor:pointer; }
+.ux-rubriques > [aria-current=page], .ux-acces > summary[aria-current=page] { background:var(--gl-hover); color:var(--gl-link); font-weight:700; box-shadow:inset 0 -2px var(--gl-link); }
+.ux-rubriques > a:hover, .ux-rubriques > button:hover, .ux-acces > summary:hover { background:var(--gl-hover); color:var(--gl-text); }
+.ux-acces { position:relative; }
+.ux-acces-liens { position:absolute; z-index:20; top:100%; right:0; min-width:220px; max-width:calc(100vw - 3rem); background:var(--gl-surface); border:1px solid var(--gl-border); box-shadow:0 8px 24px #0002; padding:.5rem; border-radius:8px; }
+.ux-acces-liens > a { display:block; padding:.65rem; white-space:normal; }
+.ux-creer { margin-left:auto; }
+.ux-creer > summary { color:var(--gl-link); border:1px solid var(--gl-border); }
+.carto-explorateur .carto-pills { flex-direction:column; gap:.3rem; }
+.carto-explorateur #carto-societe-pills { display:none; }
+.carto-explorateur .carto-societe-org { margin:.3rem 0 .65rem; text-align:left; }
+.carto-explorateur .ux-arbre .carto-ind,
+.carto-explorateur .ux-arbre .carto-box-sub,
+.carto-explorateur .ux-arbre .carto-chip-sub { display:none; }
+.carto-explorateur .ux-arbre .carto-box { padding:.45rem .5rem; }
+.carto-explorateur .ux-arbre .carto-box-societe { margin:0; border:0; background:transparent; }
+.carto-explorateur .ux-arbre .carto-box-societe .carto-box-title { font-size:.85rem; }
+.carto-explorateur .ux-arbre .carto-box-locataire { border:0; background:transparent; padding:.15rem .5rem .25rem 1rem; }
+.carto-explorateur .ux-arbre .carto-box-locataire .carto-box-title { font-size:.74rem; font-weight:400; color:var(--gl-text-muted); }
+.carto-explorateur .ux-arbre .carto-box-bien .carto-box-title { font-size:.8rem; }
+.carto-explorateur .ux-arbre .carto-badges { display:inline-flex; flex-wrap:wrap; margin-top:.2rem; gap:.2rem; }
+.carto-explorateur .ux-arbre .carto-badges .badge { font-size:.6rem; padding:.18rem .3rem; }
+.carto-explorateur .carto-adresse-header { display:none; }
+.carto-explorateur .carto-adresse-card { border:0; box-shadow:none; background:transparent; }
+.carto-explorateur .carto-adresse-body { padding:.2rem 0; gap:.3rem; }
+.carto-explorateur .carto-adresse-slot { border-top:0; padding:0; }
+.carto-explorateur .carto-locataire-trait { display:none; }
+.carto-explorateur #carto-hors-perimetre { border-top:1px solid var(--gl-border); padding-top:.5rem; margin-top:.8rem; }
+.ux-legende > summary { cursor:pointer; font-size:.75rem; }
+.carto-explorateur .carto-pill { border-radius:6px; text-align:left; padding:.65rem; }
+.carto-explorateur .carto-box, .carto-explorateur .carto-chip { min-width:0; max-width:none; width:100%; box-shadow:none; border-radius:6px; overflow-wrap:anywhere; }
+.carto-explorateur .carto-box.is-selected, .carto-explorateur .carto-chip.is-selected { border-left:3px solid var(--gl-link); background:var(--gl-hover); }
+.carto-explorateur .carto-adresses-grid, .carto-explorateur .carto-inter-grid, .carto-explorateur .carto-inter-biens, .carto-explorateur .carto-det-societes, .carto-explorateur .carto-alt-grid { display:flex; flex-direction:column; gap:.6rem; min-width:0; }
+.carto-explorateur .carto-adresse-slot, .carto-explorateur .carto-adresse-card, .carto-explorateur .carto-bien-row { min-width:0; width:100%; }
+.carto-explorateur .carto-bien-row { flex-direction:column; align-items:stretch; gap:.3rem; }
+.carto-explorateur .carto-branch { padding:.2rem 0 .1rem .35rem; margin-left:.3rem; border-left:1px solid var(--gl-border); }
+.carto-explorateur .carto-tronc, .carto-explorateur .carto-adresse-slot::before, .carto-explorateur .carto-adresse-slot::after { display:none; }
+.carto-explorateur .carto-commandes { padding:.5rem 0; border-bottom:1px solid var(--gl-border); }
+.carto-explorateur .carto-alt-bar, .carto-explorateur .carto-toggle-bar { gap:.3rem; flex-wrap:wrap; }
+.carto-explorateur .carto-commandes .btn { font-size:.72rem; }
+.carto-explorateur .carto-recherche { display:block; margin:.75rem 0; }
+.carto-explorateur .carto-recherche-input { width:100%; }
+.carto-explorateur .carto-recherche-filtres { flex-wrap:wrap; margin-top:.5rem; }
+.carto-explorateur .carto-pastille { width:auto; height:auto; border-radius:4px; font-size:.65rem; padding:.15rem .3rem; gap:.2rem; }
+.carto-explorateur .carto-pastille::after { content:' actions'; }
+.carto-explorateur .carto-fiche-interne { min-width:0; min-height:360px; }
+@media (max-width:1050px) {
+  .carto-carte.carto-explorateur { grid-template-columns:235px minmax(0,1fr); gap:.75rem; }
+  .carto-carte.carto-explorateur > .carto-detail-inline { padding:.8rem; }
+  .carto-explorateur .carto-detail-actions--multi { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:700px) {
+  .carto-carte.carto-explorateur { display:flex; flex-direction:column; }
+  .carto-explorateur .ux-patrimoine, .carto-explorateur .ux-dossier-vide { width:100%; }
+  .carto-explorateur .ux-patrimoine { position:static; max-height:none; overflow:visible; }
+  .carto-explorateur .ux-patrimoine > summary { padding:.7rem; }
+  .ux-rubriques { gap:0; }
+  .ux-rubriques > a, .ux-rubriques > button, .ux-acces > summary { font-size:.8rem; padding:.6rem .45rem; }
+  .ux-acces-liens { left:0; right:auto; }
+  .ux-creer { margin-left:0; }
+}

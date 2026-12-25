@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Facture répartie {{ f.id_facture }}{% endblock %}
+{% block page_title %}Facture répartie{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('depenses_liste') }}">Dépenses</a></li>
+<li class="breadcrumb-item"><a href="{{ url_for('factures_reparties.factures_liste') }}">Factures réparties</a></li>
+<li class="breadcrumb-item active">{{ f.id_facture }}</li>
+{% endblock %}
+{% block content %}
+
+<div class="card mb-3" data-testid="facture-etat">
+  <div class="card-body">
+    {% if message %}<p class="alert alert-warning py-2" role="alert" data-testid="facture-message">{{ message }}</p>{% endif %}
+    {% if not f.active %}<p class="alert alert-secondary py-2" data-testid="facture-annulee">Répartition annulée le {{ f.date_archive[:10] }} : la facture et ses parts sont archivées.</p>{% endif %}
+    <div class="d-flex flex-wrap align-items-baseline gap-3">
+      <span class="display-6 fw-bold" data-testid="facture-etat-total">{{ f.montant_total|montant_fr }}</span>
+      <span class="text-muted">{{ f.categorie }}{% if f.fournisseur %} · {{ f.fournisseur }}{% endif %}{% if f.reference %} · réf. {{ f.reference }}{% endif %}</span>
+    </div>
+    <p class="mb-1 small">Facture du {{ f.date_facture[8:10] }}/{{ f.date_facture[5:7] }}/{{ f.date_facture[0:4] }} · payée le {{ f.date_paiement[8:10] }}/{{ f.date_paiement[5:7] }}/{{ f.date_paiement[0:4] }} par <strong data-testid="facture-payeur">{{ f.payeur_nom }}</strong> · au nom de <strong data-testid="facture-nommee">{{ f.nommee_nom }}</strong> · clé : {{ cles.get(f.cle, f.cle) }}</p>
+    {% if f.mention_tva %}<p class="small text-warning-emphasis mb-1" data-testid="facture-mention-tva">{{ f.mention_tva }}</p>{% endif %}
+    {% if f.pret_commun %}<p class="small mb-1">Prêt commun, contrat {{ f.contrat_pret_commun }}.</p>{% endif %}
+    {% if f.id_facture_remplacee %}<p class="small mb-1">Remplace la facture <a href="{{ url_for('factures_reparties.facture_etat', id_facture=f.id_facture_remplacee) }}">{{ f.id_facture_remplacee }}</a>.</p>{% endif %}
+    {% if f.id_document_principal %}<p class="small mb-1">Pièce : <a href="{{ url_for('factures_reparties.facture_piece', id_facture=f.id_facture) }}" data-testid="facture-piece">{{ (piece.nom_affiche or piece.nom_fichier or piece.id_document) if piece else f.id_document_principal }}</a></p>{% endif %}
+    <div class="d-flex my-2" style="height:14px;border-radius:7px;overflow:hidden;background:#e9ecef" aria-hidden="true" data-testid="facture-etat-barre">
+      {% for p in f.parts if p.montant > 0 and not p.archive %}<span style="flex:{{ p.montant }};background:{{ couleurs.get(p.id_societe, '#999') }}"></span>{% endfor %}
+    </div>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-2" data-testid="facture-parts">
+      <thead class="table-light"><tr><th>#</th><th>Société</th><th>Bien</th><th>Poids</th><th class="text-end">Montant</th><th>À savoir</th></tr></thead>
+      <tbody>
+      {% for p in f.parts %}
+        <tr data-testid="facture-part" data-depense="{{ p.id_depense }}" {% if p.archive %}class="text-muted"{% endif %}>
+          <td>{{ p.rang_repartition if p.rang_repartition else '—' }}</td>
+          <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ couleurs.get(p.id_societe, '#999') }}"></span> {{ p.nom_societe }}</td>
+          <td>{{ p.adresse_bien or '—' }}</td>
+          <td>{{ p.poids_repartition or '—' }}</td>
+          <td class="text-end fw-semibold">{{ p.montant|montant_fr }}</td>
+          <td class="small">
+            {% if p.rang_repartition == 0 %}<span class="d-block text-muted">Avance pour compte d'autrui (non déductible)</span>{% endif %}
+            {% if p.mention_pret %}<span class="d-block" data-testid="facture-part-pret">{{ p.mention_pret }}</span>{% endif %}
+            {% if p.marqueur %}<span class="d-block text-warning-emphasis" data-testid="facture-part-a-confirmer">{{ p.marqueur }}</span>{% endif %}
+            {% if p.mention_tva %}<span class="d-block" data-testid="facture-part-tva">{{ p.mention_tva }}</span>{% endif %}
+            {% if p.rang_repartition in f.ecart_arrondi %}<span class="d-block text-muted" data-testid="facture-part-ecart">{{ f.ecart_arrondi[p.rang_repartition] }} centime attribué à la part n° {{ p.rang_repartition }}</span>{% endif %}
+            {% if not p.archive %}<a class="small" href="{{ url_for('depenses.depense_modifier', id_depense=p.id_depense) }}">Voir la dépense</a>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if f.ecart_arrondi %}<small class="text-muted d-block mb-2">Écart d'arrondi : le plus fort reste reçoit le centime restant, à égalité la part de plus petit rang.</small>{% endif %}
+    {% if f.active %}
+    <div class="d-flex flex-wrap align-items-center gap-3 mt-3 d-print-none">
+      <a class="btn btn-outline-primary" href="{{ url_for('factures_reparties.facture_nouvelle', depuis=f.id_facture) }}" data-testid="facture-modifier">Modifier la répartition</a>
+      <form method="post" action="{{ url_for('factures_reparties.facture_annuler', id_facture=f.id_facture) }}" class="d-flex align-items-center gap-2" data-testid="facture-annuler-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="empreinte" value="{{ empreinte }}">
+        <label class="small mb-0"><input type="checkbox" class="form-check-input me-1" name="confirmer" value="1">Les {{ f.nb_parts + (1 if f.parts|selectattr('rang_repartition', 'equalto', 0)|list|length else 0) }} parts seront archivées</label>
+        <button type="submit" class="btn btn-outline-danger">Annuler la répartition</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

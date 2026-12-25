@@ -1,0 +1,15 @@
+<section class="fiche-resume mb-3" aria-label="Résumé de la fiche">
+  {% if fiche_famille == 'artisans' %}
+  <p>{{ fiche_objet.metier or 'Métier non renseigné' }}</p>
+  <p>{{ fiche_objet.telephone or 'Téléphone non renseigné' }} · {{ fiche_objet.email or 'Email non renseigné' }}</p>
+  <p>{{ fiche_objet.nb_interventions or 0 }} intervention(s) · Dernière : {{ fiche_objet.derniere_intervention or '—' }}</p>
+  {% elif fiche_famille == 'travaux' %}
+  <p>Statut : <strong>{{ fiche_objet.statut }}</strong></p>
+  <p>{{ fiche_objet.date_debut or 'Début non renseigné' }} → {{ fiche_objet.date_fin or 'Fin non renseignée' }} · {{ fiche_objet.prestataire or 'Prestataire non renseigné' }}</p>
+  <p>Montant TTC : {{ fiche_objet.montant_ttc|montant_fr }} · {{ fiche_objet.type_travaux }}</p>
+  {% else %}
+  <p><strong>{{ fiche_objet.nature or 'Sinistre' }}</strong> · {{ fiche_objet.statut }} · {{ fiche_objet.date_sinistre or 'Date non renseignée' }}</p>
+  <p>{{ fiche_objet.assureur or 'Assureur non renseigné' }} · Dossier {{ fiche_objet.num_declaration or 'sans référence' }}</p>
+  <p>Estimé : {{ fiche_objet.montant_estime|montant_fr }} · Indemnisé : {{ fiche_objet.montant_indemnise|montant_fr }}</p>
+  {% endif %}
+</section>

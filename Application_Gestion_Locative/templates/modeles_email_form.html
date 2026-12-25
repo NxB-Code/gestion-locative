@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Modifier modèle email — {{ modele.nom }}{% endblock %}
+{% block content %}
+{% if envoi_desactive_motif %}
+<div class="alert alert-warning small" data-testid="envoi-courriels-desactive">
+  <i class="bi bi-slash-circle me-1"></i>Le logiciel n'envoie aucun courriel. Ce texte est à recopier dans votre messagerie.
+</div>
+{% endif %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item">
+          <a href="{{ url_for('modeles_email_liste') }}">Modèles email</a>
+        </li>
+        <li class="breadcrumb-item active">{{ modele.nom }}</li>
+      </ol>
+    </nav>
+  </div>
+  <form method="POST"
+        action="{{ url_for('modeles_email_reinitialiser', id_modele=modele.id_modele) }}"
+        class="d-inline"
+        onsubmit="return confirm('Réinitialiser ce modèle aux valeurs par défaut ?')" data-carte-formulaire="modele-reinitialiser:{{ modele.id_modele }}" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-arrow-counterclockwise me-1"></i>Réinitialiser
+    </button>
+  </form>
+</div>
+
+<div class="row g-4 form-with-sticky-actions">
+  
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-pencil-square me-1"></i>Édition du modèle
+      </div>
+      <div class="card-body">
+        <form method="POST" id="formModele" data-carte-formulaire="modele-modifier:{{ modele.id_modele }}" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Nom du modèle</label>
+            <input type="text" name="nom" class="form-control"
+                   value="{{ modele.nom }}" required>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Sujet de l'email</label>
+            <input type="text" name="sujet" class="form-control font-monospace"
+                   id="inputSujet" value="{{ modele.sujet }}" required>
+            <div class="form-text">
+              Utilisez <code>{{ '{{' }} variable {{ '}}' }}</code> pour les variables dynamiques.
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Corps de l'email</label>
+            <textarea name="corps" class="form-control font-monospace"
+                      id="inputCorps" rows="14" required>{{ modele.corps }}</textarea>
+            <div class="form-text">
+              Syntaxe Jinja2 supportée : variables, conditions, boucles.
+            </div>
+          </div>
+
+          {% if modele.variables %}
+          <div class="mb-3">
+            <label class="form-label small text-muted">Variables disponibles</label>
+            <div>
+              {% for v in modele.variables.split(',') %}
+              <button type="button" class="btn btn-sm btn-light border font-monospace me-1 mb-1"
+                      onclick="insererVariable('{{ v.strip() }}')"
+                      title="Insérer {{ '{{' }} {{ v.strip() }} {{ '}}' }}">
+                {{ '{{' }} {{ v.strip() }} {{ '}}' }}
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="d-flex gap-2 flex-wrap form-sticky-actions">
+            <button type="submit" name="geste" value="enregistrer" class="btn btn-primary">
+              <i class="bi bi-check2 me-1"></i>Sauvegarder
+            </button>
+            <a href="{{ url_for('modeles_email_liste') }}" class="btn btn-outline-secondary">
+              Annuler
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-eye me-1"></i>Prévisualisation (données exemple)</span>
+        <button type="submit" form="formModele" name="geste" value="apercu" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-arrow-repeat me-1"></i>Actualiser
+        </button>
+      </div>
+      <div class="card-body">
+        <div id="apercu-container">
+          {% if apercu %}
+          <div class="mb-2">
+            <span class="text-muted small">Sujet :</span>
+            <div class="border rounded px-3 py-2 bg-light" id="apercu-sujet">
+              {{ apercu.sujet }}
+            </div>
+          </div>
+          <div>
+            <span class="text-muted small">Corps :</span>
+            <pre class="border rounded px-3 py-2 bg-light small mb-0" id="apercu-corps"
+                 style="white-space: pre-wrap; font-family: inherit;">{{ apercu.corps }}</pre>
+          </div>
+          {% else %}
+          <div class="text-center text-muted py-4">
+            <i class="bi bi-eye-slash fs-2"></i>
+            <p class="mt-2 small">La prévisualisation n'est pas disponible.<br>
+              Vérifiez la syntaxe de votre modèle.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// Insérer une variable à la position du curseur dans le textarea actif
+function insererVariable(nomVar) {
+  var ta = document.getElementById('inputCorps');
+  var start = ta.selectionStart;
+  var end   = ta.selectionEnd;
+  var val   = ta.value;
+  ta.value  = val.substring(0, start) + '{{ "{{" }} ' + nomVar + ' {{ "}}" }}' + val.substring(end);
+  ta.selectionStart = ta.selectionEnd = start + nomVar.length + 6;
+  ta.focus();
+}
+
+// Aperçu dynamique côté client (rendu simplifié, sans Jinja2)
+document.getElementById('inputCorps').addEventListener('input', function() {
+  // Juste un indicateur visuel que le texte a changé
+  var apercu = document.getElementById('apercu-corps');
+  if (apercu) { apercu.style.opacity = '0.5'; }
+});
+document.getElementById('inputSujet').addEventListener('input', function() {
+  var apercu = document.getElementById('apercu-sujet');
+  if (apercu) { apercu.style.opacity = '0.5'; }
+});
+</script>
+{% endblock %}

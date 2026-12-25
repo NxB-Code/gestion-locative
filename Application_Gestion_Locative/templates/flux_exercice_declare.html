@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Exercice déjà déclaré : une question{% endblock %}
+{% block page_title %}Exercice déjà déclaré{% endblock %}
+{% block content %}
+
+{% from '_questions_exercice_declare.html' import bloc_questions %}
+{% macro bloc_page() %}{% call bloc_questions(titre_geste, questions) %}{% for texte in textes_tete %}
+  <div class="alert alert-secondary" data-testid="exercice-declare-texte-tete" role="status">{{ texte }}</div>
+  {% endfor %}{% endcall %}
+{% endmacro %}
+<div style="max-width:780px">
+  {% if nav_formulaire %}
+  <form method="post" action="{{ action_url }}" data-nav-formulaire="{{ nav_formulaire }}">
+    <div data-carte-confirmation data-testid="exercice-declare-question-bloc">{{ bloc_page() }}</div>
+  </form>
+  {% else %}
+  <form method="post" action="{{ action_url }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+    {{ bloc_page() }}
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-warning">Enregistrer avec cette réponse</button>
+      <a href="{{ url_annuler }}" class="btn btn-outline-secondary" data-testid="exercice-declare-annuler">Annuler (rien n'est enregistré)</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

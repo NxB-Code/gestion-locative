@@ -1,0 +1,81 @@
+# Dépôt public du logiciel : rien de personnel n'entre ici.
+# Données, bases, pièces, sauvegardes, journaux : JAMAIS dans le dépôt.
+données/
+donnees/
+**/données/
+**/donnees/
+uploads/
+**/uploads/
+sauvegardes/
+**/sauvegardes/
+backups/
+**/backups/
+logs/
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.bak
+
+# Secrets et configuration locale
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+.secret_key
+secrets*
+
+# Documents (pièces réelles : PDF, tableurs, traitements de texte, images)
+*.pdf
+*.xls
+*.xlsx
+*.xlsm
+*.ods
+*.doc
+*.docx
+*.odt
+*.csv.bak
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.heic
+# Seules images admises : les huit illustrations libres de droits (static/img/biens/SOURCES.md)
+!Application_Gestion_Locative/static/img/biens/appartement.jpg
+!Application_Gestion_Locative/static/img/biens/bureaux.jpg
+!Application_Gestion_Locative/static/img/biens/cave.jpg
+!Application_Gestion_Locative/static/img/biens/local_commercial.jpg
+!Application_Gestion_Locative/static/img/biens/maison.jpg
+!Application_Gestion_Locative/static/img/biens/parking.jpg
+!Application_Gestion_Locative/static/img/biens/studio.jpg
+!Application_Gestion_Locative/static/img/biens/terrain.jpg
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+
+# Python et outils
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.uv-cache/
+*.egg-info/
+build/
+dist/
+node_modules/
+.vscode/
+.idea/
+*.swp
+
+# Modèles d'IA locaux (lourds)
+*.gguf
+*.bin

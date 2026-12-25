@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+{% block title %}Analyse OCR — Gestion Locative{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+  
+  <div class="d-flex align-items-center mb-3">
+    <i class="bi bi-file-earmark-text fs-3 text-primary me-3"></i>
+    <div>
+      <h4 class="mb-0">Analyse de document</h4>
+      <small class="text-muted">Extraire automatiquement les informations d'un PDF ou d'un scan</small>
+    </div>
+  </div>
+
+  <div class="alert alert-warning d-flex align-items-start gap-2 mb-3">
+    <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+    <div>
+      <strong>Controle manuel obligatoire.</strong>
+      L'OCR aide la saisie mais ne prouve rien : verifiez toujours les montants,
+      dates et identites avant usage. Aucune decision locative ou fiscale ne doit
+      reposer sur une extraction brute.
+    </div>
+  </div>
+
+  
+  <div class="card ui-filter-card mb-4">
+    <div class="card-header">
+      <i class="bi bi-upload me-2"></i>Importer un document
+    </div>
+    <div class="card-body">
+      <form method="POST" enctype="multipart/form-data" class="ui-filter-form" data-carte-formulaire="ocr-analyser" data-carte-etat-saisie="{{ 'refus' if erreur else 'propre' }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-8">
+            <label class="form-label fw-semibold">Fichier à analyser</label>
+            <input type="file" name="document" class="form-control"
+                   accept=".pdf,.png,.jpg,.jpeg,.tiff,.tif,.bmp,.webp" required>
+            <div class="form-text">
+              Formats acceptés : PDF (natif ou scanné), PNG, JPG, TIFF, BMP.
+              Les PDFs natifs donnent de meilleurs résultats.
+            </div>
+          </div>
+          <div class="col-md-4">
+            <button type="submit" class="btn btn-primary w-100">
+              <i class="bi bi-search me-2"></i>Analyser le document
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {% if erreur %}
+      <div class="alert alert-danger mt-3 mb-0">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ erreur }}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if resultat %}
+  
+  {% set r = resultat %}
+
+  
+  <div class="row g-3 mb-3">
+    
+    <div class="col-md-3">
+      <div class="card border-0 bg-primary bg-opacity-10 h-100">
+        <div class="card-body d-flex align-items-center">
+          <i class="bi bi-tag-fill text-primary fs-3 me-3"></i>
+          <div>
+            <div class="small text-muted">Type détecté</div>
+            <div class="fw-bold">{{ r.classification.label }}</div>
+            <div class="small text-muted">Score : {{ r.classification.score }} mot(s)-clé(s)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="col-md-3">
+      <div class="card border-0 h-100 {% if r.methode == 'pdfplumber' %}bg-success bg-opacity-10{% elif r.methode == 'tesseract' %}bg-warning bg-opacity-10{% else %}bg-danger bg-opacity-10{% endif %}">
+        <div class="card-body d-flex align-items-center">
+          <i class="bi {% if r.methode == 'pdfplumber' %}bi-file-earmark-check text-success{% elif r.methode == 'tesseract' %}bi-cpu text-warning{% else %}bi-x-circle text-danger{% endif %} fs-3 me-3"></i>
+          <div>
+            <div class="small text-muted">Méthode</div>
+            <div class="fw-bold">
+              {% if r.methode == 'pdfplumber' %}PDF natif (texte)
+              {% elif r.methode == 'tesseract' %}OCR (Tesseract)
+              {% else %}Erreur
+              {% endif %}
+            </div>
+            <div class="small text-muted">{{ r.nb_pages }} page(s) · {{ r.taille_kb }} Ko</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="col-md-3">
+      <div class="card border-0 bg-info bg-opacity-10 h-100">
+        <div class="card-body d-flex align-items-center">
+          <i class="bi bi-list-check text-info fs-3 me-3"></i>
+          <div>
+            <div class="small text-muted">Champs détectés</div>
+            <div class="fw-bold">{{ r.champs | length }} type(s)</div>
+            <div class="small text-muted">
+              {% set total = namespace(n=0) %}
+              {% for k, v in r.champs.items() %}{% set total.n = total.n + v|length %}{% endfor %}
+              {{ total.n }} valeur(s) au total
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="col-md-3">
+      <div class="card border-0 {% if r.suggestions %}bg-success bg-opacity-10{% else %}bg-secondary bg-opacity-10{% endif %} h-100">
+        <div class="card-body d-flex align-items-center">
+          <i class="bi bi-database-check {% if r.suggestions %}text-success{% else %}text-muted{% endif %} fs-3 me-3"></i>
+          <div>
+            <div class="small text-muted">Correspondances base</div>
+            <div class="fw-bold">
+              {% if r.suggestions %}
+                {{ r.suggestions | length }} correspondance(s)
+              {% else %}
+                Aucune correspondance
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+
+    
+    <div class="col-lg-5">
+
+      
+      {% if r.champs %}
+      <div class="card mb-3">
+        <div class="card-header d-flex align-items-center">
+          <i class="bi bi-magic me-2 text-primary"></i>
+          <strong>Champs extraits</strong>
+          <span class="badge bg-primary ms-auto">{{ r.champs | length }}</span>
+        </div>
+        <div class="card-body p-0">
+          <div class="list-group list-group-flush">
+
+            {% if r.champs.loyer_detecte %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-cash-coin text-success me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Loyer / mensualité détecté</div>
+                  {% for v in r.champs.loyer_detecte %}
+                  <span class="badge bg-success me-1 mb-1" style="font-size:.85rem; cursor:pointer"
+                        onclick="copier('{{ v }} €')" title="Cliquer pour copier">{{ v }} €</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.depot_garantie_detecte %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-shield-check text-warning me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Dépôt de garantie</div>
+                  {% for v in r.champs.depot_garantie_detecte %}
+                  <span class="badge bg-warning text-dark me-1 mb-1" style="font-size:.85rem; cursor:pointer"
+                        onclick="copier('{{ v }} €')" title="Cliquer pour copier">{{ v }} €</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.montants %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-currency-euro text-success me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Montants (€)</div>
+                  {% for v in r.champs.montants %}
+                  <span class="badge bg-outline-success border border-success text-success me-1 mb-1"
+                        style="font-size:.8rem; cursor:pointer" onclick="copier('{{ v }} €')"
+                        title="Cliquer pour copier">{{ v }} €</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.dates %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-calendar3 text-info me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Dates</div>
+                  {% for v in r.champs.dates %}
+                  <span class="badge bg-info text-dark me-1 mb-1" style="font-size:.8rem; cursor:pointer"
+                        onclick="copier('{{ v }}')" title="Cliquer pour copier">{{ v }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.ibans %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-bank text-primary me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">IBAN</div>
+                  {% for v in r.champs.ibans %}
+                  <span class="badge bg-primary me-1 mb-1" style="font-size:.8rem; cursor:pointer; font-family:monospace"
+                        onclick="copier('{{ v }}')" title="Cliquer pour copier">{{ v }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.emails %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-envelope text-secondary me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Emails</div>
+                  {% for v in r.champs.emails %}
+                  <span class="badge bg-secondary me-1 mb-1" style="font-size:.8rem; cursor:pointer"
+                        onclick="copier('{{ v }}')" title="Cliquer pour copier">{{ v }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.telephones %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-telephone text-secondary me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Téléphones</div>
+                  {% for v in r.champs.telephones %}
+                  <span class="badge bg-secondary me-1 mb-1" style="font-size:.8rem; cursor:pointer"
+                        onclick="copier('{{ v }}')" title="Cliquer pour copier">{{ v }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.codes_postaux_villes %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-geo-alt text-danger me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">Codes postaux / Villes</div>
+                  {% for v in r.champs.codes_postaux_villes %}
+                  <span class="badge bg-danger me-1 mb-1" style="font-size:.8rem; cursor:pointer"
+                        onclick="copier('{{ v }}')" title="Cliquer pour copier">{{ v }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            {% if r.champs.sirets %}
+            <div class="list-group-item">
+              <div class="d-flex align-items-start">
+                <i class="bi bi-building text-dark me-2 mt-1"></i>
+                <div class="flex-grow-1">
+                  <div class="fw-semibold small text-muted mb-1">SIRET / SIREN</div>
+                  {% for v in r.champs.sirets %}
+                  <span class="badge bg-dark me-1 mb-1" style="font-size:.8rem; cursor:pointer; font-family:monospace"
+                        onclick="copier('{{ v }}')" title="Cliquer pour copier">{{ v }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+          </div>
+        </div>
+        <div class="card-footer text-muted small">
+          <i class="bi bi-info-circle me-1"></i>Cliquez sur un badge pour copier la valeur dans le presse-papier
+        </div>
+      </div>
+      {% else %}
+      <div class="alert alert-secondary">
+        <i class="bi bi-info-circle me-2"></i>Aucun champ structuré détecté dans ce document.
+      </div>
+      {% endif %}
+
+      
+      {% if r.suggestions %}
+      <div class="card mb-3">
+        <div class="card-header d-flex align-items-center">
+          <i class="bi bi-link-45deg me-2 text-success"></i>
+          <strong>Correspondances dans votre base</strong>
+        </div>
+        <div class="card-body p-0">
+          <div class="list-group list-group-flush">
+
+            {% if r.suggestions.locataires %}
+            <div class="list-group-item">
+              <div class="fw-semibold small text-muted mb-2"><i class="bi bi-person me-1"></i>Locataire(s) identifié(s)</div>
+              {% for loc in r.suggestions.locataires %}
+              <a href="{{ url_for('locataires.locataires_modifier', id_locataire=loc.id) }}"
+                 class="btn btn-sm btn-outline-primary me-1 mb-1">
+                <i class="bi bi-person-check me-1"></i>{{ loc.nom }}
+                {% if loc.bien %}<span class="badge bg-primary ms-1">{{ loc.bien }}</span>{% endif %}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if r.suggestions.biens %}
+            <div class="list-group-item">
+              <div class="fw-semibold small text-muted mb-2"><i class="bi bi-house me-1"></i>Bien(s) identifié(s)</div>
+              {% for b in r.suggestions.biens %}
+              <a href="{{ url_for('biens.biens_modifier', id_bien=b.id) }}"
+                 class="btn btn-sm btn-outline-secondary me-1 mb-1">
+                <i class="bi bi-house-check me-1"></i>{{ b.id }} — {{ b.adresse[:30] }}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if r.suggestions.ibans_connus %}
+            <div class="list-group-item">
+              <div class="fw-semibold small text-muted mb-2"><i class="bi bi-bank me-1"></i>IBAN(s) déjà présent(s) dans le relevé</div>
+              {% for iban in r.suggestions.ibans_connus %}
+              <a href="{{ url_for('rapprochement') }}" class="btn btn-sm btn-outline-info me-1 mb-1">
+                <i class="bi bi-bank2 me-1"></i>{{ iban[:10] }}…
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if r.suggestions.flux_correspondants %}
+            <div class="list-group-item">
+              <div class="fw-semibold small text-muted mb-2"><i class="bi bi-currency-euro me-1"></i>Paiements au même montant</div>
+              {% for f in r.suggestions.flux_correspondants[:4] %}
+              <a href="{{ url_for('flux_liste') }}?locataire={{ f.locataire }}"
+                 class="btn btn-sm btn-outline-success me-1 mb-1">
+                {{ f.montant|montant_fr }} — {{ f.mois }}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+    </div>
+
+    
+    <div class="col-lg-7">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center">
+          <i class="bi bi-file-text me-2"></i>
+          <strong>Texte extrait</strong>
+          <span class="badge bg-secondary ms-2">{{ r.texte | length }} caractères</span>
+          <button class="btn btn-sm btn-outline-secondary ms-auto"
+                  onclick="copier(document.getElementById('texte-brut').innerText)">
+            <i class="bi bi-clipboard me-1"></i>Tout copier
+          </button>
+        </div>
+        <div class="card-body p-0">
+          <pre id="texte-brut"
+               style="max-height:600px; overflow-y:auto; white-space:pre-wrap;
+                      word-break:break-word; font-size:.82rem; font-family:monospace;
+                      margin:0; padding:1rem; background:#f8f9fa; border-radius:0 0 .375rem .375rem;">{{ r.texte }}</pre>
+        </div>
+        {% if r.methode == 'tesseract' %}
+        <div class="card-footer text-muted small">
+          <i class="bi bi-exclamation-circle me-1"></i>
+          Extraction OCR — la qualité dépend de la résolution du scan. Des erreurs de reconnaissance sont possibles.
+        </div>
+        {% elif r.methode == 'erreur' %}
+        <div class="card-footer small">
+          {% if 'Tesseract non installé' in r.texte %}
+          <div class="alert alert-warning mb-0 py-2">
+            <strong><i class="bi bi-exclamation-triangle me-1"></i>Tesseract non installé</strong><br>
+            Pour OCRiser des scans, installez Tesseract sur Windows :<br>
+            <code>1. Téléchargez : <a href="https://github.com/UB-Mannheim/tesseract/wiki" target="_blank">UB Mannheim Tesseract</a></code><br>
+            <code>2. Cochez "French" et "English" pendant l'installation</code><br>
+            <code>3. Ajoutez <strong>C:\Program Files\Tesseract-OCR</strong> au PATH Windows</code><br>
+            <code>4. Redémarrez l'application</code>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+  {% endif %}
+
+</div>
+
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:9999">
+  <div id="toast-copie" class="toast align-items-center text-bg-success border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body">
+        <i class="bi bi-clipboard-check me-2"></i>Copié dans le presse-papier !
+      </div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function copier(texte) {
+  navigator.clipboard.writeText(texte).then(function() {
+    var toastEl = document.getElementById('toast-copie');
+    var toast   = new bootstrap.Toast(toastEl, { delay: 1800 });
+    toast.show();
+  }).catch(function() {
+    // Fallback si clipboard API indisponible
+    var ta = document.createElement('textarea');
+    ta.value = texte;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  });
+}
+</script>
+{% endblock %}

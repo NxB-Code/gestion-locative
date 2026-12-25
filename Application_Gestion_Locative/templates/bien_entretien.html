@@ -1,0 +1,267 @@
+{% extends 'base.html' %}
+{% block title %}Carnet d'entretien — {{ bien['adresse_complete'] }}{% endblock %}
+{% block page_title %}Carnet d'entretien — {{ bien['adresse_complete'] }}{% endblock %}
+{% block content %}
+
+
+{% set today_dt = today %}
+
+<div class="d-flex align-items-center gap-2 mb-4">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_retour_url or nav_url('biens.bien_historique', id_bien=bien['id_bien']) }}"
+     class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la fiche
+  </a>{% endif %}
+  <span class="text-muted ms-2">
+    <i class="bi bi-wrench me-1"></i>{{ entretiens|length }} entretien(s) planifié(s)
+  </span>
+</div>
+
+{% if carte_interne %}<details class="fiche-section"><summary>Ajouter un entretien</summary>{% endif %}
+
+<div class="card mb-4 shadow-sm">
+  <div class="card-header bg-success text-white d-flex align-items-center gap-2">
+    <i class="bi bi-plus-circle me-1"></i><strong>Ajouter un entretien</strong>
+  </div>
+  <div class="card-body">
+    {% set carte_cle = 'bien_entretien:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (ent.id_entretien if ent is defined else 'nouveau') %}
+<form method="post"
+          action="{{ url_for('biens.bien_entretien_ajouter', id_bien=bien['id_bien']) }}" class="ux-formulaire" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Type d'entretien</label>
+          <select name="type_entretien" id="type_entretien" class="form-select" required>
+            <option value="">— Choisir —</option>
+            {% for t in types %}
+            <option value="{{ t.type }}"
+                    data-periodicite="{{ t.periodicite }}"
+                    data-legal="{{ t.texte_legal }}">
+              {{ t.type }}{% if t.obligatoire %} *{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+          <div class="form-text" id="legal-hint"></div>
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label fw-semibold">Périodicité (mois)</label>
+          <input type="number" name="periodicite_mois" id="periodicite_mois"
+                 class="form-control" min="1" max="240" value="12" required>
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label fw-semibold">Dernière intervention</label>
+          <input type="date" name="date_derniere" class="form-control">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label fw-semibold">Prestataire</label>
+          <input type="text" name="prestataire" class="form-control"
+                 placeholder="Nom / société">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label fw-semibold">Coût estimé (€)</label>
+          <input type="number" name="cout_estime" class="form-control"
+                 step="0.01" min="0" value="0">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Responsable</label>
+          <select name="responsable" class="form-select">
+            <option value="Propriétaire">Propriétaire</option>
+            <option value="Locataire">Locataire</option>
+            <option value="Copropriété">Copropriété</option>
+          </select>
+        </div>
+
+        <div class="col-md-7">
+          <label class="form-label fw-semibold">Notes</label>
+          <input type="text" name="notes" class="form-control"
+                 placeholder="Observations, contrat, numéro de facture...">
+        </div>
+
+        <div class="col-md-2 d-flex align-items-end">
+          <button type="submit" class="btn btn-success w-100">
+            <i class="bi bi-plus-lg me-1"></i>Ajouter
+          </button>
+        </div>
+
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if entretiens %}
+<div class="card shadow-sm">
+  <div class="card-body p-0">
+    <table class="table table-hover align-middle mb-0" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Type</th>
+          <th>Périodicité</th>
+          <th>Dernière intervention</th>
+          <th>Prochaine échéance</th>
+          <th>Prestataire</th>
+          <th>Coût estimé</th>
+          <th>Responsable</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for ent in entretiens %}
+        
+        {% set est_en_retard = ent['date_prochaine'] and ent['date_prochaine'] < today %}
+        {% set est_bientot   = ent['date_prochaine'] and ent['date_prochaine'] >= today
+                               and ent['date_prochaine'] <= today[:7] ~ '-' ~ (today[8:]|int + 30)|string %}
+        <tr class="{% if est_en_retard %}table-danger{% endif %}">
+
+          <td class="fw-semibold">{{ ent['type_entretien'] }}</td>
+
+          <td>{{ ent['periodicite_mois'] }} mois</td>
+
+          <td>
+            {% if ent['date_derniere'] %}
+              <span class="text-muted">{{ ent['date_derniere'] }}</span>
+            {% else %}
+              <span class="text-muted fst-italic">Jamais</span>
+            {% endif %}
+          </td>
+
+          <td>
+            {% if ent['date_prochaine'] %}
+              {% if ent['date_prochaine'] < today %}
+                <span class="badge bg-danger">
+                  <i class="bi bi-exclamation-triangle me-1"></i>En retard ({{ ent['date_prochaine'] }})
+                </span>
+              {% elif ent['date_prochaine'] <= today %}
+                <span class="badge bg-warning text-dark">{{ ent['date_prochaine'] }}</span>
+              {% else %}
+                
+                {% set dp = ent['date_prochaine'] %}
+                {% if dp[:4]|int == today[:4]|int and dp[5:7]|int == today[5:7]|int
+                      and dp[8:]|int <= (today[8:]|int + 30) %}
+                  <span class="badge bg-warning text-dark">{{ dp }}</span>
+                {% elif dp[:4]|int == today[:4]|int
+                        and dp[5:7]|int == ((today[5:7]|int) + 1) %}
+                  <span class="badge bg-warning text-dark">{{ dp }}</span>
+                {% else %}
+                  <span class="badge bg-success">{{ dp }}</span>
+                {% endif %}
+              {% endif %}
+            {% else %}
+              <span class="text-muted">Non planifié</span>
+            {% endif %}
+          </td>
+
+          <td>{{ ent['prestataire'] or '—' }}</td>
+
+          <td>
+            {% if ent['cout_estime'] %}
+              {{ ent['cout_estime']|montant_fr }}
+            {% else %}—{% endif %}
+          </td>
+
+          <td>
+            <span class="badge bg-secondary">{{ ent['responsable'] }}</span>
+          </td>
+
+          <td>
+            <div class="d-flex gap-1 flex-wrap">
+              
+              <button class="btn btn-sm btn-outline-success"
+                      type="button"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#fait-{{ ent['id_entretien'] }}"
+                      title="Marquer comme réalisé">
+                <i class="bi bi-check2-circle"></i> Fait
+              </button>
+              
+              {% set carte_cle = 'bien_entretien:2:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (ent.id_entretien if ent is defined else 'nouveau') %}
+<form method="post"
+                    action="{{ url_for('biens.bien_entretien_supprimer', id_entretien=ent['id_entretien']) }}"
+                    class="d-inline"
+                    onsubmit="return confirm('Archiver cet entretien ? Il sera déplacé dans les archives et pourra être restauré.');" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+                {% include '_navigation_champs.html' %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-danger" title="Archiver">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </form>
+            </div>
+            
+            <div class="collapse mt-2" id="fait-{{ ent['id_entretien'] }}">
+              {% set carte_cle = 'bien_entretien:3:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (ent.id_entretien if ent is defined else 'nouveau') %}
+<form method="post"
+                    action="{{ url_for('biens.bien_entretien_fait', id_entretien=ent['id_entretien']) }}"
+                    class="d-flex gap-2 align-items-center" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+                {% include '_navigation_champs.html' %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="date" name="date_fait" class="form-control form-control-sm"
+                       value="{{ today }}" style="width:150px">
+                <button class="btn btn-sm btn-success">
+                  <i class="bi bi-check2 me-1"></i>Confirmer
+                </button>
+              </form>
+            </div>
+          </td>
+
+        </tr>
+        {% if ent['notes'] %}
+        <tr class="table-light">
+          <td colspan="8" class="py-1 ps-4 text-muted small fst-italic">
+            <i class="bi bi-chat-left-text me-1"></i>{{ ent['notes'] }}
+          </td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-wrench fs-1 d-block mb-2"></i>
+  Aucun entretien planifié pour ce bien. Utilisez le formulaire ci-dessus pour en ajouter.
+</div>
+{% endif %}
+
+
+<div class="mt-3 d-flex gap-3 flex-wrap" style="font-size:.8rem">
+  <span><span class="badge bg-danger">En retard</span> échéance dépassée</span>
+  <span><span class="badge bg-warning text-dark">Bientôt</span> dans les 30 jours</span>
+  <span><span class="badge bg-success">OK</span> planifié</span>
+  <span class="text-muted">* = obligatoire légalement</span>
+</div>
+
+
+{% with widget_type_entite='entretien', widget_id_entite=bien['id_bien'],
+        widget_docs=get_documents('entretien', bien['id_bien']),
+        widget_titre='Documents entretien & maintenance' %}
+{% include '_documents_widget.html' %}
+{% endwith %}
+
+
+<script>
+const PERIODICITES = {
+{% for t in types %}
+  {{ t.type|tojson }}: {{ t.periodicite }},
+{% endfor %}
+};
+const LEGAUX = {
+{% for t in types %}
+  {{ t.type|tojson }}: {{ t.texte_legal|tojson }},
+{% endfor %}
+};
+document.getElementById('type_entretien').addEventListener('change', function () {
+  var p = PERIODICITES[this.value];
+  if (p) document.getElementById('periodicite_mois').value = p;
+  document.getElementById('legal-hint').textContent = LEGAUX[this.value] || '';
+});
+</script>
+
+{% endblock %}

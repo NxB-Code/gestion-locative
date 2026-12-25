@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+{% block title %}À traiter - Gestion Locative{% endblock %}
+{% block page_title %}À traiter{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">À traiter</li>
+{% endblock %}
+{% block content %}
+
+{% set badge_priorite = {
+  'P0': 'ui-status-red',
+  'P1': 'ui-status-yellow',
+  'P2': 'ui-status-gray',
+} %}
+{% set badge_statut = {
+  'a_traiter': 'ui-status-red',
+  'a_saisir': 'ui-status-red',
+  'a_verifier': 'ui-status-yellow',
+  'information': 'ui-status-gray',
+} %}
+{% set badge_confiance = {
+  'haute': 'bg-success',
+  'moyenne': 'ui-status-yellow',
+  'faible': 'ui-status-red',
+  'controle': 'ui-status-gray',
+} %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h4 class="mb-1"><i class="bi bi-list-check me-1"></i>À traiter</h4>
+    <span class="usage-tier-badge usage-tier-current mb-1">
+      <i class="bi bi-check2-circle"></i>Usage courant
+    </span>
+    <div class="text-muted small">
+      {{ regroupements.total }} action{{ 's' if regroupements.total != 1 }} affichee{{ 's' if regroupements.total != 1 }}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <span class="badge ui-status-red">Urgent {{ regroupements.nb_p0 }}</span>
+    <span class="badge ui-status-yellow">À vérifier bientôt {{ regroupements.nb_p1 }}</span>
+    <span class="badge ui-status-gray">Pour information {{ regroupements.nb_p2 }}</span>
+  </div>
+</div>
+
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body">
+    {% if presets %}
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="small text-muted fw-semibold">Presets</span>
+        {% for preset in presets %}
+          <a href="{{ url_for('dashboard.a_traiter', **preset.params) }}"
+             class="btn btn-sm {{ 'btn-primary' if preset.actif else 'btn-outline-primary' }}">
+            {{ preset.label }}
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <form method="get" action="{{ url_for('dashboard.a_traiter') }}" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-12 col-lg-2">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-id-societe">Entite</label>
+        <select id="filtre-id-societe" name="id_societe" class="form-select form-select-sm">
+          <option value="">Toutes les entites</option>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if filtres.id_societe == s.id_societe|string %}selected{% endif %}>
+              {{ s.nom_societe or s.id_societe }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-lg-3">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-id-bien">Bien</label>
+        <select id="filtre-id-bien" name="id_bien" class="form-select form-select-sm">
+          <option value="">Tous les biens</option>
+          {% for b in biens %}
+            <option value="{{ b.id_bien }}" {% if filtres.id_bien == b.id_bien|string %}selected{% endif %}>
+              {{ b.adresse_complete or b.id_bien }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-module">Module</label>
+        <select id="filtre-module" name="module" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for cle, meta in modules %}
+            <option value="{{ cle }}" {% if filtres.module == cle %}selected{% endif %}>{{ meta.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-priorite">Priorite</label>
+        <select id="filtre-priorite" name="priorite" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          <option value="P0P1" {% if filtres.priorite == 'P0P1' %}selected{% endif %}>Urgent / À vérifier bientôt</option>
+          {% for cle, label in priorites %}
+            <option value="{{ cle }}" {% if filtres.priorite == cle %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-statut">Statut</label>
+        <select id="filtre-statut" name="statut" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for cle, label in statuts %}
+            <option value="{{ cle }}" {% if filtres.statut == cle %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-1">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-mode-gestion">Gestion</label>
+        <select id="filtre-mode-gestion" name="mode_gestion" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          <option value="direct" {% if filtres.mode_gestion == 'direct' %}selected{% endif %}>Direct</option>
+          <option value="delegue" {% if filtres.mode_gestion == 'delegue' %}selected{% endif %}>Delegue</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-1">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-annee">Annee</label>
+        <input id="filtre-annee" name="annee" type="number" min="{{ plancher_annee() }}" max="2100"
+               class="form-control form-control-sm" value="{{ filtres.annee }}">
+      </div>
+      <div class="col-12 col-lg-1 ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+          <i class="bi bi-funnel me-1"></i>Filtrer
+        </button>
+        <a href="{{ url_for('dashboard.a_traiter') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters title="Réinitialiser">
+          <i class="bi bi-x-lg"></i>
+        </a>
+      </div>
+    </form>
+    {% set filtre_labels = namespace(entite='', bien='', module='', priorite='', statut='', mode_gestion='') %}
+    {% for s in societes %}
+      {% if filtres.id_societe == s.id_societe|string %}
+        {% set filtre_labels.entite = s.nom_societe or s.id_societe %}
+      {% endif %}
+    {% endfor %}
+    {% for b in biens %}
+      {% if filtres.id_bien == b.id_bien|string %}
+        {% set filtre_labels.bien = b.adresse_complete or b.id_bien %}
+      {% endif %}
+    {% endfor %}
+    {% for cle, meta in modules %}
+      {% if filtres.module == cle %}
+        {% set filtre_labels.module = meta.label %}
+      {% endif %}
+    {% endfor %}
+    {% for cle, label in priorites %}
+      {% if filtres.priorite == cle %}
+        {% set filtre_labels.priorite = label %}
+      {% endif %}
+    {% endfor %}
+    {% if filtres.priorite == 'P0P1' %}
+      {% set filtre_labels.priorite = 'Urgent / À vérifier bientôt' %}
+    {% endif %}
+    {% for cle, label in statuts %}
+      {% if filtres.statut == cle %}
+        {% set filtre_labels.statut = label %}
+      {% endif %}
+    {% endfor %}
+    {% if filtres.mode_gestion == 'direct' %}
+      {% set filtre_labels.mode_gestion = 'Direct' %}
+    {% elif filtres.mode_gestion == 'delegue' %}
+      {% set filtre_labels.mode_gestion = 'Delegue' %}
+    {% endif %}
+    <div class="ui-filter-summary" data-testid="a-traiter-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtres.id_societe or filtres.id_bien or filtres.module or filtres.priorite or filtres.statut or filtres.mode_gestion or filtres.annee %}
+        {% if filtres.id_societe %}
+          <span class="ui-filter-pill">Entite: {{ filtre_labels.entite or filtres.id_societe }}</span>
+        {% endif %}
+        {% if filtres.id_bien %}
+          <span class="ui-filter-pill">Bien: {{ filtre_labels.bien or filtres.id_bien }}</span>
+        {% endif %}
+        {% if filtres.module %}
+          <span class="ui-filter-pill">Module: {{ filtre_labels.module or filtres.module }}</span>
+        {% endif %}
+        {% if filtres.priorite %}
+          <span class="ui-filter-pill">Priorite: {{ filtre_labels.priorite or filtres.priorite }}</span>
+        {% endif %}
+        {% if filtres.statut %}
+          <span class="ui-filter-pill">Statut: {{ filtre_labels.statut or filtres.statut }}</span>
+        {% endif %}
+        {% if filtres.mode_gestion %}
+          <span class="ui-filter-pill">Gestion: {{ filtre_labels.mode_gestion or filtres.mode_gestion }}</span>
+        {% endif %}
+        {% if filtres.annee %}
+          <span class="ui-filter-pill">Année : {{ filtres.annee }}</span>
+        {% endif %}
+        <a href="{{ url_for('dashboard.a_traiter') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Tous les dossiers</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if actions %}
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-hover align-middle mb-0" id="table-a-traiter">
+        <thead>
+          <tr>
+            <th style="width:88px;">Priorite</th>
+            <th>Action</th>
+            <th style="width:128px;">Echeance</th>
+            <th style="width:154px;">Confiance</th>
+            <th style="width:190px;">Entite / bien</th>
+            <th style="width:150px;">Module</th>
+            <th style="width:120px;">Statut</th>
+            <th style="width:70px;"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for action in actions %}
+            <tr data-priorite="{{ action.priorite }}"
+                data-module="{{ action.module }}"
+                data-statut="{{ action.statut }}"
+                data-mode-gestion="{{ action.mode_gestion }}"
+                data-id-societe="{{ action.id_societe }}"
+                data-id-bien="{{ action.id_bien }}">
+              <td>
+                <span class="badge {{ badge_priorite.get(action.priorite, 'bg-secondary') }}">
+                  {{ action.priorite }}
+                </span>
+              </td>
+              <td>
+                <div class="fw-semibold">{{ action.titre }}</div>
+                <div class="mt-1">
+                  {% if action.mode_gestion_label %}
+                    <span class="badge bg-light text-dark border" title="{{ action.mode_gestion_detail }}">
+                      {{ action.mode_gestion_label }}
+                    </span>
+                  {% endif %}
+                  {% set texte_action = ((action.titre or '') ~ ' ' ~ (action.detail or '')) | lower %}
+                  {% if 'controle manuel ponctuel' in texte_action or 'double suivi' in texte_action %}
+                    <span class="badge ui-status-yellow">A verifier manuellement</span>
+                  {% endif %}
+                  <span class="badge bg-light text-dark border">{{ action.mode_action_label or 'Action' }}</span>
+                  {% if action.annee %}
+                    <span class="badge bg-light text-dark border">{{ action.annee }}</span>
+                  {% endif %}
+                </div>
+                {% if action.detail %}
+                  <div class="text-muted small">{{ action.detail }}</div>
+                {% endif %}
+                {% if action.source_label or action.source %}
+                  <div class="text-muted small">{{ action.source_label or action.source }}</div>
+                {% endif %}
+              </td>
+              <td>
+                {% if action.date_echeance %}
+                  {% set echeance = action.date_echeance[:10] %}
+                  <span class="badge bg-light text-dark border ui-date">
+                    {% if echeance|length == 10 and '-' in echeance %}
+                      {{ echeance[8:10] }}/{{ echeance[5:7] }}/{{ echeance[0:4] }}
+                    {% else %}
+                      {{ echeance }}
+                    {% endif %}
+                  </span>
+                {% else %}
+                  <span class="text-muted small">Sans date</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge {{ badge_confiance.get(action.confiance, 'bg-secondary') }}">
+                  {{ action.confiance_label or 'Confiance moyenne' }}
+                </span>
+                {% if action.confiance_detail %}
+                  <div class="text-muted small mt-1">{{ action.confiance_detail }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <div class="small">{{ action.entite_label or '-' }}</div>
+                {% if action.bien_label %}
+                  <div class="text-muted small">{{ action.bien_label }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge bg-light text-dark border">
+                  <i class="{{ action.module_icone }} me-1"></i>{{ action.module_label }}
+                </span>
+              </td>
+              <td>
+                <span class="badge {{ badge_statut.get(action.statut, 'bg-secondary') }}">
+                  {{ action.statut_label }}
+                </span>
+              </td>
+              <td class="text-end">
+                <div class="row-actions">
+                {% if action.lien %}
+                  <a href="{{ action.lien }}" class="btn btn-outline-primary btn-action" title="Ouvrir" aria-label="Ouvrir">
+                    <i class="bi bi-arrow-right"></i>
+                  </a>
+                {% elif action.endpoint %}
+                  {% set _params = action.params or {} %}
+                  <a href="{{ url_for(action.endpoint, **_params) }}" class="btn btn-outline-primary btn-action" title="Ouvrir" aria-label="Ouvrir">
+                    <i class="bi bi-arrow-right"></i>
+                  </a>
+                {% else %}
+                  <span class="text-muted small">-</span>
+                {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle" style="font-size:3rem; color:#22c55e;"></i>
+    <p class="mt-2 mb-0">Aucune action pour les filtres selectionnes.</p>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Exercice déjà déclaré : une question{% endblock %}
+{% block page_title %}Exercice déjà déclaré{% endblock %}
+{% block content %}
+{% from '_questions_exercice_declare.html' import bloc_questions as bloc_questions_commun %}
+{% macro bloc_questions() %}{% call bloc_questions_commun(titre_geste, questions) %}{% for texte in textes_cpt4b %}
+  <div class="alert alert-secondary" data-testid="depense-cpt4b-texte" role="status">
+    {{ texte }}
+    <div class="small mt-1">Une écriture proposée pour cette dépense irait dans l'exercice de correction ; le résultat fiscal reste à l'exercice d'origine.</div>
+  </div>
+  {% endfor %}{% endcall %}{% endmacro %}
+<div style="max-width:780px">
+  {% if nav_formulaire %}
+  <form method="post" action="{{ action_url }}" data-nav-formulaire="{{ nav_formulaire }}">
+    <div data-carte-confirmation data-testid="depense-question-bloc">{% for nom, valeur in champs if nom in ('autre_facture_ok', 'sans_numero') %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}{{ bloc_questions() }}</div>
+  </form>
+  {% else %}
+  <form method="post" action="{{ action_url }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+    {{ bloc_questions() }}
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-warning">Enregistrer avec cette réponse</button>
+      <a href="{{ url_annuler }}" class="btn btn-outline-secondary" data-testid="depense-question-annuler">Annuler (rien n'est enregistré)</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

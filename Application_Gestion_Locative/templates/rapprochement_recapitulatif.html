@@ -1,0 +1,544 @@
+{% extends 'base.html' %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Récapitulatif de l'import — Rapprochement bancaire{% endblock %}
+{% block page_title %}Récapitulatif de l'import{% endblock %}
+{% block content %}
+
+
+
+{% set total_importees = rapport.get('nb_importees', 0) %}
+{% set total_rapproches = (rapport.get('rapprochement') or {}).get('total', 0) %}
+{% set total_suggestions = suggestions_a_valider | length %}
+{% set total_sans_correspondance = sans_correspondance | length %}
+{% set nb_rejets = rapport.get('nb_rejets', 0) %}
+{% set nb_erreurs = rapport.get('nb_erreurs', 0) %}
+{% set nb_paiements_auto_echecs = (rapport.get('rapprochement') or {}).get('paiements_auto_echecs', 0) %}
+{% set societe_nom = societes | selectattr('id_societe', 'equalto', rapport.get('id_societe', '')) | map(attribute='nom_societe') | first %}
+
+{% if nb_paiements_auto_echecs %}
+
+<div class="alert alert-warning d-flex align-items-start gap-2 mb-3">
+  <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+  <div>
+    <strong>{{ nb_paiements_auto_echecs }} ligne(s) NON rapprochée(s) : le paiement n'a pas pu être enregistré sur le loyer.</strong>
+    Rien n'a été écrit (ni rapprochement, ni paiement) : la ligne bancaire reste « Non rapprochée » et le loyer
+    reste libre. Les lignes concernées sont listées dans le cadre « à vérifier » ci-dessous ; rapprochez-les à la
+    main via « Détail paiements » du loyer. (Libellé historique d'un détail de paiement manquant :
+    « Détail de paiement manquant ».)
+  </div>
+</div>
+{% endif %}
+
+{% set lignes_remarque = (((rapport.get('rapprochement') or {}).get('details') or []) | selectattr('remarque') | list)
+                         + ((rapport.get('rapprochement') or {}).get('lignes_date_non_reprise') or [])
+                         + ((rapport.get('rapprochement') or {}).get('lignes_paiement_echoue') or [])
+                         + ((rapport.get('rapprochement') or {}).get('lignes_propositions') or []) %}
+{% if lignes_remarque %}
+
+<div class="alert alert-warning mb-3" data-testid="recap-dates-marquer-paye">
+  <div class="d-flex align-items-start gap-2">
+    <i class="bi bi-calendar-check mt-1"></i>
+    <div>
+      <strong>{{ lignes_remarque | length }} ligne(s) bancaire(s) à vérifier (loyer rapproché ou non).</strong>
+      <ul class="mb-0 mt-1">
+        {% for d in lignes_remarque %}<li>{{ d.remarque }}{% if d.id_ligne in regul_proposes %} Si elle paie une régularisation de charges, utilisez plutôt le bouton « Régularisation » de cette ligne du relevé.{% endif %}{% set lf = (frais_proposes|default({})).get(d.id_ligne) %}{% if (sommes_dues|default({})).get(d.id_ligne) %} {{ sommes_dues[d.id_ligne] }}{% elif lf and lf['trois'] %} Ce virement contient peut-être aussi un frais avancé et une régularisation. Ne reliez pas cette ligne : notez les trois paiements à la main, à la date de la banque.{% elif lf and lf['peut_etre'] and not lf['partager'] and not lf['noter'] and not lf['relier'] %} Elle contient peut-être aussi un frais avancé : lisez l'avertissement de cette ligne du relevé.{% elif lf %} Si elle paie un frais avancé, utilisez plutôt le bouton « Frais avancé » de cette ligne du relevé.{% endif %}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% set lignes_refusees_sans_date = (rapport.get('rapprochement') or {}).get('lignes_refusees_sans_date', []) %}
+{% if lignes_refusees_sans_date %}
+
+<div class="alert alert-warning mb-3" data-testid="recap-lignes-sans-date">
+  <div class="d-flex align-items-start gap-2">
+    <i class="bi bi-calendar-x mt-1"></i>
+    <div>
+      <strong>{{ lignes_refusees_sans_date | length }} ligne(s) non rapprochée(s) faute de date lisible.</strong>
+      Réimportez le relevé avec des dates lisibles, ou saisissez le paiement dans « Détail paiements » du loyer.
+    </div>
+  </div>
+  <table class="table table-sm mt-2 mb-0">
+    <thead><tr><th>Date</th><th>Libellé bancaire</th><th class="text-end">Montant</th></tr></thead>
+    <tbody>
+      {% for l in lignes_refusees_sans_date %}
+      <tr>
+        <td>{{ l.date_operation or '—' }}</td>
+        <td>{{ (l.libelle or '')[:50] }}</td>
+        <td class="text-end fw-semibold">{{ l.montant_centimes | montant_fr }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="alert alert-light border d-flex align-items-center justify-content-between mb-3">
+  <div>
+    <i class="bi bi-cloud-upload me-2 text-primary"></i>
+    Import du <strong>{{ rapport.get('date_import', '') }}</strong>
+    {% if societe_nom %} — <strong>{{ societe_nom }}</strong>{% endif %}
+    — <strong>{{ total_importees }}</strong> ligne(s) importée(s)
+    {% if rapport.get('nb_doublons') %}, {{ rapport.get('nb_doublons') }} ligne(s) déjà enregistrée(s), non reprise(s){% endif %}
+  </div>
+  <a href="{{ url_for('rapprochement.rapprochement', id_societe=rapport.get('id_societe','')) }}"
+     class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-table me-1"></i>Voir le relevé complet
+  </a>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-success">{{ total_rapproches }}</div>
+        <div class="text-muted small">rapprochée(s) automatiquement</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-warning">{{ total_suggestions }}</div>
+        <div class="text-muted small">suggestion(s) à valider</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-secondary">{{ total_sans_correspondance }}</div>
+        <div class="text-muted small">sans correspondance</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="card mb-3">
+  <div class="card-header">
+    <i class="bi bi-check2-circle me-2 text-success"></i>
+    <strong>Rapprochées automatiquement</strong>
+    <span class="badge bg-success ms-2">{{ total_rapproches }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if total_rapproches == 0 %}
+      <div class="text-center text-muted py-4">Aucune ligne rapprochée automatiquement sur cet import.</div>
+    {% else %}
+      {% for passe in ['exact', 'par_nom', 'tolerant_date', 'tolerant_montant', 'depenses'] %}
+        {% set lignes_passe = details_par_passe.get(passe, []) %}
+        {% if lignes_passe %}
+          {% set collapse_id = 'passe-' ~ passe %}
+          
+          {% set deplie_defaut = (passe == 'tolerant_montant') %}
+          <div class="border-bottom">
+            <a class="d-flex align-items-center justify-content-between px-3 py-2 text-decoration-none text-dark"
+               data-bs-toggle="collapse" href="#{{ collapse_id }}" role="button"
+               aria-expanded="{{ 'true' if deplie_defaut else 'false' }}" aria-controls="{{ collapse_id }}">
+              <span>
+                <i class="bi bi-chevron-{{ 'down' if deplie_defaut else 'right' }} me-2"></i>
+                {{ passe | libelle_passe_rapprochement }}
+                {% if passe == 'tolerant_montant' %}
+                  <span class="badge bg-warning text-dark ms-1"><i class="bi bi-exclamation-triangle me-1"></i>à vérifier en priorité</span>
+                {% endif %}
+              </span>
+              <span class="badge bg-light text-dark border">{{ lignes_passe | length }}</span>
+            </a>
+            <div class="collapse {{ 'show' if deplie_defaut }}" id="{{ collapse_id }}">
+              <div class="table-responsive ui-table-scroll">
+                <table class="table table-sm mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Date</th>
+                      <th>Libellé bancaire</th>
+                      <th class="text-end">Montant</th>
+                      <th>Locataire / dépense</th>
+                      <th>Mois</th>
+                      <th>Raison du match</th>
+                      {% if passe == 'tolerant_montant' %}<th>Action</th>{% endif %}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for d in lignes_passe %}
+                    <tr>
+                      <td>{{ d.date_operation or '—' }}</td>
+                      <td>{{ (d.libelle or '')[:50] }}</td>
+                      <td class="text-end fw-semibold">{{ d.montant_centimes | montant_fr }}</td>
+                      <td>{{ d.cible_libelle or '—' }}</td>
+                      <td>{{ d.mois or '—' }}</td>
+                      <td>
+                        <small>{{ d.statut | explication_methode_rapprochement }}</small>
+                        <div class="mt-1">
+                          {{ calc.badge_calcule('recap-' ~ d.id_ligne, libelle="Score " ~ d.score ~ "%",
+                                                 lignes=[d.statut | explication_methode_rapprochement],
+                                                 formule="Score de confiance calculé selon la méthode de rapprochement retenue (montant, date, nom).") }}
+                        </div>
+                        {% if d.paiement_auto_ok == false %}
+                        <div class="mt-1">
+                          <span class="badge bg-warning text-dark" title="Le rapprochement a réussi mais le détail de paiement n'a pas pu être créé automatiquement (erreur technique). Ajoutez-le manuellement si nécessaire.">
+                            <i class="bi bi-exclamation-triangle me-1"></i>Détail de paiement manquant
+                          </span>
+                        </div>
+                        {% endif %}
+                      </td>
+                      {% if passe == 'tolerant_montant' %}
+                      <td>
+                        <form method="post"
+                              action="{{ url_for('rapprochement.rapprochement_annuler_approx', id_ligne=d.id_ligne) }}" data-nav-formulaire="vc05-{{ url_for('rapprochement.rapprochement_annuler_approx', id_ligne=d.id_ligne) }}" data-carte-formulaire="vc05-{{ url_for('rapprochement.rapprochement_annuler_approx', id_ligne=d.id_ligne) }}" data-carte-etat-saisie="propre"
+                              onsubmit="return confirm('Annuler ce rapprochement automatique ? La ligne redeviendra « Non rapprochée ».')">
+        <input type="hidden" name="retour_liste" value="{{ vc05_retour_liste or request.full_path }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <input type="hidden" name="id_import" value="{{ rapport.get('id_import', '') }}">
+                          <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>Annuler ce rapprochement
+                          </button>
+                        </form>
+                      </td>
+                      {% endif %}
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3">
+  <div class="card-header">
+    <i class="bi bi-stars me-2 text-warning"></i>
+    <strong>Suggestions à valider</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ total_suggestions }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if total_suggestions == 0 %}
+      <div class="text-center text-muted py-4">Aucune suggestion disponible pour les lignes non rapprochées de cet import.</div>
+    {% else %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Date</th>
+              <th>Libellé bancaire</th>
+              <th class="text-end">Montant</th>
+              <th>Meilleure suggestion</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in suggestions_a_valider %}
+            {% set ligne_nr = s.ligne %}
+            {% set best = s.meilleure_suggestion %}
+            <tr>
+              <td>{{ ligne_nr.date_operation or '—' }}</td>
+              <td>{{ (ligne_nr.libelle or '')[:50] }}</td>
+              <td class="text-end fw-semibold">{{ ligne_nr.montant | montant_fr }}</td>
+              <td>
+                <span class="badge bg-light text-dark border">{{ best.score }}%</span>
+                {{ best.locataire }} — {{ best.mois }}
+                <div class="small text-muted">{{ best.raison }}</div>
+              </td>
+              <td>
+                <button type="button" class="btn btn-sm btn-primary btn-suggestions"
+                        data-id="{{ ligne_nr.id_ligne }}"
+                        data-libelle="{{ (ligne_nr.libelle or '')[:40] }}"
+                        data-montant="{{ (ligne_nr.montant or 0)|cents_to_euros }}"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalSuggestionsRecap"
+                        title="Voir les suggestions et valider">
+                  <i class="bi bi-link-45deg me-1"></i>Rapprocher
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3">
+  <div class="card-header">
+    <i class="bi bi-question-circle me-2 text-secondary"></i>
+    <strong>Sans correspondance</strong>
+    <span class="badge bg-secondary ms-2">{{ total_sans_correspondance }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if total_sans_correspondance == 0 %}
+      <div class="text-center text-muted py-4">Aucune ligne sans correspondance sur cet import.</div>
+    {% else %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Date</th>
+              <th>Libellé bancaire</th>
+              <th class="text-end">Montant</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ligne_sc in sans_correspondance %}
+            <tr>
+              <td>{{ ligne_sc.date_operation or '—' }}</td>
+              <td>{{ (ligne_sc.libelle or '')[:50] }}</td>
+              <td class="text-end fw-semibold">{{ ligne_sc.montant | montant_fr }}</td>
+              <td>
+                {% if (ligne_sc.montant or 0) < 0 %}
+                <a href="{{ nav_url('rapprochement.rapprochement_depense',
+                            id_ligne=ligne_sc.id_ligne,
+                            montant=((ligne_sc.montant or 0)|abs)|cents_to_euros,
+                            libelle=ligne_sc.libelle or '',
+                            date=ligne_sc.date_operation or '',
+                            id_societe=rapport.get('id_societe') or '') }}"
+                   class="btn btn-sm btn-outline-primary" title="Créer une dépense liée à cette ligne bancaire">
+                  <i class="bi bi-receipt me-1"></i>Dépense
+                </a>
+                {% endif %}
+                <a href="{{ url_for('rapprochement.rapprochement', id_societe=rapport.get('id_societe','')) }}"
+                   class="btn btn-sm btn-outline-secondary">
+                  Voir dans le relevé
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if nb_rejets or nb_erreurs %}
+<div class="card mb-3">
+  <div class="card-header">
+    <i class="bi bi-exclamation-triangle me-2 text-danger"></i>
+    <strong>Lignes rejetées à l'import</strong>
+    <span class="badge bg-danger ms-2">{{ nb_rejets + nb_erreurs }}</span>
+  </div>
+  <div class="card-body">
+    <p class="text-muted small mb-2">
+      Liste complète — reste consultable après rechargement de la page.
+    </p>
+    <p class="small mb-2">
+      Corrigez ces lignes dans le fichier de la banque, puis importez-le de nouveau : les lignes déjà enregistrées ne
+      seront pas doublées. Une ligne de total ou de solde n'a rien à corriger.
+    </p>
+    {% if rapport.get('rejets') %}
+      <ul class="mb-2 small">
+        {% for motif in rapport.get('rejets') %}
+          <li>{{ motif }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if rapport.get('erreurs') %}
+      <ul class="mb-0 small text-danger">
+        {% for motif in rapport.get('erreurs') %}
+          <li>{{ motif }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+
+<div class="modal fade" id="modalSuggestionsRecap" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-stars me-2 text-primary"></i>Suggestions de rapprochement</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-light border mb-3 small">
+          <strong>Ligne bancaire :</strong>
+          <span id="sugg_libelle" class="ms-1"></span> —
+          <span id="sugg_montant" class="fw-bold text-success ms-1"></span>
+        </div>
+        <div id="sugg_loading" class="text-center py-4 text-muted">
+          <div class="spinner-border spinner-border-sm me-2"></div>
+          Calcul des suggestions…
+        </div>
+        <div id="sugg_results" class="d-none"></div>
+        <div id="sugg_empty" class="d-none text-center text-muted py-3">
+          <i class="bi bi-search display-6 d-block mb-2"></i>
+          Aucune suggestion disponible. Utilisez le rapprochement manuel depuis le relevé complet.
+        </div>
+        <div id="sugg_error" class="d-none alert alert-warning">
+          <i class="bi bi-exclamation-triangle me-2"></i>
+          Impossible de charger les suggestions. Veuillez réessayer.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
+        <a href="{{ url_for('rapprochement.rapprochement', id_societe=rapport.get('id_societe','')) }}"
+           class="btn btn-outline-success" title="Recherche manuelle depuis le relevé complet">
+          <i class="bi bi-link-45deg me-1"></i>Recherche manuelle
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* SEC-CODEQL A r2 : fonction UNIQUE d'échappement de ce gabarit (& < > " ' : texte comme attribut). Toute valeur
+   insérée dans la chaîne HTML des cartes de suggestions passe par elle. */
+function echapperHtmlRapp(valeur) {
+  return String(valeur == null ? '' : valeur)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+{% include '_apercu_rapprochement.html' %}
+
+/* ─── Modal SUGGESTIONS de l'écran récapitulatif (même AJAX que rapprochement.html) ─── */
+(function () {
+  const modalSugg = document.getElementById('modalSuggestionsRecap');
+  if (!modalSugg) return;
+
+  let currentIdLigne = null;
+
+  function scoreIcon(score) {
+    if (score >= 80) return '⭐';
+    if (score >= 50) return '🔶';
+    return '⚪';
+  }
+  function scoreBadgeClass(score) {
+    if (score >= 80) return 'bg-success';
+    if (score >= 50) return 'bg-warning text-dark';
+    return 'bg-secondary';
+  }
+  function fmt(euros) {
+    return parseFloat(euros).toLocaleString('fr-FR', {style:'currency', currency:'EUR'});
+  }
+
+  function afficherSuggestions(suggestions) {
+    const resultsDiv = document.getElementById('sugg_results');
+    const emptyDiv   = document.getElementById('sugg_empty');
+
+    if (!suggestions || suggestions.length === 0) {
+      emptyDiv.classList.remove('d-none');
+      resultsDiv.classList.add('d-none');
+      return;
+    }
+    emptyDiv.classList.add('d-none');
+    resultsDiv.innerHTML = '';
+
+    suggestions.forEach(function (s) {
+      const card = document.createElement('div');
+      card.className = 'card mb-2 border-0 shadow-sm';
+      const badgeCls = scoreBadgeClass(s.score);
+      card.innerHTML =
+        '<div class="card-body py-2 px-3">' +
+        '<div class="d-flex align-items-start justify-content-between gap-2">' +
+        '<div class="flex-grow-1">' +
+        '<span class="fw-semibold">' + scoreIcon(s.score) + ' ' +
+          '<span class="badge ' + badgeCls + ' me-1">' + parseInt(s.score, 10) + '%</span>' +
+          echapperHtmlRapp(s.locataire || '—') + '</span>' +
+        '<span class="text-muted small ms-2">loyer ' + echapperHtmlRapp(s.mois || '—') + '</span>' +
+        ', attendu : <strong>' + fmt(s.montant_attendu) + '</strong>' +
+        '<div class="sugg-apercu"></div>' +
+        '<div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>' + echapperHtmlRapp(s.raison || '') + '</div>' +
+        '</div>' +
+        '<button class="btn btn-sm btn-primary btn-rapprocher flex-shrink-0" ' +
+          'data-id-transaction="' + echapperHtmlRapp(s.id_transaction) + '" ' +
+          'data-choix="' + echapperHtmlRapp(s.choix || '') + '">' +
+          '<i class="bi bi-link-45deg me-1"></i>' + echapperHtmlRapp(libelleChoixRapp(s.choix, s.les_deux)) +
+        '</button>' +
+        '</div>' +
+        '</div>';
+      if (s.question) {                                           /* une question : ni étoile, ni vert */
+        const vu = Math.min(s.score, 79);
+        card.querySelector('.fw-semibold').firstChild.textContent = scoreIcon(vu) + ' ';
+        card.querySelector('.badge').className = 'badge me-1 ' + scoreBadgeClass(vu);
+      }
+      card.querySelector('.sugg-apercu').appendChild(blocApercu(s));
+      resultsDiv.appendChild(card);
+    });
+
+    resultsDiv.classList.remove('d-none');
+
+    resultsDiv.querySelectorAll('.btn-rapprocher').forEach(function (btn) {
+      let formulaireSoumission = null;
+      btn.addEventListener('click', function (event) {
+        event.preventDefault();
+        const idTrans = btn.getAttribute('data-id-transaction');
+        if (!idTrans || !currentIdLigne) return;
+        if (formulaireSoumission) { formulaireSoumission.requestSubmit(); return; }
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/rapprochement/' + encodeURIComponent(currentIdLigne) + '/matcher';
+        form.dataset.carteFormulaire = 'vc05-' + new URL(form.action, document.baseURI).pathname;
+        form.dataset.navFormulaire = form.dataset.carteFormulaire;
+        form.dataset.carteEtatSaisie = 'propre';
+        /* SEC-CODEQL A : champs cachés créés par le DOM, jamais assemblés en HTML avec une valeur de la page. */
+        const champCsrf = document.createElement('input');
+        champCsrf.type = 'hidden'; champCsrf.name = 'csrf_token'; champCsrf.value = {{ csrf_token()|tojson }};
+        const champTransaction = document.createElement('input');
+        champTransaction.type = 'hidden'; champTransaction.name = 'id_transaction'; champTransaction.value = idTrans;
+        form.appendChild(champCsrf);
+        form.appendChild(champTransaction);
+        const champChoix = document.createElement('input');
+        champChoix.type = 'hidden'; champChoix.name = 'choix'; champChoix.value = btn.getAttribute('data-choix') || '';
+        form.appendChild(champChoix);
+        const retour = document.createElement('input');
+        retour.type = 'hidden'; retour.name = 'retour_liste'; retour.value = {{ vc05_retour_liste|tojson }};
+        form.appendChild(retour);
+        btn.parentNode.appendChild(form);
+        form.appendChild(btn);
+        btn.type = 'submit';
+        formulaireSoumission = form;
+        form.requestSubmit();
+      });
+    });
+  }
+
+  modalSugg.addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    if (!btn) return;
+
+    currentIdLigne = btn.getAttribute('data-id');
+    const libelle  = btn.getAttribute('data-libelle') || '';
+    const montant  = parseFloat(btn.getAttribute('data-montant') || '0');
+
+    document.getElementById('sugg_libelle').textContent  = libelle;
+    document.getElementById('sugg_montant').textContent  = montant.toLocaleString('fr-FR', {style:'currency', currency:'EUR'});
+    document.getElementById('sugg_loading').classList.remove('d-none');
+    document.getElementById('sugg_results').classList.add('d-none');
+    document.getElementById('sugg_empty').classList.add('d-none');
+    document.getElementById('sugg_error').classList.add('d-none');
+    document.getElementById('sugg_results').innerHTML = '';
+
+    fetch('/rapprochement/' + encodeURIComponent(currentIdLigne) + '/suggestions', {
+      headers: { 'Accept': 'application/json' }
+    })
+    .then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    })
+    .then(function (data) {
+      document.getElementById('sugg_loading').classList.add('d-none');
+      afficherSuggestions(data);
+    })
+    .catch(function (err) {
+      console.error('Erreur suggestions:', err);
+      document.getElementById('sugg_loading').classList.add('d-none');
+      document.getElementById('sugg_error').classList.remove('d-none');
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,156 @@
+
+{% set _retour = widget_retour | default(request.path) %}
+{% set _docs   = widget_docs   | default([]) %}
+{% set _titres = {
+  'locataire':      'Documents locataire',
+  'bien':           'Documents du bien',
+  'artisan':        'Factures & documents artisan',
+  'assurance':      'Documents assurance / litige',
+  'regularisation': 'Décomptes de charges (syndic)',
+  'travaux':        'Factures & documents travaux',
+  'societe':        'Documents société',
+  'syndic':         'Documents syndic',
+  'entretien':      'Documents entretien & maintenance',
+} %}
+{% set _titre = widget_titre | default(_titres.get(widget_type_entite, 'Documents associés')) %}
+
+<div class="card mt-4 border-primary border-opacity-25" id="docs-widget-{{ widget_type_entite }}">
+  <div class="card-header d-flex align-items-center justify-content-between py-2 flex-wrap gap-2">
+    <span class="fw-semibold">
+      <i class="bi bi-paperclip text-primary me-2"></i>{{ _titre }}
+      {% if _docs %}
+      <span class="badge bg-primary bg-opacity-10 text-primary ms-1">{{ _docs|length }}</span>
+      {% endif %}
+    </span>
+    <div class="d-flex gap-2 flex-wrap">
+      
+      {% if widget_type_entite in ['locataire', 'bien', 'societe', 'artisan', 'syndic'] %}
+        <a href="{{ nav_url('documents.documents_importer_formulaire',
+                             origine=widget_type_entite,
+                             id_entite=widget_id_entite) }}"
+           class="btn btn-sm btn-outline-info"
+           title="{{ 'Import avec analyse IA ciblee selon ' ~ widget_type_entite if lecture_ia else 'Importer un document' }}">
+          <i class="bi bi-magic me-1"></i>{{ 'Importer via IA' if lecture_ia else 'Importer' }}
+        </a>
+      {% endif %}
+      <a href="{{ url_for('documents_ajouter',
+                  type_entite=widget_type_entite,
+                  id_entite=widget_id_entite,
+                  retour=_retour + '#docs-widget-' + widget_type_entite) }}"
+         class="btn btn-sm btn-outline-primary">
+        <i class="bi bi-plus-lg me-1"></i>Joindre un fichier
+      </a>
+    </div>
+  </div>
+
+  {% if _docs %}
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll"
+         data-testid="documents-widget-table-responsive">
+      <table class="table table-sm table-hover mb-0" style="font-size:.85rem">
+        <thead class="table-light">
+          <tr>
+            <th style="width:36px"></th>
+            <th>Document</th>
+            <th>Type</th>
+            <th>Date</th>
+            <th>Statut</th>
+            <th style="width:90px"></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for d in _docs %}
+        <tr>
+          <td class="text-center">
+            {% set ext = (d['nom_affiche'] or d['nom_fichier'] or '').rsplit('.', 1)[-1].lower() %}
+            {% if ext in ['pdf'] %}
+              <i class="bi bi-file-earmark-pdf text-danger fs-5"></i>
+            {% elif ext in ['jpg','jpeg','png'] %}
+              <i class="bi bi-file-earmark-image text-info fs-5"></i>
+            {% elif ext in ['docx','doc'] %}
+              <i class="bi bi-file-earmark-word text-primary fs-5"></i>
+            {% elif ext in ['xlsx','xls'] %}
+              <i class="bi bi-file-earmark-excel text-success fs-5"></i>
+            {% else %}
+              <i class="bi bi-file-earmark text-muted fs-5"></i>
+            {% endif %}
+          </td>
+          <td>
+            
+            {% set is_niveau3 = d.get('chemin_fichier_absolu') and not d.get('chemin_fichier') %}
+            {% if d.get('chemin_fichier') or d.get('chemin_fichier_absolu') %}
+            <a href="{{ url_for('documents.documents_telecharger_niveau3', id_document=d['id_document']) if is_niveau3 else url_for('documents_telecharger', id_document=d['id_document']) }}"
+               target="_blank" class="text-decoration-none fw-semibold">
+              {{ d['nom_affiche'] or d['nom_fichier'] or 'Document' }}
+            </a>
+            {% else %}
+            <span class="fw-semibold text-muted">{{ d['nom_fichier'] or 'Document' }}</span>
+            <small class="text-muted">(pas de fichier)</small>
+            {% endif %}
+            {% if d.get('notes') %}
+            <div class="text-muted" style="font-size:.78rem">{{ d['notes'] }}</div>
+            {% endif %}
+          </td>
+          <td class="text-muted">{{ d['type_document'] or '—' }}</td>
+          <td class="text-muted">{{ d['date_emission'] or '—' }}</td>
+          <td>
+            {% if d['statut'] == 'Valide' %}
+              <span class="badge bg-success bg-opacity-75">Valide</span>
+            {% elif d['statut'] == 'À renouveler' %}
+              <span class="badge bg-warning text-dark">À renouveler</span>
+            {% elif d['statut'] == 'Expiré' %}
+              <span class="badge bg-danger">Expiré</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ d['statut'] }}</span>
+            {% endif %}
+            {% if d.get('date_expiration') %}
+            <div class="text-muted" style="font-size:.75rem">exp. {{ d['date_expiration'] }}</div>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% set bouton_dep = bouton_depense_document(d) %}
+            {% if bouton_dep %}
+            <a href="{{ url_for('depense_modifier', id_depense=bouton_dep.id_depense) if bouton_dep.id_depense else url_for('depense_ajouter', depuis_document=d['id_document']) }}"
+               class="btn btn-outline-primary btn-action" data-testid="document-bouton-depense"
+               title="{{ 'Voir la dépense' if bouton_dep.id_depense else 'Créer la dépense depuis ce document' }}">
+              <i class="bi bi-receipt"></i>
+            </a>
+            {% endif %}
+            {% set bouton_syn = bouton_controle_syndic(d) %}
+            {% if bouton_syn %}
+            {% set _suivre = bouton_syn.deja is not none %}
+            {% set _genre_appel = bouton_syn.genre == 'appel' %}
+            <a href="{{ (url_for('copro.voir_appel', id_appel=bouton_syn.deja) if _genre_appel else url_for('copro.voir_releve', id_releve=bouton_syn.deja)) if _suivre else url_for('copro.depuis_document', id_document=d['id_document']) }}"
+               class="btn btn-outline-secondary btn-action" data-testid="document-bouton-controle"
+               title="{{ ('Voir le contrôle de cet appel' if _genre_appel else 'Voir le contrôle de ce relevé') if _suivre else ('Contrôler cet appel' if _genre_appel else 'Contrôler ce relevé') }}">
+              <i class="bi bi-clipboard-check"></i>
+            </a>
+            {% endif %}
+            <a href="{{ url_for('documents_modifier', vue_fiche='lecture', id_document=d['id_document'],
+                                retour=_retour + '#docs-widget-' + widget_type_entite) }}"
+               class="btn btn-outline-secondary btn-action" title="Consulter la fiche">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form data-carte-formulaire="document:supprimer:{{ d['id_document'] }}" data-carte-etat-saisie="propre" method="post"
+                  action="{{ url_for('documents_supprimer', id_document=d['id_document']) }}"
+                  class="d-inline"
+                  onsubmit="return confirm('Archiver ce document ? Il sera déplacé dans les archives et pourra être restauré.')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="retour" value="{{ _retour }}#docs-widget-{{ widget_type_entite }}">
+              <button class="btn btn-outline-danger btn-action" title="Archiver">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="card-body text-muted text-center py-3" style="font-size:.9rem">
+    <i class="bi bi-inbox me-1"></i>Aucun document joint — cliquez sur "Joindre un fichier" pour en ajouter.
+  </div>
+  {% endif %}
+</div>

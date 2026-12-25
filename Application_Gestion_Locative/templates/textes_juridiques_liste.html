@@ -1,0 +1,412 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Registre juridique commun à tout le logiciel'} %}
+{% block title %}Textes juridiques{% endblock %}
+{% block page_title %}Registre local des textes juridiques utiles{% endblock %}
+{% block content %}
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card text-center h-100">
+      <div class="card-body py-3">
+        <div class="fs-2 fw-bold text-primary">{{ stats.total }}</div>
+        <div class="text-muted small">Textes enregistres</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card text-center h-100">
+      <div class="card-body py-3">
+        <div class="fs-2 fw-bold text-success">{{ stats.en_vigueur }}</div>
+        <div class="text-muted small">En vigueur</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card text-center h-100">
+      <div class="card-body py-3">
+        <div class="fs-2 fw-bold text-secondary">{{ stats.abroges }}</div>
+        <div class="text-muted small">Abroges / expires</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card text-center h-100">
+      <div class="card-body py-3">
+        <div class="fs-2 fw-bold text-info">{{ stats.nb_modules }}</div>
+        <div class="text-muted small">Modules couverts</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% with endpoint='textes_juridiques_liste', args={'q': recherche} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+
+<div class="alert alert-light border mb-4">
+  <div class="d-flex gap-2 align-items-start">
+    <i class="bi bi-journal-bookmark fs-5 text-primary"></i>
+    <div>
+      <strong>Registre local prioritaire</strong><br>
+      <span class="text-muted small">
+        Cette page fonctionne sans API configuree : resume local, lien public Legifrance
+        et rappel mensuel manuel restent le parcours principal.
+      </span>
+    </div>
+  </div>
+</div>
+
+{% if textes_a_verifier %}
+<div class="card mb-4 border-warning ui-filter-card">
+  <div class="card-header bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+    <i class="bi bi-calendar-check text-warning fs-5"></i>
+    <strong>Verification mensuelle - {{ textes_a_verifier|length }} texte(s) a consulter</strong>
+    <span class="ms-auto text-muted small">Consultez le lien public puis cliquez "Verifie" (5 min/mois)</span>
+  </div>
+  <div class="card-body p-0">
+    <ul class="list-group list-group-flush">
+      {% for t in textes_a_verifier %}
+      <li class="list-group-item d-flex align-items-start gap-3 py-3">
+        <div class="flex-grow-1">
+          <div class="fw-semibold">{{ t['titre'] }}</div>
+          <div class="text-muted small mb-1">
+            <i class="bi bi-book me-1"></i>{{ t['reference'] }}
+            {% if t['date_derniere_verification'] %}
+              · Derniere verification : <span class="ui-date">{{ t['date_derniere_verification'] }}</span>
+            {% else %}
+              · <span class="text-danger">Jamais verifie</span>
+            {% endif %}
+          </div>
+          <div class="small text-secondary">
+            <i class="bi bi-arrow-right-circle me-1 text-warning"></i>{{ t['consequence'] }}
+          </div>
+        </div>
+        <div class="row-actions" style="min-width: 150px;">
+          <a href="{{ t['url_legifrance'] }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm py-0">
+            <i class="bi bi-box-arrow-up-right me-1"></i>Legifrance
+          </a>
+          <form class="ux-formulaire" method="post" action="{{ url_for('texte_juridique_marquer_verifie_mensuel', id_texte=t['id_texte']) }}"
+                onsubmit='if (!confirm({{ ("Marquer ce texte comme verifie ce mois-ci ?\n\nCe qui va etre modifie : la date de verification de " ~ t['reference'] ~ " sera mise a jour et l'alerte eventuelle sera retiree.\nConsequence metier : ce texte sortira du signal de verification mensuelle jusqu'au prochain rappel.\n\nConfirmez apres consultation du texte source.")|tojson }})) { return false; } this.querySelector("[name=confirmation_metier]").value = "1"; return true;'>
+{% include '_navigation_champs.html' %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="confirmation_metier" value="">
+            <button class="btn btn-primary btn-sm py-0">
+              <i class="bi bi-check2-circle me-1"></i>Verifie
+            </button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+<div class="card mb-4 border-warning">
+  <div class="card-header bg-warning bg-opacity-10">
+    <i class="bi bi-search me-1 text-warning"></i>
+    <strong>Recherche du texte applicable a une date</strong>
+    <small class="text-muted ms-2">- quel texte etait en vigueur le jour de l'acte ?</small>
+  </div>
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      {% if filtre_statut %}<input type="hidden" name="statut" value="{{ filtre_statut }}">{% endif %}
+      {% if filtre_module %}<input type="hidden" name="module" value="{{ filtre_module }}">{% endif %}
+      <div class="col-auto">
+        <label class="form-label small mb-1">Module concerne</label>
+        <select name="module_ref" class="form-select form-select-sm">
+          <option value="">- Choisir -</option>
+          {% for val, lbl in modules %}
+            <option value="{{ val }}" {% if val == module_ref %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">Date de l'acte</label>
+        <input type="date" name="date_ref" value="{{ date_ref }}" class="form-control form-control-sm ui-date">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-primary btn-sm"><i class="bi bi-search me-1"></i>Rechercher</button>
+      </div>
+    </form>
+
+    {% if date_ref and module_ref %}
+      <hr class="my-3">
+      {% if texte_trouve %}
+        <div class="alert alert-success mb-0 py-2">
+          <i class="bi bi-check-circle-fill me-2"></i>
+          <strong>Texte applicable le {{ date_ref }} pour "{{ module_ref }}" :</strong>
+          <br><span class="fw-semibold">{{ texte_trouve['reference'] }}</span>
+          - {{ texte_trouve['titre'] }}
+          <br><small class="text-muted">
+            En vigueur depuis <span class="ui-date">{{ texte_trouve['date_entree_vigueur'] or '?' }}</span>
+            {% if texte_trouve['date_abrogation'] %}
+              · Abroge le <span class="ui-date">{{ texte_trouve['date_abrogation'] }}</span>
+            {% else %}
+              · Toujours en vigueur
+            {% endif %}
+          </small>
+          {% if texte_trouve['source_url'] %}
+            <a href="{{ texte_trouve['source_url'] }}" target="_blank" rel="noopener" class="ms-2 small">
+              <i class="bi bi-box-arrow-up-right"></i> Source
+            </a>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="alert alert-warning mb-0 py-2">
+          <i class="bi bi-exclamation-triangle me-2"></i>
+          Aucun texte trouve pour le module <strong>{{ module_ref }}</strong> a la date <strong>{{ date_ref }}</strong>.
+        </div>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3 ui-filter-card">
+  <div class="card-body">
+<div class="d-flex gap-2 align-items-end flex-wrap">
+  <form method="get" class="d-flex gap-2 flex-wrap ui-filter-form">
+    {% if date_ref %}<input type="hidden" name="date_ref" value="{{ date_ref }}">{% endif %}
+    {% if module_ref %}<input type="hidden" name="module_ref" value="{{ module_ref }}">{% endif %}
+    <select name="statut" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+      <option value="">Tous les statuts</option>
+      <option value="En vigueur" {% if filtre_statut == 'En vigueur' %}selected{% endif %}>En vigueur</option>
+      <option value="Abrogé" {% if filtre_statut == 'Abrogé' %}selected{% endif %}>Abroges</option>
+    </select>
+    <select name="module" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+      <option value="">Tous les modules</option>
+      {% for val, lbl in modules %}
+        <option value="{{ val }}" {% if val == filtre_module %}selected{% endif %}>{{ lbl }}</option>
+      {% endfor %}
+    </select>
+    {% if filtre_statut or filtre_module %}
+       <a href="{{ nav_url('juridique.textes_juridiques_liste') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-x-lg me-1"></i>Réinitialiser
+      </a>
+    {% endif %}
+  </form>
+  <div class="ms-auto ui-primary-actions">
+    {% if api_configuree %}
+    <form class="ux-formulaire" method="post" action="{{ url_for('textes_juridiques_verifier') }}">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary btn-sm" title="Controle optionnel via l'API PISTE">
+        <i class="bi bi-arrow-repeat me-1"></i>Controle API legacy
+      </button>
+    </form>
+    {% else %}
+    <a href="{{ url_for('parametres_api_legifrance') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-sliders me-1"></i>API PISTE legacy
+    </a>
+    {% endif %}
+    <form class="ux-formulaire" data-nav-formulaire="texte-{{ loop.index if loop is defined else 0 }}" method="post" action="{{ url_for('textes_juridiques_initialiser') }}"><label class="d-block small"><input type="checkbox" name="confirmation_metier" value="1" required> Je confirme l’initialisation des références communes.</label>
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary btn-sm" title="Pre-remplir la liste avec les articles suivis">
+        <i class="bi bi-list-check me-1"></i>Initialiser les articles
+      </button>
+    </form>
+    <a href="{{ nav_url('juridique.texte_juridique_ajouter') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Ajouter un texte
+    </a>
+  </div>
+  </div>
+  <div class="ui-filter-summary" data-testid="textes-juridiques-filtres-actifs">
+    <span class="ui-filter-summary-label">Filtres actifs</span>
+    {% if filtre_statut %}
+      <span class="ui-filter-pill">Statut : {{ filtre_statut }}</span>
+    {% endif %}
+    {% if filtre_module %}
+      <span class="ui-filter-pill">Module : {{ filtre_module }}</span>
+    {% endif %}
+    {% if date_ref and module_ref %}
+      <span class="ui-filter-pill">Date : <span class="ui-date ms-1">{{ date_ref }}</span></span>
+      <span class="ui-filter-pill">Module ref : {{ module_ref }}</span>
+    {% endif %}
+    {% if not filtre_statut and not filtre_module and not date_ref and not module_ref %}
+      <span class="ui-filter-pill">Tous les textes</span>
+    {% endif %}
+  </div>
+  </div>
+</div>
+
+{% if textes %}
+  {% set module_courant = namespace(val='') %}
+  {% for t in textes %}
+    {% if t['module_concerne'] != module_courant.val %}
+      {% set module_courant.val = t['module_concerne'] %}
+      <h6 class="text-muted text-uppercase small mt-4 mb-2 ps-1" style="letter-spacing: .05em;">
+        <i class="bi bi-folder2 me-1"></i>
+        {% for val, lbl in modules %}{% if val == t['module_concerne'] %}{{ lbl }}{% endif %}{% endfor %}
+      </h6>
+    {% endif %}
+
+    <div class="card mb-2 {% if t['statut'] == 'Abrogé' %}border-secondary opacity-75{% else %}border-success{% endif %}">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-start gap-3">
+          <div class="flex-grow-1">
+            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+              {% if t['statut'] == 'En vigueur' %}
+                <span class="badge ui-status-green">En vigueur</span>
+              {% else %}
+                <span class="badge ui-status-gray">Abroge</span>
+              {% endif %}
+              {% if t['alerte_modification'] %}
+                <span class="badge ui-status-yellow">
+                  <i class="bi bi-exclamation-triangle-fill me-1"></i>Alerte a verifier
+                </span>
+              {% elif t['legifrance_id'] and t['hash_contenu'] %}
+                <span class="badge ui-status-green" style="font-size: .65rem;">
+                  <i class="bi bi-check2-circle me-1"></i>Verifie localement
+                </span>
+              {% elif t['legifrance_id'] %}
+                <span class="badge ui-status-gray" style="font-size: .65rem;">
+                  <i class="bi bi-box-arrow-up-right me-1"></i>Lien Legifrance
+                </span>
+              {% endif %}
+              <span class="fw-semibold">{{ t['titre'] }}</span>
+            </div>
+            <div class="text-muted small mb-2">
+              <i class="bi bi-book me-1"></i>{{ t['reference'] }}
+              {% if t['date_entree_vigueur'] %}
+                · <i class="bi bi-calendar-check me-1"></i>En vigueur depuis <span class="ui-date">{{ t['date_entree_vigueur'] }}</span>
+              {% endif %}
+              {% if t['date_abrogation'] %}
+                · <i class="bi bi-calendar-x me-1 text-danger"></i>Abroge le <strong class="text-danger ui-date">{{ t['date_abrogation'] }}</strong>
+              {% endif %}
+              {% if t['date_derniere_verification'] %}
+                · <i class="bi bi-clock-history me-1 text-muted"></i>Verifie le <span class="ui-date">{{ t['date_derniere_verification'] }}</span>
+              {% endif %}
+            </div>
+            {% if t['contenu'] %}
+              <div class="small text-secondary" style="white-space: pre-wrap; max-height: 80px; overflow: hidden; cursor: pointer;"
+                   onclick="this.style.maxHeight=this.style.maxHeight=='none'?'80px':'none'">{{ t['contenu'] }}</div>
+              <span class="small text-muted" style="cursor: pointer;" onclick="this.previousElementSibling.click()">
+                <i class="bi bi-chevron-down"></i> Afficher / masquer
+              </span>
+            {% endif %}
+            {% if t['notes'] %}
+              <div class="mt-1 small text-info"><i class="bi bi-info-circle me-1"></i>{{ t['notes'] }}</div>
+            {% endif %}
+          </div>
+          <div class="row-actions" style="min-width: 150px;">
+            <a href="{{ nav_url('juridique.texte_juridique_detail', id_texte=t['id_texte']) }}"
+               class="btn btn-outline-primary btn-sm btn-action" title="Fiche">
+              <i class="bi bi-journal-text"></i>
+            </a>
+            <form class="ux-formulaire" method="post" action="{{ url_for('texte_juridique_marquer_verifie_mensuel', id_texte=t['id_texte']) }}"
+                  onsubmit='if (!confirm({{ ("Marquer ce texte comme verifie ce mois-ci ?\n\nCe qui va etre modifie : la date de verification de " ~ t['reference'] ~ " sera mise a jour et l'alerte eventuelle sera retiree.\nConsequence metier : ce texte sortira du signal de verification mensuelle jusqu'au prochain rappel.\n\nConfirmez apres consultation du texte source.")|tojson }})) { return false; } this.querySelector("[name=confirmation_metier]").value = "1"; return true;'>
+{% include '_navigation_champs.html' %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="confirmation_metier" value="">
+              <button class="btn btn-outline-primary btn-sm btn-action" title="Marquer comme verifie ce mois-ci">
+                <i class="bi bi-check2-circle"></i>
+              </button>
+            </form>
+            <div class="dropdown">
+              <button class="btn btn-outline-secondary btn-sm btn-action dropdown-toggle"
+                      type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                      title="Actions secondaires">
+                <i class="bi bi-three-dots"></i>
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                {% if t['source_url'] %}
+                <li>
+                  <a href="{{ t['source_url'] }}" target="_blank" rel="noopener" class="dropdown-item">
+                    <i class="bi bi-box-arrow-up-right"></i>Source
+                  </a>
+                </li>
+                {% endif %}
+                {% if t['legifrance_id'] %}
+                <li>
+                  <a href="https://www.legifrance.gouv.fr/search/all?tab_selection=all&searchField=ALL&query={{ t['legifrance_id'] }}"
+                     target="_blank" rel="noopener" class="dropdown-item">
+                    <i class="bi bi-box-arrow-up-right"></i>Legifrance
+                  </a>
+                </li>
+                {% endif %}
+                <li>
+                  <a href="{{ nav_url('juridique.texte_juridique_modifier', id_texte=t['id_texte']) }}" class="dropdown-item">
+                    <i class="bi bi-pencil"></i>Modifier
+                  </a>
+                </li>
+                {% if t['alerte_modification'] %}
+                <li>
+                  <form class="ux-formulaire" method="post" action="{{ url_for('texte_juridique_marquer_traite', id_texte=t['id_texte']) }}"
+                        onsubmit='if (!confirm({{ ("Marquer cette alerte comme traitee ?\n\nCe qui va etre modifie : l'alerte de modification de " ~ t['reference'] ~ " sera acquittee.\nConsequence metier : le signal a verifier disparaitra et le texte sera considere verifie ce mois-ci.\n\nConfirmez apres avoir pris en compte l'alerte.")|tojson }})) { return false; } this.querySelector("[name=confirmation_metier]").value = "1"; return true;'>
+{% include '_navigation_champs.html' %}
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="confirmation_metier" value="">
+                    <button class="dropdown-item" type="submit">
+                      <i class="bi bi-check2"></i>Traiter l'alerte
+                    </button>
+                  </form>
+                </li>
+                {% endif %}
+                {% if t['statut'] == 'En vigueur' %}
+                <li>
+                  <button class="dropdown-item" type="button"
+                          data-bs-toggle="modal" data-bs-target="#modalAbroger{{ loop.index }}">
+                    <i class="bi bi-archive"></i>Abroger
+                  </button>
+                </li>
+                {% endif %}
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                  <form class="ux-formulaire" data-nav-formulaire="texte-{{ loop.index if loop is defined else 0 }}" method="post" action="{{ url_for('texte_juridique_supprimer', id_texte=t['id_texte']) }}"
+                        onsubmit="return confirm('Supprimer ce texte ?')">
+{% include '_navigation_champs.html' %}
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="dropdown-item text-danger" type="submit">
+                      <i class="bi bi-trash"></i>Supprimer
+                    </button>
+                  </form>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% if t['statut'] == 'En vigueur' %}
+    <div class="modal fade" id="modalAbroger{{ loop.index }}" tabindex="-1">
+      <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h6 class="modal-title">Archiver comme abroge</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <form class="ux-formulaire" data-nav-formulaire="texte-{{ loop.index if loop is defined else 0 }}" method="post" action="{{ url_for('texte_juridique_abroger', id_texte=t['id_texte']) }}">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-body">
+              <label class="form-label small">Date d'abrogation / fin de validite</label>
+              <input type="date" name="date_abrogation" class="form-control form-control-sm ui-date"
+                     value="{{ now.strftime('%Y-%m-%d') }}" required>
+              <div class="form-text">Le texte sera conserve dans l'archive avec ses dates de validite.</div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+              <button type="submit" class="btn btn-warning btn-sm">Archiver</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  {% endfor %}
+{% else %}
+  <div class="text-center text-muted py-5">
+    <i class="bi bi-journal-text fs-1"></i>
+    <p class="mt-2">Aucun texte juridique enregistre.</p>
+    <a href="{{ nav_url('juridique.texte_juridique_ajouter') }}" class="btn btn-primary btn-sm">
+      Ajouter le premier texte
+    </a>
+  </div>
+{% endif %}
+
+{% with endpoint='textes_juridiques_liste', args={'q': recherche} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}

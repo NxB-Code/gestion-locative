@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  {% from '_quittance_blocs.html' import styles, bandeau, bilan, mentions_legales %}
+  <title>Avis-Echeance_{{ loc['id_societe']|slug }}_{{ loc['id_locataire']|slug }}_{{ mois_label|slug }}</title>
+  {{ styles(loc['type_lot'] == 'Local commercial') }}
+  {% if not mode_pdf %}
+  <style>
+    .notice { background:#fef9e7; border:1px solid #f0c040; padding:.8em 1em; margin-top:1em; font-size:.82em; }
+    @media print { .no-print { display:none; } }
+  </style>
+  {% endif %}
+</head>
+<body>
+
+
+{% set trimestre = trimestre if trimestre is defined else none %}
+
+{% set etat_emission = etat_emission if etat_emission is defined else 'autre' %}
+{% set facture_emise = facture_emise if facture_emise is defined else none %}{% set mentions_facture = mentions_facture if mentions_facture is defined else none %}{% set marque_non_facture = marque_non_facture if marque_non_facture is defined else '' %}{% set refus_emission = refus_emission if refus_emission is defined else none %}{% set texte_reimpression = texte_reimpression if texte_reimpression is defined else '' %}{% macro ligne_charges_taxees(c, quantite, taux) %}<tr id="charges-taxees"><td>{{ c.libelle }}{% if taux %} — quantité {{ quantite }}{% if c.unitaire is not none %}, prix unitaire HT {{ c.unitaire|montant_fr }}{% endif %}, TVA {{ taux }}{% elif c.unitaire is not none and c.loyers|length == 3 %} : {{ c.unitaire|montant_fr }} × 3{% endif %}{% if c.detail %}<br><span class="petit" id="charges-taxees-par-mois">{% for mois, part in c.detail %}{{ mois }} : {{ part|montant_fr }}{% if not loop.last %} ; {% endif %}{% endfor %}</span>{% endif %}</td><td class="montant">{{ c.total|montant_fr }}</td></tr>{% endmacro %}
+{% if not mode_pdf %}
+<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  <a href="{% if trimestre %}{{ url_for('locatif.avis_trimestre_pdf', id_locataire=loc['id_locataire'], annee=trimestre.annee, trimestre=trimestre.rang) }}{% else %}{{ url_for('avis_pdf', id_locataire=loc['id_locataire'], mois=mois) }}{% endif %}"
+     style="padding:.5em 1.5em;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>
+  
+  {% if etat_emission != 'emis' %}<a href="{% if trimestre %}{{ url_for('locatif.avis_trimestre_pdf', id_locataire=loc['id_locataire'], annee=trimestre.annee, trimestre=trimestre.rang, affichage=1) }}{% else %}{{ url_for('avis_pdf', id_locataire=loc['id_locataire'], mois=mois, affichage=1) }}{% endif %}" target="_blank"
+     style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    🖨️ Imprimer
+  </a>{% else %}<button onclick="window.print()" style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>{% endif %}
+  {% if loc.get('email_contact') and not trimestre and not envoi_desactive_motif %}
+  <form method="post" action="{{ url_for('avis_envoyer_email', id_locataire=loc['id_locataire']) }}"
+        style="display:inline-block;margin-left:1em;"
+        onsubmit='return confirm({{ ("Envoyer l'avis d'échéance par email à " ~ loc.email_contact ~ " ?")|tojson }})'>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="mois" value="{{ mois }}">
+    <button type="submit"
+            style="padding:.5em 1.5em;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+      ✉️ Envoyer par email
+    </button>
+  </form>
+  {% endif %}
+  
+  {% set cache_periode %}{% if trimestre %}<input type="hidden" name="annee" value="{{ trimestre.annee }}">
+      <input type="hidden" name="trimestre" value="{{ trimestre.rang }}">
+      {% else %}<input type="hidden" name="mois" value="{{ mois }}">{% endif %}{% endset %}
+  {% set bouton_reponse = "padding:.5em 1.5em;background:#b45309;color:#fff;border:none;border-radius:6px;cursor:pointer;" %}
+  {% if etat_emission == 'emissible' and attente_emission %}
+  <div class="notice" id="signal-attente-restauration" style="text-align:left;">{{ attente_emission[0] }}
+    <p>{{ attente_emission[1] }}</p>
+    <form method="post" action="{{ url_for('locatif.avis_factures_verifiees', id_locataire=loc['id_locataire']) }}" style="margin-top:.6em">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ cache_periode }}
+      <button type="submit" name="reponse" value="oui" style="{{ bouton_reponse }}">Oui, j'en ai remis</button>
+      <button type="submit" name="reponse" value="non" style="{{ bouton_reponse }}">Non, aucune</button>
+    </form>
+  </div>
+  {% elif etat_emission == 'emissible' and avis_remis %}
+  <div class="notice" id="signal-avis-remis" style="text-align:left;">
+    <p>Cet avis prendra le numéro <strong>{{ avis_remis.numero_affiche }}</strong>. {{ 'Total hors taxe' if charges_taxees else 'Loyer HT' }} {{ avis_remis.ht|montant_fr }}, TVA {{ avis_remis.tva|montant_fr }}, TTC {{ avis_remis.ttc|montant_fr }}{% if avis_remis.hors_base %}, provisions hors base de la TVA {{ avis_remis.hors_base|montant_fr }}, total à payer {{ avis_remis.total|montant_fr }}{% endif %}.</p>
+    <p>Comparez le numéro, la date et les montants avec l'avis remis avant d'émettre : une facture émise ne se modifie pas.</p>
+    <form method="post" action="{% if trimestre %}{{ url_for('locatif.avis_trimestre_emettre', id_locataire=loc['id_locataire']) }}{% else %}{{ url_for('locatif.avis_emettre', id_locataire=loc['id_locataire']) }}{% endif %}"
+          onsubmit='return confirm({{ ("Émettre l'avis : un numéro de facture définitif lui sera attribué. Continuer ?")|tojson }})'>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ cache_periode }}
+      <input type="hidden" name="numero_montre" value="{{ avis_remis.numero }}">
+      <label>Date écrite sur l'avis remis <input type="date" name="date_avis_remis" required></label>
+      <button type="submit" style="{{ bouton_reponse }}">Émettre l'avis</button>
+    </form>
+    <form method="post" action="{{ url_for('locatif.avis_factures_verifiees', id_locataire=loc['id_locataire']) }}" style="margin-top:.6em">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ cache_periode }}
+      <p>Quand tous les avis déjà remis sont de nouveau émis :</p>
+      <button type="submit" name="reponse" value="termine" style="{{ bouton_reponse }}">C'est terminé</button>
+    </form>
+  </div>
+  {% elif etat_emission == 'emissible' %}
+  <form method="post" action="{% if trimestre %}{{ url_for('locatif.avis_trimestre_emettre', id_locataire=loc['id_locataire']) }}{% else %}{{ url_for('locatif.avis_emettre', id_locataire=loc['id_locataire']) }}{% endif %}"
+        style="display:inline-block;margin-left:1em;"
+        onsubmit='return confirm({{ ("Émettre l'avis : un numéro de facture définitif lui sera attribué. Continuer ?")|tojson }})'>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if trimestre %}<input type="hidden" name="annee" value="{{ trimestre.annee }}">
+    <input type="hidden" name="trimestre" value="{{ trimestre.rang }}">
+    {% else %}<input type="hidden" name="mois" value="{{ mois }}">{% endif %}
+    <button type="submit"
+            style="padding:.5em 1.5em;background:#b45309;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+      Émettre l'avis
+    </button>
+  </form>
+  {% endif %}
+  <button onclick="window.close()" style="padding:.5em 1em;margin-left:.8em;border:1px solid #ddd;border-radius:6px;cursor:pointer;">Fermer</button>
+</div>
+{% endif %}
+{% if not mode_pdf and doc_tva %}
+  {% for signal in doc_tva.signaux %}<div class="notice no-print">{{ signal }}</div>{% endfor %}
+  {% if doc_tva.message and not doc_tva.bloquant %}<div class="notice no-print">{{ doc_tva.message }}{% if doc_tva.lien_geste and doc_tva.lien_geste[0] %} <a href="{{ doc_tva.lien_geste[0] }}">{{ doc_tva.lien_geste[1] }}</a>{% endif %}</div>{% endif %}
+{% endif %}
+
+{% if not mode_pdf and etat_emission == 'emis' and facture_emise %}<div class="notice no-print">Avis émis : facture {{ facture_emise.numero_affiche }} du {{ facture_emise.date_affichee }}.</div>{% endif %}{% if not mode_pdf and texte_reimpression %}<div class="notice no-print" id="signal-reimpression">{{ texte_reimpression }}</div>{% endif %}
+
+{% if not mode_pdf and etat_emission == 'emis' and copie_a_ranger %}<div class="notice no-print" id="signal-copie-a-ranger">{{ copie_a_ranger }}
+  <form method="post" action="{% if trimestre %}{{ url_for('locatif.avis_trimestre_emettre', id_locataire=loc['id_locataire']) }}{% else %}{{ url_for('locatif.avis_emettre', id_locataire=loc['id_locataire']) }}{% endif %}" style="margin-top:.6em">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if trimestre %}<input type="hidden" name="annee" value="{{ trimestre.annee }}">
+    <input type="hidden" name="trimestre" value="{{ trimestre.rang }}">
+    {% else %}<input type="hidden" name="mois" value="{{ mois }}">{% endif %}
+    <button type="submit" style="padding:.5em 1.5em;background:#b45309;color:#fff;border:none;border-radius:6px;cursor:pointer;">Ranger la copie</button>
+  </form>
+</div>{% endif %}
+{% if not mode_pdf and etat_emission == 'emissible' %}<div class="notice no-print">Aperçu — non émis</div>{% endif %}{% if not mode_pdf and mentions_facture %}{% if mentions_facture.refus %}<div class="notice no-print" id="signal-mentions">{{ mentions_facture.refus[0] }}{% if mentions_facture.refus[1][0] %} <a href="{{ mentions_facture.refus[1][0] }}">{{ mentions_facture.refus[1][1] }}</a>{% endif %}</div>{% endif %}{% if mentions_facture.signal_exigibilite %}<div class="notice no-print" id="signal-exigibilite">{{ mentions_facture.texte_signal_exigibilite }}{% if mentions_facture.lien_societe[0] %} <a href="{{ mentions_facture.lien_societe[0] }}">{{ mentions_facture.lien_societe[1] }}</a>{% endif %}</div>{% endif %}{% endif %}{% if not mode_pdf and marque_non_facture %}<div class="notice no-print" id="signal-non-facture">{{ marque_non_facture }}{% if refus_emission %} {{ refus_emission }}{% endif %}{% if lien_avis_emis is defined and lien_avis_emis %} <a href="{{ lien_avis_emis[0] }}">{{ lien_avis_emis[1] }}</a>{% endif %}</div>{% endif %}
+
+{% set tva_montree = doc_tva and doc_tva.affichee %}
+{% set texte_facture = doc_tva.texte_facture if doc_tva else '' %}
+{% set use_gestionnaire = loc.get('gestion_deleguee') and loc.get('gestionnaire_type_mandat') in ('Bail commercial exploitant', 'Convention résidence services') %}
+{% set locataire_nom %}{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}{% endset %}
+
+{{ bandeau(trimestre.titre if trimestre else titre_document_mensuel('avis', mois), numero) }}
+
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="lbl">Bailleur</div>
+      <div class="val">{{ loc['nom_societe'] }}</div>
+      {% if loc['representant_legal'] %}<div>représentée par {{ loc['representant_legal'] }}, gérant</div>{% endif %}
+      {% if loc['adresse_siege'] %}<div>{{ loc['adresse_siege'] }}</div>{% endif %}
+      {% if loc['siret'] %}<div class="petit">SIRET : {{ loc['siret'] }}</div>{% endif %}{% if mentions_facture and (mentions_facture.siren or mentions_facture.num_tva) %}<div class="petit">{% if mentions_facture.siren %}SIREN : <span id="mention-siren-societe">{{ mentions_facture.siren }}</span>{% endif %}{% if mentions_facture.siren and mentions_facture.num_tva %} – {% endif %}{% if mentions_facture.num_tva %}N° TVA : <span id="mention-tva-societe">{{ mentions_facture.num_tva }}</span>{% endif %}</div>{% endif %}
+    </td>
+    <td class="d">
+      {% if use_gestionnaire %}
+      <div class="lbl">Destinataire — Gestionnaire / Exploitant</div>
+      <div class="val">{{ loc['gestionnaire_nom'] }}</div>
+      {% if loc.get('gestionnaire_adresse') %}<div>{{ loc['gestionnaire_adresse'] }}</div>{% endif %}
+      {% if loc.get('gestionnaire_email') %}<div class="petit">Courriel : {{ loc['gestionnaire_email'] }}</div>{% endif %}
+      {% if loc.get('gestionnaire_type_mandat') %}<div class="petit">Mandat : {{ loc['gestionnaire_type_mandat'] }}</div>{% endif %}
+      {% else %}
+      <div class="lbl">Locataire</div>
+      <div class="val">{{ locataire_nom }}</div>
+      {% if mentions_facture %}{% if mentions_facture.adresse_preneur %}<div id="mention-adresse-preneur">{{ mentions_facture.adresse_preneur }}</div>{% endif %}{% elif loc['adresse_complete'] %}<div>{{ loc['adresse_complete'] }}</div>{% endif %}
+      {% if loc.get('email_contact') %}<div class="petit">Courriel : {{ loc['email_contact'] }}</div>{% endif %}
+      {% endif %}
+    </td>
+  </tr>
+</table>
+
+
+<table class="cadre">
+  <tr>
+    <td>
+      <div class="lbl">Bien loué</div>
+      {% if loc.get('type_lot') and loc.get('numero_lot') %}<div class="val">{{ loc['type_lot'] }}{% if loc['numero_lot']|length <= 10 and ' ' not in loc['numero_lot'] %} n° {% else %} — {% endif %}{{ loc['numero_lot'] }}</div>
+      {% if loc['adresse_complete'] %}<div>{{ loc['adresse_complete'] }}</div>{% endif %}
+      {% elif loc.get('type_lot') %}<div class="val">{{ loc['type_lot'] }}</div>
+      {% if loc['adresse_complete'] %}<div>{{ loc['adresse_complete'] }}</div>{% endif %}
+      {% else %}<div class="val">{{ loc['adresse_complete'] }}</div>{% endif %}
+      {% if use_gestionnaire %}<div class="petit">Preneur : {{ locataire_nom }}</div>{% endif %}{% if use_gestionnaire and mentions_facture and mentions_facture.adresse_preneur %}<div class="petit" id="mention-adresse-preneur">{{ mentions_facture.adresse_preneur }}</div>{% endif %}
+    </td>
+    <td>
+      <div class="lbl">Période</div>
+      <div class="val">{{ trimestre.periode if trimestre else periode_mois_texte(mois) }}</div>{% if jours_periode and not trimestre %}<div class="petit">{{ jours_periode }}</div>{% endif %}
+      {% if loc.get('regime_location') %}<div class="petit">Régime : {{ loc['regime_location'] }}</div>{% endif %}
+      {% if loc.get('date_entree_bail') or fin_bail %}<div class="petit">{% if loc.get('date_entree_bail') %}Entrée dans les lieux : {{ loc['date_entree_bail']|date_quittance }}{% endif %}{% if loc.get('date_entree_bail') and fin_bail %} — {% endif %}{% if fin_bail %}Échéance du bail : {{ fin_bail|date_quittance }}{% endif %}</div>{% endif %}
+    </td>
+  </tr>
+</table>
+
+
+<table class="cadre-detail"><tr><td class="g">
+<table class="detail">
+  <tr><th>Détail de l'avis d'échéance</th><th class="montant">Montants</th></tr>
+  {% if trimestre %}
+    
+    <tr class="rubrique"><td>Loyer principal</td><td class="montant"></td></tr>
+    {% for ligne in trimestre.lignes %}<tr><td>{{ ligne.libelle }}</td><td class="montant">{{ (charges_taxees.loyers[loop.index0] if charges_taxees else ligne.montant)|montant_fr }}</td></tr>{% endfor %}
+    {% if tva_montree %}
+    {% if mentions_facture %}{% set prix = charges_taxees.loyer_unitaire if charges_taxees else mentions_facture.prix_unitaire_ht %}<tr id="facture-ligne-loyer"><td>Loyer HT du trimestre, {{ mentions_facture.periode }} — quantité 3 mois{% if prix is not none %}, prix unitaire HT {{ prix|montant_fr }}{% else %} (montants de chaque mois ci-dessus){% endif %}, TVA {{ doc_tva.taux_libelle }}</td><td class="montant">{{ (charges_taxees.loyers|sum if charges_taxees else trimestre.loyer_ht)|montant_fr }}</td></tr>{% endif %}{% if charges_taxees %}{{ ligne_charges_taxees(charges_taxees, '3 mois', doc_tva.taux_libelle if mentions_facture else '') }}{% endif %}{% if charges_taxees or not mentions_facture %}<tr><td>{{ 'Total hors taxe' if charges_taxees else 'Loyer HT' }} du trimestre</td><td class="montant">{{ trimestre.loyer_ht|montant_fr }}</td></tr>{% endif %}
+    <tr><td>TVA {{ doc_tva.taux_libelle }} du trimestre</td><td class="montant">{{ trimestre.tva|montant_fr }}</td></tr>{% if mentions_facture %}<tr id="facture-loyer-ttc"><td><strong>{{ 'Total TTC' if charges_taxees else 'Loyer TTC' }} du trimestre</strong></td><td class="montant"><strong>{{ trimestre.loyer_ttc|montant_fr }}</strong></td></tr>{% endif %}
+    {% endif %}
+  {% elif tva_montree %}
+    <tr class="rubrique"><td>Loyer principal</td><td class="montant"></td></tr>
+    {% if mentions_facture %}{% set prix = charges_taxees.loyer_unitaire if charges_taxees else mentions_facture.prix_unitaire_ht %}<tr id="facture-ligne-loyer"><td>Loyer HT, {{ mentions_facture.periode }} — quantité 1, prix unitaire HT {{ prix|montant_fr }}, TVA {{ doc_tva.taux_libelle }}</td><td class="montant">{{ (charges_taxees.loyers[0] if charges_taxees else loyer_ht)|montant_fr }}</td></tr>{% elif charges_taxees %}<tr><td>{{ libelle_mois_detail(mois) }}</td><td class="montant">{{ charges_taxees.loyers[0]|montant_fr }}</td></tr>{% endif %}{% if charges_taxees %}{{ ligne_charges_taxees(charges_taxees, '1', doc_tva.taux_libelle if mentions_facture else '') }}{% endif %}{% if charges_taxees or not mentions_facture %}<tr><td>{{ 'Total hors taxe' if charges_taxees else 'Loyer HT' }}</td><td class="montant">{{ loyer_ht|montant_fr }}</td></tr>{% endif %}
+    <tr><td>TVA {{ doc_tva.taux_libelle }}</td><td class="montant">{{ tva_centimes|montant_fr }}</td></tr>
+    <tr><td><strong>{{ 'Total TTC' if charges_taxees else 'Loyer TTC' }}</strong></td><td class="montant"><strong>{{ loyer_ttc|montant_fr }}</strong></td></tr>
+  {% else %}
+    <tr class="rubrique"><td>Loyer principal</td><td class="montant"></td></tr>
+    <tr><td>{{ libelle_mois_detail(mois) }}</td><td class="montant">{{ loyer|montant_fr }}</td></tr>
+  {% endif %}
+  {% if remise and remise > 0 %}
+  <tr class="remise-accordee"><td>Remise accordée</td><td class="montant">−{{ remise|montant_fr }}</td></tr>
+  {% endif %}
+  {% if charges or not charges_taxees %}<tr class="rubrique"><td>Charges</td><td class="montant"></td></tr>
+  <tr><td>{{ libelle_provisions }}{% if tva_montree %}, hors {% if mentions_facture %}base {% endif %}TVA{% endif %}{% if trimestre and trimestre.provision_mois is not none %} : {{ trimestre.provision_mois|montant_fr }} × 3{% endif %}</td><td class="montant">{{ charges|montant_fr }}</td></tr>{% endif %}{% if mentions_facture %}<tr class="rubrique" id="mention-total-ttc"><td>Total TTC à payer</td><td class="montant">{{ cases.periode|montant_fr }}</td></tr>{% endif %}
+</table>
+{% if frais and frais.lignes %}{% from '_quittance_blocs.html' import rubrique_frais %}{{ rubrique_frais(frais) }}{% endif %}</td></tr></table>
+
+
+{{ bilan('Trimestre' if trimestre else 'Mois', cases, None) }}{{ bloc_paye_par_le_locataire(loc['id_locataire'], mois, trimestre.annee if trimestre else none, trimestre.rang if trimestre else none) if bloc_paye_par_le_locataire is defined }}
+
+
+<table class="cadre">
+  <tr>
+    <td>
+      {% if date_limite %}<div class="lbl">Date limite de paiement</div>
+      <div class="val">{{ date_limite|date_quittance if (date_limite|string)[4:5] == '-' else date_limite }}</div>{% endif %}
+      {% if depot %}<div class="petit">Dépôt de garantie : {{ depot.montant|montant_fr }}{% if depot.mois %} ({{ depot.mois|int if depot.mois == depot.mois|int else ('%s'|format(depot.mois)).replace('.', ',') }} mois de loyer){% endif %}</div>{% endif %}
+    </td>
+    <td>
+      <div class="lbl">Mode de règlement</div>
+      <div class="val">Virement bancaire ou chèque</div>
+      <div>à l'ordre de {{ loc['nom_societe'] or 'votre bailleur' }}</div>
+    </td>
+  </tr>
+</table>
+
+{% if doc_tva and doc_tva.phrase %}<p class="ligne petit">{{ doc_tva.phrase }}</p>{% endif %}{% if mentions_facture %}<p class="ligne petit" id="mention-conditions"><span id="mention-categorie">Prestations de services.</span> <span id="mention-escompte">Escompte pour paiement anticipé : néant.</span> <span id="mention-penalites">Pénalités de retard : taux de la BCE majoré de 10 points.</span> <span id="mention-indemnite">Indemnité forfaitaire pour frais de recouvrement : 40 €.</span>{% if mentions_facture.debits %} <span id="mention-debits">Option pour le paiement de la taxe d'après les débits.</span>{% endif %}</p>{% endif %}
+
+<table class="fait-le">
+  <tr>
+    <td>Fait le {{ today|date_quittance if (today|string)[4:5] == '-' else today }}</td>
+    <td style="text-align:right">Le bailleur : {{ loc['nom_societe'] }}</td>
+  </tr>
+</table>
+
+
+<div id="pied">
+  {% set phrases_pied %}
+  {% if etat_emission == 'emissible' %}<p class="phrase-pied marque">Aperçu — non émis</p>{% endif %}
+  {% if loc['type_lot'] == 'Local commercial' %}<p class="phrase-pied">Bail commercial — Art. L145-1 et suivants du Code de commerce.</p>
+  {% elif not loc['type_lot']|lot_hors_loi_1989 %}<p class="phrase-pied">Conformément à la loi n° 89-462 du 6 juillet 1989 et au décret n° 87-713 du 26 août 1987.</p>{% endif %}
+  
+  {% if doc_tva and doc_tva.affichee %}
+  {% for ligne in doc_tva.pied %}<p class="phrase-pied">{{ ligne }}</p>{% endfor %}{% if marque_non_facture %}<p class="phrase-pied" id="pied-non-facture">{{ marque_non_facture }}</p>{% endif %}
+  {% if doc_tva.texte_facture %}<p class="phrase-pied">{{ doc_tva.texte_facture }}</p>{% endif %}
+  {% endif %}
+  {% endset %}
+  {{ mentions_legales(loc) }}
+  
+  {% if qr_base64 and not texte_facture %}
+  <table style="width:17.8cm;"><tr>
+    <td style="width:1.8cm; vertical-align:top;"><img src="data:image/png;base64,{{ qr_base64 }}" alt="QR document" style="width:1.6cm; height:1.6cm;" /></td>
+    <td style="vertical-align:top; text-align:center;">{{ phrases_pied }}<p style="text-align:center; font-size:8pt; color:#444; margin:0.5mm 0 0 0;">Scannez pour consulter les informations de ce document.<br />Code de vérification : {{ code_verification or 'non disponible' }}</p></td>
+    <td style="width:1.8cm;"></td>
+  </tr></table>
+  {% else %}{{ phrases_pied }}{% endif %}
+</div>
+</body>
+</html>

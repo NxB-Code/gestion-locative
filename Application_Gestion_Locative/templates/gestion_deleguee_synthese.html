@@ -1,0 +1,355 @@
+{% extends 'base.html' %}
+{% block title %}Gestion déléguée{% endblock %}
+{% block page_title %}Gestion déléguée — Synthèse{% endblock %}
+{% block content %}
+
+
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Comprendre la gestion déléguée</summary>{% endif %}
+<div class="alert alert-info d-flex align-items-start gap-2 mb-3" role="alert">
+  <i class="bi bi-info-circle-fill fs-5 mt-1"></i>
+  <div>
+    <strong>Synthèse de gestion déléguée.</strong>
+    <div class="small text-muted mt-1">
+      Cette page concerne uniquement les biens en gestion déléguée :
+      versements de l'agence, comptes rendus de gérance et quittances importées. Un mois sans
+      versement gestionnaire n'est pas un impayé locataire. Elle ne remplace pas les
+      <a href="{{ nav_url('flux.versement_gestionnaire_nouveau') }}">formulaires de saisie</a>
+      ; elle signale les manques et restitue la vue d'ensemble.
+      Les montants restent consultatifs et ne déclenchent aucune conclusion fiscale automatique.
+    </div>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+
+<form method="get" class="d-flex align-items-center gap-2 mb-4">
+  <label for="annee" class="form-label mb-0"><strong>Année :</strong></label>
+  <select id="annee" name="annee" class="form-select form-select-sm w-auto"
+          onchange="this.form.submit()">
+    {% for a in annees_disponibles %}
+      <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+    {% endfor %}
+  </select>
+  <a href="{{ nav_url('flux.versement_gestionnaire_nouveau') }}"
+     class="btn btn-sm btn-outline-primary ms-auto">
+    <i class="bi bi-plus-circle"></i> Ajouter un versement
+  </a>
+  <a href="{{ nav_url('flux.quittance_importee_form') }}"
+     class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-file-earmark-pdf"></i> Quittance importée
+  </a>
+</form>
+
+
+{% if not synthese.biens_delegues %}
+  <div class="alert alert-warning">
+    <strong>Aucun bien actuellement en gestion déléguée.</strong>
+    <p class="mb-1 mt-2">
+      Pour activer la gestion déléguée sur un bien, ouvrez la fiche du bien
+      et utilisez le volet <em>Gestion déléguée</em> dans le formulaire.
+    </p>
+    <a href="{{ url_for('biens.biens_liste') }}" class="btn btn-sm btn-primary mt-2">
+      <i class="bi bi-house"></i> Voir mes biens
+    </a>
+  </div>
+{% else %}
+
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active" id="tab-vue-ensemble" data-bs-toggle="tab"
+            data-bs-target="#vue-ensemble" type="button" role="tab">
+      <i class="bi bi-grid"></i> Vue d'ensemble
+      {% if alertes %}
+        <span class="badge bg-danger ms-1">{{ alertes | length }}</span>
+      {% endif %}
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="tab-synthese-annuelle" data-bs-toggle="tab"
+            data-bs-target="#synthese-annuelle" type="button" role="tab">
+      <i class="bi bi-table"></i> Synthèse annuelle {{ annee }}
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content">
+
+  
+  <div class="tab-pane fade show active" id="vue-ensemble" role="tabpanel">
+
+    
+    {% if alertes %}
+      <div class="card mb-3 border-warning">
+        <div class="card-header bg-warning bg-opacity-25">
+          <strong><i class="bi bi-exclamation-triangle"></i>
+            {{ alertes | length }} alerte(s) de gestion déléguée</strong>
+        </div>
+        <ul class="list-group list-group-flush">
+          {% for a in alertes %}
+            {% set sev = a.severite %}
+            {% set couleur = 'danger' if sev == 'critique'
+                              else ('warning' if sev == 'avertissement' else 'info') %}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+              <div>
+                <span class="badge bg-{{ couleur }} me-2">{{ sev }}</span>
+                {{ a.message }}
+                <span class="badge bg-light text-dark border ms-1">
+                  {% if a.categorie == 'bien_delegue_sans_crg_recent' %}
+                    Compte rendu
+                  {% elif a.categorie == 'versement_sans_document' %}
+                    Versement gestionnaire
+                  {% elif a.categorie == 'quittance_importee_non_rattachee' %}
+                    Quittance importée
+                  {% elif a.categorie == 'versement_ecart_non_justifie' %}
+                    Écart versement
+                  {% else %}
+                    Contrôle délégué
+                  {% endif %}
+                </span>
+              </div>
+              {% if a.lien %}
+                <a href="{{ a.lien }}" class="btn btn-sm btn-outline-{{ couleur }}">
+                  {{ a.action_libelle or 'Traiter' }}
+                </a>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <div class="alert alert-success">
+        <i class="bi bi-check-circle"></i>
+        Aucune alerte de gestion déléguée.
+      </div>
+    {% endif %}
+
+    
+    <div class="row g-3">
+      {% for item in synthese.biens_delegues %}
+        {% set b = item.bien %}
+        {% set s = item.synthese %}
+        {% set st = item.statut_crg %}
+        {% set dv = item.dernier_versement %}
+        <div class="col-12 col-lg-6">
+          <div class="card h-100 shadow-sm border-{{ st.couleur }}">
+            <div class="card-header d-flex justify-content-between align-items-center
+                        bg-{{ st.couleur }} bg-opacity-10">
+              <div>
+                <i class="bi bi-house-door fs-5 text-{{ st.couleur }}"></i>
+                <strong>{{ b.adresse_complete or b.id_bien }}</strong>
+                {% if b.nom_societe %}
+                  <small class="text-muted ms-1">— {{ b.nom_societe }}</small>
+                {% endif %}
+              </div>
+              <div class="d-flex flex-wrap gap-1 justify-content-end">
+                <span class="badge bg-primary bg-opacity-25 text-primary border border-primary">Délégué</span>
+                <span class="badge bg-{{ st.couleur }}">{{ st.libelle }}</span>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <div class="row small mb-2">
+                <div class="col-6">
+                  <strong>Gestionnaire :</strong>
+                  {{ b.gestionnaire_nom or '—' }}
+                </div>
+                <div class="col-6">
+                  <strong>Commission :</strong>
+                  {% if b.gestionnaire_commission_pct %}
+                    {{ ('%.2f' | format(b.gestionnaire_commission_pct)) | replace('.', ',') }} %
+                  {% else %}—{% endif %}
+                </div>
+              </div>
+
+              <div class="row small mb-2">
+                <div class="col-6">
+                  <strong>Dernier compte rendu :</strong>
+                  {% if st.date_dernier %}
+                    {{ st.date_dernier_affichee }}
+                  {% else %}
+                    <span class="text-danger">aucun</span>
+                  {% endif %}
+                </div>
+                <div class="col-6">
+                  <strong>Versements {{ annee }} :</strong>
+                  {{ s.nb_versements }}
+                </div>
+              </div>
+
+              <hr class="my-2">
+
+              <table class="gl-montants-arrondis table table-sm mb-2">
+                <tbody>
+                  <tr>
+                    <td>Recettes brutes</td>
+                    <td class="text-end">
+                      {{ s.recettes_brutes|montant_fr }}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Honoraires</td>
+                    <td class="text-end text-danger">
+                      − {{ s.honoraires|montant_fr }}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Autres retenues</td>
+                    <td class="text-end text-danger">
+                      − {{ s.autres_retenues|montant_fr }}
+                    </td>
+                  </tr>
+                  <tr class="table-active">
+                    <td><strong>Net reçu</strong></td>
+                    <td class="text-end">
+                      <strong>{{ s.net_recu|montant_fr }}</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {% if s.mois_manquants %}
+                <div class="alert alert-warning py-2 mb-2">
+                  <small>{{ s.nb_mois_manquants }} mois sans compte rendu de gérance : {{ s.mois_manquants_libelles | join(', ') }}. Ce n'est pas un impayé du locataire.</small>
+                  <div class="small text-muted">Tous les mois de l'année sont examinés, y compris ceux d'avant le début du mandat.</div>
+                </div>
+              {% endif %}
+
+              {% for p in s.periodes_a_verifier %}
+                <div class="alert alert-warning py-2 mb-2">
+                  <small>
+                    Période à vérifier : compte rendu{% if p.date_versement_affichee %} versé le {{ p.date_versement_affichee }}{% else %} sans date de versement{% endif %}
+                    (dates illisibles, ou fin avant le début).
+                    <a href="{{ nav_url('flux.versement_gestionnaire_modifier', id_versement=p.id_versement) }}">Corriger</a>
+                  </small>
+                </div>
+              {% endfor %}
+              {% for p in s.periodes_a_completer %}
+                <div class="alert alert-info py-2 mb-2">
+                  <small>
+                    Période à compléter : compte rendu{% if p.date_versement_affichee %} versé le {{ p.date_versement_affichee }}{% else %} sans date de versement{% endif %}
+                    (une seule date de période).
+                    <a href="{{ nav_url('flux.versement_gestionnaire_modifier', id_versement=p.id_versement) }}">Compléter</a>
+                  </small>
+                </div>
+              {% endfor %}
+
+              {% if s.nb_quittances_importees %}
+                <small class="text-muted">
+                  <i class="bi bi-file-earmark-pdf"></i>
+                  {{ s.nb_quittances_importees }} quittance(s) importée(s)
+                </small>
+              {% endif %}
+            </div>
+
+            <div class="card-footer bg-white">
+              <a href="{{ nav_url('flux.versement_gestionnaire_nouveau', id_bien=b.id_bien) }}"
+                 class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-plus-circle"></i> Ajouter un versement
+              </a>
+              <a href="{{ url_for('biens.biens_modifier', id_bien=b.id_bien) }}"
+                 class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-pencil"></i> Fiche du bien
+              </a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  
+  <div class="tab-pane fade" id="synthese-annuelle" role="tabpanel">
+    <div class="card">
+      <div class="card-header">
+        <strong>Synthèse annuelle {{ annee }} — par bien</strong>
+        {% set t = synthese.totaux_societe %}
+        <span class="float-end small text-muted">
+          {{ t.nb_biens }} bien(s) délégué(s) — {{ t.nb_mois_manquants }} mois sans compte rendu
+        </span>
+      </div>
+      <div class="table-responsive ui-table-scroll">
+        <table class="gl-montants-arrondis table table-striped table-sm mb-0 align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Bien</th>
+              <th>Gestionnaire</th>
+              <th class="text-end">Recettes brutes</th>
+              <th class="text-end">Honoraires</th>
+              <th class="text-end">Autres retenues</th>
+              <th class="text-end">Net reçu</th>
+              <th class="text-end">Mois sans compte rendu</th>
+              <th>Quittances</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in synthese.biens_delegues %}
+              {% set b = item.bien %}
+              {% set s = item.synthese %}
+              <tr>
+                <td>
+                  <strong>{{ b.adresse_complete or b.id_bien }}</strong>
+                  {% if b.nom_societe %}
+                    <br><small class="text-muted">{{ b.nom_societe }}</small>
+                  {% endif %}
+                </td>
+                <td>{{ b.gestionnaire_nom or '—' }}</td>
+                <td class="text-end">
+                  {{ s.recettes_brutes|montant_fr }}
+                </td>
+                <td class="text-end text-danger">
+                  {{ s.honoraires|montant_fr }}
+                </td>
+                <td class="text-end text-danger">
+                  {{ s.autres_retenues|montant_fr }}
+                </td>
+                <td class="text-end">
+                  <strong>{{ s.net_recu|montant_fr }}</strong>
+                </td>
+                <td class="text-end">
+                  {% if s.nb_mois_manquants %}
+                    <span class="badge bg-warning text-dark"
+                          title="{{ s.mois_manquants_libelles | join(', ') }}">
+                      {{ s.nb_mois_manquants }}
+                    </span>
+                  {% else %}
+                    <span class="badge bg-success">0</span>
+                  {% endif %}
+                </td>
+                <td>{{ s.nb_quittances_importees }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot class="table-secondary">
+            <tr>
+              <th colspan="2">Total de la société</th>
+              <th class="text-end">
+                {{ t.recettes_brutes|montant_fr }}
+              </th>
+              <th class="text-end text-danger">
+                {{ t.honoraires|montant_fr }}
+              </th>
+              <th class="text-end text-danger">
+                {{ t.autres_retenues|montant_fr }}
+              </th>
+              <th class="text-end">
+                {{ t.net_recu|montant_fr }}
+              </th>
+              <th class="text-end">{{ t.nb_mois_manquants }}</th>
+              <th>—</th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="card-footer small text-muted">
+        Montants en euros, selon les comptes rendus de l'agence.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,212 @@
+{% extends 'base.html' %}
+{% block title %}Exercice {{ debut_fr }} au {{ fin_fr }}{% endblock %}
+{% block page_title %}{{ societe.nom_societe or societe.id_societe }} · exercice du {{ debut_fr }} au {{ fin_fr }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item">
+  <a href="{{ url_for('comptabilite.socle_comptes_exercices', id_societe=societe.id_societe) }}" class="text-decoration-none">Comptes et exercices</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Exercice</li>
+{% endblock %}
+{% block content %}
+
+{% macro case(nom, texte, cochee, ident) -%}
+  <div class="form-check mb-2">
+    <input type="hidden" name="{{ nom }}" value="0">
+    <input class="form-check-input" type="checkbox" name="{{ nom }}" id="{{ ident }}" value="1"{% if cochee %} checked{% endif %}>
+    <label class="form-check-label" for="{{ ident }}">{{ texte }}</label>
+  </div>
+{%- endmacro %}
+
+{% macro lien(l) -%}
+  {% if l %}<a class="alert-link ms-1" href="{{ l.url }}">{{ l.libelle }}</a>{% endif %}
+{%- endmacro %}
+
+{% if refus %}
+  <div class="alert alert-warning" role="alert" data-testid="cloture-refus">{{ refus.message }}{{ lien(refus.lien) }}</div>
+{% endif %}
+
+<div class="d-flex align-items-center gap-2 mb-3" data-testid="cloture-etat">
+  {% if etat == 'ouvert' %}<span class="badge bg-success">Ouvert</span>
+  {% elif etat == 'a_verifier' %}<span class="badge bg-warning text-dark">À vérifier</span>
+  {% elif etat == 'verrouille' %}<span class="badge bg-dark">Saisie verrouillée</span>
+  {% elif etat == 'arrete' %}<span class="badge bg-dark">Comptes arrêtés le {{ arrete_jour }}</span>
+  {% else %}<span class="badge bg-secondary">Clos</span>{% endif %}
+  <span class="text-muted small">{{ nb_ecritures }} écriture{{ 's' if nb_ecritures > 1 }} validée{{ 's' if nb_ecritures > 1 }} · <span title="{{ total_exact }}">{{ total_global }}</span> au débit et au crédit</span>
+</div>
+
+{% if etat in ('ouvert', 'a_verifier') %}
+  <div class="card mb-3">
+    <div class="card-header"><strong>Avant de verrouiller</strong></div>
+    <div class="card-body">
+      <ul class="list-unstyled mb-0" data-testid="cloture-conditions">
+        {% for c in conditions %}
+          {% if c.ok %}
+            <li class="text-success" data-condition="{{ c.code }}">✓ {{ c.message }}</li>
+          {% else %}
+            <li class="text-danger" data-condition="{{ c.code }}">✗ {{ c.message }}{{ lien(c.lien) }}</li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  {% if tardif %}
+    <div class="alert alert-warning" role="alert" data-testid="cloture-tardif">{{ tardif }}</div>
+  {% endif %}
+
+  {% if etat == 'ouvert' %}
+  <div class="card mb-3">
+    <div class="card-header"><strong>Verrouiller la saisie</strong></div>
+    <div class="card-body">
+      <ul class="small text-muted">
+        <li>sauvegarde complète de la base, vérifiée ;</li>
+        <li>plus aucune écriture dans cet exercice ;</li>
+        <li>levable tant que les comptes ne sont ni arrêtés ni déposés ;</li>
+        <li>aucune écriture comptable passée.</li>
+      </ul>
+      <form method="post" action="{{ url_for('comptabilite.exercice_cloture_ecrire', id_societe=societe.id_societe, id_exercice=exercice.id_exercice) }}" data-testid="formulaire-verrouiller">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="geste" value="verrouiller">
+        <input type="hidden" name="jeton" value="{{ jeton }}">
+        {% if lien_liste %}<p class="small mb-2">Liste de clôture du cabinet → <a href="{{ lien_liste }}">Voir la liste</a></p>{% endif %}
+        {{ case('accuse_ecritures_cloture', 'Les écritures de clôture ont été passées, par le cabinet ou dans le logiciel', saisie.get('accuse_ecritures_cloture'), 'cl-accuse') }}
+        {% if nb_ecritures == 0 %}
+          {{ case('accuse_exercice_vide', "Cet exercice n'a aucune écriture validée : tant que le verrou n'est pas levé, plus aucune écriture, resaisie ni import ne pourra y entrer ; définitivement une fois les comptes arrêtés.", saisie.get('accuse_exercice_vide'), 'cl-vide') }}
+        {% endif %}
+        {{ case('confirme', 'Je verrouille la saisie de cet exercice', saisie.get('confirme'), 'cl-confirme') }}
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-md-4">
+            <label class="form-label small mb-1" for="cl-date">Date d'arrêté des comptes (facultatif)</label>
+            <input type="date" class="form-control form-control-sm" id="cl-date" name="date_arrete" value="{{ saisie.get('date_arrete', '') }}">
+          </div>
+          <div class="col-md-8">
+            {{ case('confirme_arrete', 'Les comptes ont été arrêtés à cette date : le verrou devient définitif', saisie.get('confirme_arrete'), 'cl-confirme-arrete') }}
+          </div>
+        </div>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label small mb-1" for="cl-initiales">Initiales</label>
+            <input type="text" class="form-control form-control-sm" id="cl-initiales" name="initiales" maxlength="10" value="{{ saisie.get('initiales', '') }}" placeholder="A.B.">
+          </div>
+          <div class="col-auto">
+            <button type="submit" class="btn btn-dark btn-sm"{% if bloquantes %} disabled{% endif %}>Verrouiller la saisie</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+{% endif %}
+
+{% if etat == 'verrouille' %}
+  <div class="card mb-3" data-testid="cloture-verrou">
+    <div class="card-body">
+      <p class="mb-1">Verrouillée le {{ verrou_jour }} à {{ verrou_heure }} par {{ verrou.initiales }}.</p>
+      <p class="small text-muted mb-0">Sauvegarde vérifiée <span data-testid="sauvegarde-nom">{{ verrou.sauvegarde_nom }}</span>
+        (empreinte <span title="{{ verrou.sauvegarde_sha256 }}">{{ verrou.sauvegarde_sha256[:4] }}…{{ verrou.sauvegarde_sha256[-4:] }}</span>)</p>
+      <p class="small text-muted mb-0">Registre figé : {{ nb_ecritures }} écriture{{ 's' if nb_ecritures > 1 }}, <span title="{{ total_exact }}">{{ total_global }}</span> au débit et au crédit.</p>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><strong>Enregistrer l'arrêté des comptes</strong></div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('comptabilite.exercice_cloture_ecrire', id_societe=societe.id_societe, id_exercice=exercice.id_exercice) }}" data-testid="formulaire-arreter">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="geste" value="arreter">
+        <input type="hidden" name="jeton" value="{{ jeton }}">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label small mb-1" for="ar-date">Date</label>
+            <input type="date" class="form-control form-control-sm" id="ar-date" name="date_arrete" value="{{ saisie.get('date_arrete', '') if saisie.get('geste') == 'arreter' else '' }}">
+          </div>
+          <div class="col-md-5">
+            {{ case('confirme_arrete', 'Les comptes ont été arrêtés à cette date', saisie.get('confirme_arrete') if saisie.get('geste') == 'arreter' else False, 'ar-confirme') }}
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small mb-1" for="ar-initiales">Initiales</label>
+            <input type="text" class="form-control form-control-sm" id="ar-initiales" name="initiales" maxlength="10" value="{{ saisie.get('initiales', '') if saisie.get('geste') == 'arreter' else '' }}">
+          </div>
+          <div class="col-auto">
+            <button type="submit" class="btn btn-dark btn-sm">Enregistrer</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><strong>Lever le verrou</strong></div>
+    <div class="card-body">
+      {% if obstacle %}
+        <p class="mb-0" data-testid="levee-impossible">{{ obstacle.message }}{{ lien(lien_obstacle) }}</p>
+      {% else %}
+        <p class="small text-muted">À faire seulement si les comptes n'ont été ni arrêtés, ni déposés, ni remis au cabinet.</p>
+        <form method="post" action="{{ url_for('comptabilite.exercice_cloture_ecrire', id_societe=societe.id_societe, id_exercice=exercice.id_exercice) }}" data-testid="formulaire-lever">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="geste" value="lever">
+          <input type="hidden" name="jeton" value="{{ jeton }}">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label small mb-1" for="lv-motif">Motif</label>
+              <input type="text" class="form-control form-control-sm" id="lv-motif" name="motif" value="{{ saisie.get('motif', '') if saisie.get('geste') == 'lever' else '' }}">
+            </div>
+            <div class="col-md-3">
+              {{ case('confirme', 'Je lève le verrou de cet exercice', saisie.get('confirme') if saisie.get('geste') == 'lever' else False, 'lv-confirme') }}
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1" for="lv-initiales">Initiales</label>
+              <input type="text" class="form-control form-control-sm" id="lv-initiales" name="initiales" maxlength="10" value="{{ saisie.get('initiales', '') if saisie.get('geste') == 'lever' else '' }}">
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-outline-dark btn-sm">Lever</button>
+            </div>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% if etat == 'herite' %}
+  <div class="alert alert-secondary" role="alert" data-testid="cloture-herite">
+    Exercice « clos » avant la procédure de verrouillage : il ne se rouvre pas.
+  </div>
+{% endif %}
+
+{% if etat == 'arrete' %}
+  <div class="card mb-3" data-testid="cloture-arrete">
+    <div class="card-body">
+      <p class="mb-1">Comptes arrêtés le {{ arrete_jour }}. L'exercice ne se rouvre pas.</p>
+      <p class="small text-muted mb-0">Registre figé : {{ nb_ecritures }} écriture{{ 's' if nb_ecritures > 1 }}, <span title="{{ total_exact }}">{{ total_global }}</span> au débit et au crédit.</p>
+    </div>
+  </div>
+{% endif %}
+
+{% if correction %}
+  <div class="card mb-3">
+    <div class="card-header"><strong>{% if etat == 'arrete' %}Corriger après l'arrêté{% else %}Corriger après le verrouillage{% endif %}</strong></div>
+    <div class="card-body small" data-testid="cloture-correction">{{ correction }}</div>
+  </div>
+{% endif %}
+
+{% if historique %}
+  <div class="card mb-3">
+    <div class="card-header"><strong>Historique</strong></div>
+    <ul class="list-group list-group-flush" data-testid="cloture-historique">
+      {% for h in historique %}
+        <li class="list-group-item small">
+          {% if h.geste == 'verrouillage' %}verrouillage{% elif h.geste == 'arrete' %}arrêté{% else %}levée du verrou{% endif %}
+          {{ h.jour_fr }} {{ h.heure }} · {{ h.initiales }}
+          {%- if h.geste == 'arrete' %} · comptes arrêtés le {{ h.arrete_fr }}{% endif %}
+          {%- if h.motif %} · motif : {{ h.motif }}{% endif %}
+          {%- if h.sauvegarde_nom %} · {{ h.sauvegarde_nom }}{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+{% endblock %}

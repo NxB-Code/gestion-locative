@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+{% block title %}Sinistres{% endblock %}
+{% block page_title %}Gestion des sinistres{% endblock %}
+{% block content %}
+{% set fiche_complements %}
+
+<div class="alert alert-info d-flex align-items-start gap-2 mb-3" role="alert">
+  <i class="bi bi-info-circle mt-1"></i>
+  <div>
+    <strong>Module legacy.</strong>
+    Gardez ici le suivi du dossier assureur. Les declarations, photos, constats et courriers doivent etre archives dans
+    <a href="{{ nav_url('documents_liste', type='assurance') }}" class="alert-link">Documents</a>
+    ou rattaches au bien concerne.
+  </div>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="stat-card" style="background:linear-gradient(135deg,#667eea,#764ba2)">
+      <div class="number">{{ stats.total }}</div>
+      <div class="label"><i class="bi bi-shield-exclamation me-1"></i>Sinistres au total</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="background:{% if stats.en_cours > 0 %}linear-gradient(135deg,#ff6b6b,#ee0979){% else %}linear-gradient(135deg,#11998e,#38ef7d){% endif %}">
+      <div class="number">{{ stats.en_cours }}</div>
+      <div class="label"><i class="bi bi-hourglass-split me-1"></i>En cours / Déclarés</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="background:linear-gradient(135deg,#4facfe,#00f2fe)">
+      <div class="number">{{ stats.indemnise|montant_fr }}</div>
+      <div class="label"><i class="bi bi-cash-coin me-1"></i>Total indemnisé (clôturés)</div>
+    </div>
+  </div>
+</div>
+
+{% endset %}
+{% if not carte_interne %}{{ fiche_complements }}{% endif %}
+
+<div class="card mb-4 no-print">
+  <div class="card-body py-2">
+    <form method="get" action="{{ url_for('sinistres_liste') }}" class="row g-2 align-items-end">
+      
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold"><i class="bi bi-building me-1"></i>Société</label>
+        <select name="societe" id="sin_societe" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold"><i class="bi bi-house me-1"></i>Bien</label>
+        <select name="bien" id="sin_bien" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for b in biens %}
+          <option value="{{ b['id_bien'] }}"
+                  data-societe="{{ b['id_societe'] or '' }}"
+                  {% if filtre_bien == b['id_bien'] %}selected{% endif %}>
+            {{ b['adresse_complete'][:40] if b['adresse_complete'] else b['id_bien'] }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Statut</label>
+        <select name="statut" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for s in statuts %}
+            <option value="{{ s }}" {% if filtre_statut == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="ux-form-actions col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+        <a href="{{ nav_url('sinistres_liste') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-lg"></i></a>
+      </div>
+      <div class="col-auto ms-auto">
+        <a href="{{ nav_url('sinistres_ajouter') }}" class="btn btn-success btn-sm">
+          <i class="bi bi-plus-circle me-1"></i>Ajouter un sinistre
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<div class="print-title-bar" style="display:none">
+  <strong style="font-size:12pt;color:#1a2035">LISTE DES SINISTRES — Gestion Locative</strong>
+  <span style="font-size:9pt;color:#666">Édité le {{ now.strftime('%d/%m/%Y') if now else '' }}</span>
+</div>
+
+
+{% with endpoint='sinistres_liste', args={'bien': filtre_bien, 'statut': filtre_statut, 'societe': filtre_societe} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-shield-exclamation me-2"></i>
+    <strong>Sinistres</strong>
+    <span class="badge bg-secondary ms-2">{{ sinistres|length }}</span>
+  </div>
+  <div class="card-body p-0">
+    {% if sinistres %}
+    <table class="table table-hover mb-0 align-middle sortable" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Bien</th>
+          <th data-col="1">Date sinistre</th>
+          <th data-col="2">Nature</th>
+          <th data-col="3">Assureur</th>
+          <th data-col="4" class="text-end">Estimé (€)</th>
+          <th data-col="5" class="text-end">Indemnisé (€)</th>
+          <th data-col="6">Statut</th>
+          <th class="no-print">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for s in sinistres %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ (s['adresse_complete'] or '—')[:38] }}</div>
+            {% if s['num_declaration'] %}
+              <div class="text-muted" style="font-size:.75rem">N° {{ s['num_declaration'] }}</div>
+            {% endif %}
+          </td>
+          <td>{{ s['date_sinistre'] or '—' }}</td>
+          <td>
+            <span class="badge bg-light text-dark border">{{ s['nature'] or '—' }}</span>
+          </td>
+          <td class="text-muted">{{ s['assureur'] or '—' }}</td>
+          <td style="text-align:right">
+            {% if s['montant_estime'] %}
+              <strong>{{ s['montant_estime']|montant_fr }}</strong>
+            {% else %}—{% endif %}
+          </td>
+          <td style="text-align:right">
+            {% if s['montant_indemnise'] %}
+              <span class="text-success fw-semibold">{{ s['montant_indemnise']|montant_fr }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            <span class="badge
+              {% if s['statut'] == 'Clôturé' %}bg-success
+              {% elif s['statut'] == 'En cours' %}bg-warning text-dark
+              {% elif s['statut'] == 'Refusé' %}bg-danger
+              {% else %}bg-secondary{% endif %}">
+              {{ s['statut'] }}
+            </span>
+          </td>
+          <td class="no-print">
+            {% if carte_interne %}<a href="{{ nav_url('sinistres_modifier', id_sinistre=s['id_sinistre'], vue_fiche='lecture', **fiche_filtres) }}" class="btn btn-sm btn-outline-secondary">Consulter</a>
+            {% endif %}
+            <a href="{{ nav_url('sinistres_modifier', id_sinistre=s['id_sinistre'], **fiche_filtres) }}"
+               class="btn btn-sm btn-outline-primary btn-action" title="Modifier">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form method="post" action="{{ url_for('sinistres_supprimer', id_sinistre=s['id_sinistre'], **fiche_filtres) }}"
+                  style="display:inline"
+                  onsubmit="return confirm('Archiver cet élément ? Il sera déplacé dans les archives et pourra être restauré.')" data-carte-formulaire="sinistres-supprimer-{{ s['id_sinistre'] }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger btn-action" title="Supprimer">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-shield-check fs-2 d-block mb-2"></i>
+      Aucun sinistre trouve{% if filtre_bien or filtre_statut or filtre_societe or recherche %} avec ce contexte{% endif %}.<br>
+      <small>Archivez les preuves dans Documents et gardez ici seulement le suivi du dossier assureur.</small>
+      {% if filtre_bien or filtre_statut or filtre_societe or recherche %}
+      <div class="mt-2"><a href="{{ nav_url('sinistres_liste') }}">Effacer les filtres</a></div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if carte_interne %}<details class="fiche-section" id="sinistres-complements"><summary>Indicateurs globaux et aide</summary>{{ fiche_complements }}</details>{% endif %}
+{% with endpoint='sinistres_liste', args={'q': recherche, 'bien': filtre_bien, 'statut': filtre_statut, 'societe': filtre_societe} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const selSoc  = document.getElementById('sin_societe');
+  const selBien = document.getElementById('sin_bien');
+  if (!selSoc || !selBien) return;
+  function filtrerBiens() {
+    const soc = selSoc.value;
+    Array.from(selBien.options).forEach(function (opt) {
+      if (!opt.value) return;
+      opt.hidden = soc && opt.dataset.societe !== soc;
+    });
+    const selected = selBien.options[selBien.selectedIndex];
+    if (selected && selected.value && soc && selected.dataset.societe !== soc) {
+      selBien.value = '';
+    }
+  }
+  selSoc.addEventListener('change', filtrerBiens);
+  filtrerBiens();
+})();
+</script>
+
+{% endblock %}

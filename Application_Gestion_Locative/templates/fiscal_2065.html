@@ -1,0 +1,365 @@
+{% extends 'base.html' %}
+
+{% block title %}Liasse de l'IS — {{ soc.nom_societe or id_societe }} — {{ annee }}{% endblock %}
+{% block page_title %}Liasse de l'IS{% endblock %}
+{% block content %}
+{% include '_vc05_impression.html' %}
+
+
+<div class="card mb-3 ui-filter-card no-print" data-testid="liasse-is-choix-exercice">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form" data-testid="liasse-is-selecteur">
+      <div class="col-auto">
+        <label for="annee-liasse-is" class="form-label small mb-1">Exercice</label>
+        <select id="annee-liasse-is" name="annee" class="form-select form-select-sm" onchange="this.form.submit()">
+          {% for option in options_exercices %}
+            <option value="{{ option.annee }}" {% if option.annee == annee %}selected{% endif %}>{{ option.libelle }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if formulaire %}<input type="hidden" name="formulaire" value="{{ formulaire }}">{% endif %}
+      <div class="col-auto ms-auto ui-primary-actions">
+        <a href="{{ nav_url('fiscal.fiscal_hub') }}" class="btn btn-sm btn-outline-secondary no-print" data-testid="liasse-is-retour">
+          <i class="bi bi-arrow-left me-1"></i>Retour fiscalité
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-primary no-print">
+          <i class="bi bi-printer me-1"></i>Imprimer / PDF
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% if refus_complements %}
+<div class="alert alert-warning force-print" role="alert" data-testid="liasse-is-complements-refus">
+  <i class="bi bi-info-circle me-1"></i>{{ refus_complements.message }}
+  {% if refus_complements.lien %}
+    <div class="mt-2 no-print"><a href="{{ refus_complements.lien.url }}" class="alert-link" data-testid="liasse-is-complements-refus-lien">{{ refus_complements.lien.libelle }}</a></div>
+  {% endif %}
+</div>
+{% endif %}
+
+
+{% if refus %}
+<div class="alert alert-warning force-print" role="alert" data-testid="liasse-is-refus">
+  <i class="bi bi-info-circle me-1"></i>{{ refus.message }}
+  {% if refus.detail %}<div class="mt-1" data-testid="liasse-is-refus-detail">{{ refus.detail }}</div>{% endif %}
+  {% if refus.lien %}
+    <div class="mt-2 no-print"><a href="{{ refus.lien.url }}" class="alert-link" data-testid="liasse-is-refus-lien">{{ refus.lien.libelle }}</a></div>
+  {% endif %}
+</div>
+{% elif pres %}
+
+
+{% set entete = pres.entete %}
+<div class="card mb-3" data-testid="liasse-is-entete">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h5 class="mb-0" data-testid="liasse-is-entite">{{ soc.nom_societe or id_societe }}</h5>
+      <span class="text-muted" data-testid="liasse-is-exercice">Exercice du {{ entete.debut_fr }} au {{ entete.fin_fr }}</span>
+      <span class="badge text-bg-light" data-testid="liasse-is-statut-depot">{{ entete.statut_depot.libelle }}</span>
+      <span class="badge {{ entete.k4[1] }}" data-testid="liasse-is-k4">{{ entete.k4[0] }}</span>
+    </div>
+    <dl class="row small mb-2">
+      <dt class="col-sm-3">Désignation</dt><dd class="col-sm-9" data-testid="liasse-is-designation">{{ entete.textes.get('A-DESIGNATION') or '—' }}</dd>
+      <dt class="col-sm-3">Adresse</dt><dd class="col-sm-9" data-testid="liasse-is-adresse">{{ entete.textes.get('A-ADRESSE') or '—' }}</dd>
+      <dt class="col-sm-3">SIRET</dt><dd class="col-sm-9" data-testid="liasse-is-siret">{{ entete.textes.get('A-SIRET') or '—' }}</dd>
+    </dl>
+    <div class="small" data-testid="liasse-is-reglage">
+      Capital libéré et détenu à 75 % :
+      {% if entete.capital_libere == 'oui' %}<strong>oui</strong>
+      {% elif entete.capital_libere == 'non' %}<strong>non</strong>
+      {% else %}<strong>à renseigner</strong>
+        <a href="{{ lien_fiche }}" class="ms-1 no-print" data-testid="liasse-is-reglage-lien">Renseigner la fiche de l'entité</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+
+{% macro montant_hors_case(m) -%}
+  {%- if m.centimes is not none %}{{ m.centimes|montant_fr }}{% else %}{{ m.absent }}{% endif -%}
+{%- endmacro %}
+{% set nb_colonnes = 6 + pres.colonnes_optionnelles|length %}
+{% set cartes_incompletes = ['arrondi-somme-des-cases', 'tf-avec-reprise', 'tf-suit-la-comptabilite'] %}
+
+
+{% if pres.tuiles %}
+<div class="row g-2 mb-3" data-testid="liasse-is-tuiles">
+  {% for tuile in pres.tuiles %}
+  <div class="col-6 col-md-3">
+    <div class="card h-100" data-testid="liasse-is-tuile" data-tuile="{{ tuile.case }}" data-etat="{{ tuile.etat }}">
+      <div class="card-body py-2">
+        <div class="small text-muted">{{ tuile.libelle }}</div>
+        <div class="fs-5 ui-amount" data-testid="liasse-is-tuile-valeur">{{ tuile.valeur }}</div>
+        {% if tuile.etat != 'servi' %}<span class="badge {{ tuile.etat_affiche[1] }}">{{ tuile.etat_affiche[0] }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+
+{% set impot = pres.impot %}
+<div class="card mb-3" data-testid="liasse-is-impot">
+  <div class="card-body">
+    <h6 class="card-title">Impôt sur les sociétés (information)</h6>
+    {% if impot.xn_a_verifier %}
+      <div class="small mb-1" data-testid="liasse-is-impot-xn-a-verifier">Le bénéfice fiscal (case XN de la 2058-A) est à vérifier : l'impôt se calculera dès qu'il sera confirmé.</div>
+    {% endif %}
+    {% if impot.etat == 'a_servir' %}
+      <div data-testid="liasse-is-impot-a-servir"><strong>{{ impot.total.absent }}</strong>
+        {% if impot.reglage %}<span class="small text-muted">donnée à fournir</span>
+        {% else %}<span class="small text-muted">réglage « capital libéré et détenu à 75 % » à renseigner</span>
+          <a href="{{ lien_fiche }}" class="ms-1 no-print" data-testid="liasse-is-impot-lien">Renseigner la fiche de l'entité</a>
+        {% endif %}
+      </div>
+    {% else %}
+      <dl class="row small mb-0">
+        <dt class="col-sm-4">Impôt sur les sociétés</dt><dd class="col-sm-8 ui-amount" data-testid="liasse-is-impot-total">{{ montant_hors_case(impot.total) }}</dd>
+        <dt class="col-sm-4">Bénéfice imposé au taux réduit</dt><dd class="col-sm-8 ui-amount" data-testid="liasse-is-impot-reduit">{{ montant_hors_case(impot.reduit) }}</dd>
+        <dt class="col-sm-4">Bénéfice imposé au taux normal</dt><dd class="col-sm-8 ui-amount" data-testid="liasse-is-impot-normal">{{ montant_hors_case(impot.normal) }}</dd>
+      </dl>
+    {% endif %}
+    {% if impot.exclusions %}<div class="small text-muted mt-1" data-testid="liasse-is-impot-exclusions">non pris en compte : {{ impot.exclusions|join(' ; ') }}</div>{% endif %}
+  </div>
+</div>
+
+
+<div class="card mb-3" data-testid="liasse-is-flux">
+  <div class="card-body">
+    <h6 class="card-title">Liasse et synthèse fiscale</h6>
+    <table class="table table-sm mb-1">
+      
+      <thead><tr><th>Ligne</th><th class="text-end">Synthèse fiscale</th><th class="text-end">Liasse</th><th class="text-end">écart (liasse − synthèse)</th><th>Statut</th></tr></thead>
+      <tbody>
+        {% for ligne in pres.comparaison %}
+        <tr data-testid="liasse-is-flux-ligne" data-ligne="{{ ligne.ligne }}" data-statut="{{ ligne.statut }}">
+          <td>{{ ligne.libelle }}</td>
+          <td class="text-end ui-amount">{{ montant_hors_case(ligne.synthese) }}</td>
+          <td class="text-end ui-amount">{{ montant_hors_case(ligne.liasse) }}</td>
+          <td class="text-end ui-amount">{{ montant_hors_case(ligne.ecart) }}</td>
+          <td><span class="badge {{ ligne.statut_affiche[1] }}">{{ ligne.statut_affiche[0] }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    
+    {% for texte in pres.comparaison|selectattr('point')|map(attribute='point')|unique %}
+    <div class="small fw-semibold text-warning-emphasis mb-2 force-print" data-testid="liasse-is-flux-point">{{ texte }}</div>
+    {% endfor %}
+    <div class="small text-muted" data-testid="liasse-is-flux-note">Un arrondi légitime de l'impôt peut atteindre 62 centimes.</div>
+  </div>
+</div>
+
+
+{% if pres.avertissements %}
+<div class="alert alert-warning small force-print" data-testid="liasse-is-avertissements">
+  <ul class="mb-0">
+    {% for texte in pres.avertissements[:3] %}<li>{{ texte }}</li>{% endfor %}
+  </ul>
+  {% if pres.avertissements|length > 3 %}
+  <details data-testid="liasse-is-avertissements-suite">
+    <summary>{{ pres.avertissements|length - 3 }} autres</summary>
+    <ul class="mb-0">
+      {% for texte in pres.avertissements[3:] %}<li>{{ texte }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>
+{% if pres.avertissements|length > 3 %}
+
+<script>
+  (function () {
+    var suite = document.querySelector('[data-testid="liasse-is-avertissements-suite"]');
+    var ouvert_par_le_script = false;
+    window.addEventListener('beforeprint', function () {
+      if (suite && !suite.open) { suite.open = true; ouvert_par_le_script = true; }
+    });
+    window.addEventListener('afterprint', function () {
+      if (suite && ouvert_par_le_script) { suite.open = false; ouvert_par_le_script = false; }
+    });
+  })();
+</script>
+{% endif %}
+{% endif %}
+
+
+<ul class="nav nav-pills mb-3 no-print" data-testid="liasse-is-onglets">
+  {% for onglet in pres.onglets %}
+  {% set a_revoir = onglet.compte.a_servir + onglet.compte.incertain + onglet.compte.absente %}
+  <li class="nav-item">
+    <a class="nav-link {% if onglet.actif %}active{% endif %}" {% if onglet.actif %}aria-current="page"{% endif %}
+       href="{{ url_for('fiscal.fiscal_2065', id_societe=id_societe, annee=annee, formulaire=onglet.form) }}"
+       data-testid="liasse-is-onglet" data-onglet="{{ onglet.form }}">{{ onglet.form }}
+      {% if a_revoir > 0 %}<span class="badge text-bg-warning ms-1">{{ a_revoir }}</span>{% endif %}</a>
+  </li>
+  {% endfor %}
+  <li class="nav-item">
+    <a class="nav-link {% if formulaire == 'tout' %}active{% endif %}" {% if formulaire == 'tout' %}aria-current="page"{% endif %}
+       href="{{ url_for('fiscal.fiscal_2065', id_societe=id_societe, annee=annee, formulaire='tout') }}"
+       data-testid="liasse-is-onglet" data-onglet="tout">Tout (impression)</a>
+  </li>
+  {% for code, motif in pres.non_produits %}
+  <li class="nav-item">
+    <span class="nav-link disabled" aria-disabled="true" title="{{ motif }}" data-testid="liasse-is-non-produit" data-onglet="{{ code }}">{{ code }} : non produit</span>
+  </li>
+  {% endfor %}
+</ul>
+
+
+{% macro ligne_de_case(ligne, code_interne_dit_au_dessus) %}
+<tr class="{{ ligne.classe_ligne }}" data-testid="liasse-is-ligne" data-form="{{ ligne.form }}" data-case="{{ ligne.case }}" data-colonne="{{ ligne.colonne }}" data-etat="{{ ligne.etat }}">
+  <td class="text-nowrap">{{ ligne.case }}
+    {% if ligne.colonne == 'N-1' %}<span class="badge text-bg-light">N-1</span>{% endif %}
+    {% if ligne.code_interne and not code_interne_dit_au_dessus %}<span class="badge text-bg-light" title="code du logiciel, non imprimé sur le cerfa" data-testid="liasse-is-code-interne">code interne</span>{% endif %}
+  </td>
+  <td>{{ ligne.libelle }}</td>
+  <td class="text-end {% if not ligne.est_nombre %}ui-amount{% endif %}" data-testid="liasse-is-valeur">{{ ligne.valeur }}</td>
+  
+  {% if ligne.releve %}
+  <td class="text-end" data-testid="liasse-is-releve-recu">{{ ligne.releve.recu }}</td>
+  <td class="text-end" data-testid="liasse-is-releve-ecart">{{ ligne.releve.ecart }}</td>
+  <td class="small" data-testid="liasse-is-releve-etat" data-etat-controle="{{ ligne.releve.etat }}">{{ ligne.releve.texte }}</td>
+  {% endif %}
+  <td><span class="badge {{ ligne.etat_affiche[1] }}">{{ ligne.etat_affiche[0] }}</span></td>
+  <td>{% if ligne.degre_affiche %}<span class="badge {{ ligne.degre_affiche[1] }}" data-testid="liasse-is-degre">{{ ligne.degre_affiche[0] }}</span>{% endif %}</td>
+  <td class="small" data-testid="liasse-is-detail">
+    {% for reserve in ligne.reserves %}<div class="text-muted">{{ reserve }}</div>{% endfor %}
+    {% if ligne.raison %}<div data-testid="liasse-is-raison">{{ ligne.raison }}</div>{% endif %}
+    {% if ligne.regle %}<div class="text-muted">{{ ligne.regle }}</div>{% endif %}
+  </td>
+</tr>
+{% endmacro %}
+
+{% for f in pres.formulaires %}
+<div class="mb-3" data-testid="liasse-is-formulaire" data-formulaire="{{ f.form }}">
+  <h6>Formulaire {{ f.form }}</h6>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr><th>Code</th><th>Libellé</th><th class="text-end">Valeur</th>{% if 'recu' in pres.colonnes_optionnelles %}<th class="text-end">Reçu</th><th class="text-end">Écart (reçu − calculé)</th><th>Contrôle</th>{% endif %}<th>État</th><th>Degré</th><th>Détail</th></tr>
+      </thead>
+      <tbody>
+        {% if f.form == '2065' %}
+        <tr><td colspan="{{ nb_colonnes }}" class="small text-muted" data-testid="liasse-is-code-interne-note">Tous les codes de la 2065 sont des codes internes du logiciel, non imprimés sur le cerfa.</td></tr>
+        {% endif %}
+        {% for ligne in f.lignes %}{{ ligne_de_case(ligne, f.form == '2065') }}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+
+<div class="small mb-3" data-testid="liasse-is-releve" data-etat-releve="{{ pres.releve.etat }}">
+  {% if pres.releve.phrase %}<span data-testid="liasse-is-releve-phrase">{{ pres.releve.phrase }}</span> {% endif %}
+  {% if pres.releve.phrase_sans_ligne %}<span data-testid="liasse-is-releve-sans-ligne">{{ pres.releve.phrase_sans_ligne }}</span> {% endif %}
+  <a href="{{ lien_releve }}" data-testid="liasse-is-releve-lien">Contrôler le relevé de liasse</a>
+</div>
+{% if pres.orphelines %}
+<div class="small text-muted mb-3" data-testid="liasse-is-orphelines">Cases calculées sans ligne de table : {% for cle in pres.orphelines %}{{ cle[0] }} {{ cle[1] }}{% if not loop.last %} ; {% endif %}{% endfor %}</div>
+{% endif %}
+
+
+<div class="card mb-3" data-testid="liasse-is-variantes">
+  <div class="card-body">
+    <h6 class="card-title">Autres lectures possibles (non retenues)</h6>
+    {% for carte in pres.variantes %}
+    <div class="border rounded p-2 mb-2" data-testid="liasse-is-variante" data-variante="{{ carte.identifiant }}" data-etat="{{ carte.etat }}">
+      <div><strong>{{ carte.identifiant }}</strong> <span class="badge {{ carte.etat_affiche[1] }}">{{ carte.etat_affiche[0] }}</span></div>
+      {% if carte.etat == 'appliquee' %}<div class="small">Voir les avertissements : cette lecture est déjà dans les cases.</div>{% endif %}
+      {% if carte.mention %}<div class="small text-muted" data-testid="liasse-is-variante-mention">{{ carte.mention }}</div>{% endif %}
+      {% if carte.etat == 'chiffree' and carte.nombre_ecarts is not none and carte.mention %}<div class="small">{{ carte.nombre_ecarts }} {{ 'case change' if carte.nombre_ecarts == 1 else 'cases changent' }}.</div>{% endif %}
+      {% for ecart in carte.ecarts %}<div class="small" data-testid="liasse-is-variante-ecart">{{ ecart.texte }}</div>{% endfor %}
+      {% if carte.sans_effet %}<div class="small text-muted">{{ carte.texte_sans_effet }}</div>{% endif %}
+      {% if carte.non_mesurable %}<div class="small text-muted" data-testid="liasse-is-variante-non-mesurable">{{ carte.non_mesurable }}</div>{% endif %}
+      {% if carte.texte_partiel %}<div class="small text-muted" data-testid="liasse-is-variante-partielle">{{ carte.texte_partiel }}</div>{% endif %}
+      {% if carte.impot is not none %}<div class="small">impôt : {{ montant_hors_case(carte.impot) }}</div>{% endif %}
+      {% if carte.ecart_stock %}
+        <div class="small" data-testid="liasse-is-ecart-stock">écart de stock :
+          {% if carte.ecart_stock.verifiable %}déposé {{ montant_hors_case(carte.ecart_stock.depose) }}, recalculé {{ montant_hors_case(carte.ecart_stock.recalcule) }}, écart {{ montant_hors_case(carte.ecart_stock.ecart) }}
+          {% else %}{{ carte.ecart_stock.libelle }}{% endif %}</div>
+      {% endif %}
+      {% if carte.identifiant in cartes_incompletes %}<div class="small text-muted" data-testid="liasse-is-variante-incomplete">Cette carte ne liste que les écarts des tableaux 2058 ; les effets sur le bilan, le compte de résultat et la 2065 n'y figurent pas.</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+
+<details class="mb-3" data-testid="liasse-is-controles">
+  <summary>Contrôles</summary>
+  <ul class="small">
+    {% for cle, entree in pres.controles.modules.items() %}
+    <li data-testid="liasse-is-controle" data-module="{{ cle }}">{{ entree.module }} : {{ entree.nombre }}
+      {% if cle == 'crl' %}
+        {% if entree.valeurs is string %} ({{ entree.valeurs }})
+        {% else %} ({% for nom, valeur in entree.valeurs.items() %}{{ nom }} : {{ valeur }}{% if not loop.last %} ; {% endif %}{% endfor %}){% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+
+
+{% if complements %}
+{% set unites = {'ZK': 'en centièmes de point (350 = 3,50 %)', 'ZR': '1 = oui, 0 = non', 'G-COMPTA-INFORMATISEE': '1 = oui, 0 = non'} %}
+{% if complements.avertissements %}
+<div class="alert alert-warning small force-print" data-testid="liasse-is-complements-avertissements">
+  <ul class="mb-0">{% for texte in complements.avertissements %}<li>{{ texte }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if complements.verrou %}
+<div class="card mb-3 no-print" id="complements" data-testid="liasse-is-complements-verrouille">
+  <div class="card-body">
+    <h6 class="card-title">Compléments saisis (lecture seule)</h6>
+    <p class="small" data-testid="liasse-is-complements-verrou-message">{{ complements.verrou }}
+      {% if complements.lien_verrou %}<a href="{{ complements.lien_verrou.url }}" data-testid="liasse-is-complements-verrou-lien">{{ complements.lien_verrou.libelle }}</a>{% endif %}</p>
+    {% for form, champs in complements.groupes.items() %}
+    <h6 class="small mt-2">Formulaire {{ form }}</h6>
+    <dl class="row small mb-0">
+      {% for champ in champs %}
+      <dt class="col-sm-5">{% if champ.ligne_de_travail %}ligne de travail{% else %}{{ champ.case }}{% endif %} : {{ champ.libelle }}</dt>
+      <dd class="col-sm-7" data-testid="liasse-is-complement-lecture" data-champ="{{ champ.nom }}">{{ champ.valeur or '—' }}</dd>
+      {% endfor %}
+    </dl>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+{% set action = url_for('fiscal.fiscal_2065_complements', id_societe=id_societe) %}
+<form method="post" action="{{ action }}" id="complements" data-nav-formulaire="vc05-{{ action }}" data-carte-formulaire="vc05-{{ action }}"
+      data-carte-etat-saisie="{{ 'refus' if refus_complements else 'propre' }}" class="ux-formulaire no-print card mb-3" data-testid="liasse-is-complements">
+  {% include '_navigation_champs.html' %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="annee" value="{{ annee }}">
+  <input type="hidden" name="formulaire" value="{{ formulaire }}">
+  <input type="hidden" name="id_exercice" value="{{ complements.id_exercice }}">
+  <div class="card-body">
+    <h6 class="card-title">Saisir les compléments</h6>
+    <p class="small text-muted">Montants en euros (virgule ou point, deux décimales au plus). Un champ vide laisse la case « à renseigner » ; 0 est un montant.</p>
+    {% for form, champs in complements.groupes.items() %}
+    <fieldset class="mb-3" data-testid="liasse-is-complements-groupe" data-formulaire="{{ form }}">
+      <legend class="h6">Formulaire {{ form }}</legend>
+      {% for champ in champs %}
+      <div class="row g-2 align-items-center mb-1">
+        <label class="col-sm-7 col-form-label col-form-label-sm" for="{{ champ.nom }}">{% if champ.ligne_de_travail %}ligne de travail{% else %}{{ champ.case }}{% endif %} : {{ champ.libelle }}
+          {% if champ.est_nombre %}<span class="text-muted">({{ unites.get(champ.case, 'nombre entier') }})</span>{% endif %}</label>
+        <div class="col-sm-5">
+          <input type="text" inputmode="{{ 'numeric' if champ.est_nombre else 'decimal' }}" name="{{ champ.nom }}" id="{{ champ.nom }}"
+                 class="form-control form-control-sm text-end" autocomplete="off" value="{{ champ.valeur }}">
+        </div>
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <button type="submit" class="btn btn-sm btn-primary" data-testid="liasse-is-complements-enregistrer">Enregistrer les compléments</button>
+  </div>
+</form>
+{% endif %}
+{% endif %}
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,98 @@
+
+
+
+{% macro pastille(statut, nature=none) -%}
+<span class="sy-pastille sy-pastille-{{ 'verifier' if (statut == 'ECART' and nature == 'provisionnel') else classes_statut.get(statut, 'manquante') }}" data-statut="{{ statut }}">{{ libelles_statut.get(statut, statut) }}</span>
+{%- endmacro %}
+
+{% macro mglobal(centimes) -%}
+<span class="sy-montant" data-val="{{ centimes or 0 }}" title="{{ centimes|montant_fr }}">{{ centimes|copro_global }}</span>
+{%- endmacro %}
+
+
+{% macro mjustifier(centimes, defaveur, faveur) -%}
+<span class="sy-montant" data-val="{{ centimes or 0 }}" title="{{ centimes|montant_fr }} — dont {{ defaveur|montant_fr }} en défaveur, {{ faveur|montant_fr }} en faveur de la SCI">{{ centimes|copro_global }}</span>
+{%- endmacro %}
+
+
+{% macro champ(entite, nom, libelle, genre, valeur, idp) -%}
+<div class="col-md-3 col-sm-6">
+  {% if genre == 'check' %}
+  <div class="form-check mt-4">
+    <input class="form-check-input" type="checkbox" id="{{ idp }}-{{ nom }}" name="{{ nom }}" value="1" {% if valeur in (1, '1', True, 'on') %}checked{% endif %}>
+    <label class="form-check-label" for="{{ idp }}-{{ nom }}">{{ libelle }}</label>
+  </div>
+  {% elif genre in ('select', 'tri') %}
+  <label class="form-label small mb-1" for="{{ idp }}-{{ nom }}">{{ libelle }}</label>
+  <select class="form-select form-select-sm" id="{{ idp }}-{{ nom }}" name="{{ nom }}"{% if nom == 'id_releve_bancaire' %} data-sy-debit{% endif %}>
+    {% for o in options[nom] %}<option value="{{ o[0] }}"{% if o|length > 2 %} data-montant="{{ o[2] }}"{% endif %} {% if (valeur|string) == (o[0]|string) %}selected{% endif %}>{{ o[1] }}</option>{% endfor %}
+  </select>
+  {% elif genre == 'doc' %}
+  <label class="form-label small mb-1" for="{{ idp }}-{{ nom }}">{{ libelle }}</label>
+  <input class="form-control form-control-sm" id="{{ idp }}-{{ nom }}" name="{{ nom }}" list="sy-documents" value="{{ valeur }}" placeholder="Identifiant du document" autocomplete="off">
+  {% else %}
+  <label class="form-label small mb-1" for="{{ idp }}-{{ nom }}">{{ libelle }}</label>
+  <input class="form-control form-control-sm{% if genre in ('euros', 'int') %} text-end{% endif %}" id="{{ idp }}-{{ nom }}" name="{{ nom }}" type="{{ 'date' if genre == 'date' else 'text' }}"{% if genre in ('euros', 'int') %} inputmode="decimal"{% endif %} value="{{ valeur }}">
+  {% endif %}
+</div>
+{%- endmacro %}
+
+
+{% macro case_identique(idp) -%}
+<div class="col-12 form-check" data-testid="case-identique">
+  <input class="form-check-input" type="checkbox" id="{{ idp }}-confirmer-identique" name="confirmer_identique" value="1">
+  <label class="form-check-label" for="{{ idp }}-confirmer-identique">C'est bien une seconde opération : l'enregistrer aussi</label>
+</div>
+{%- endmacro %}
+
+
+{% macro formulaire(entite, action, valeurs, options, cache, bouton, idp, plein=True) -%}
+<form method="post" action="{{ action }}" class="row g-2 align-items-end" data-testid="form-{{ entite }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for k, v in cache.items() %}{% if v is not none and v != '' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+  {% for nom, libelle, genre in specs[entite] %}
+    {{ champ(entite, nom, libelle, genre, valeurs.get(nom, ''), idp) }}
+  {% endfor %}
+  {% if saisie_identique|default(none) == entite %}{{ case_identique(idp) }}{% endif %}
+  <div class="col-auto"><button class="btn btn-sm {{ 'btn-primary' if plein else 'btn-outline-secondary' }}" type="submit">{{ bouton }}</button></div>
+</form>
+{%- endmacro %}
+
+
+{% macro supprimer(entite, ident, message, exercice=none) -%}
+<form method="post" action="{{ url_for('copro.supprimer_objet', entite=entite, ident=ident) }}" class="d-inline" onsubmit='return confirm({{ message|tojson }})'>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if exercice %}<input type="hidden" name="retour_exercice" value="{{ exercice }}">{% endif %}
+  <button class="btn btn-sm btn-outline-danger py-0 px-1" type="submit" title="Supprimer" aria-label="Supprimer"><i class="bi bi-trash" aria-hidden="true"></i></button>
+</form>
+{%- endmacro %}
+
+
+{% macro piece(objet, id_objet, role, liees, retour_exercice=none) -%}
+{% set liens = liees|selectattr('role', 'equalto', role)|list %}
+<div class="sy-piece d-flex flex-wrap align-items-center gap-2 small" data-testid="piece-{{ objet }}-{{ id_objet }}-{{ role }}">
+  <span class="fw-semibold" title="{{ fondements[role][1] }}">{{ fondements[role][0] }}</span>
+  {% for l in liens %}
+    <span class="sy-pastille sy-pastille-{{ 'conforme' if l.existe else 'verifier' }}" title="{{ l.nom_fichier }}">{{ l.id_document }}</span>
+    <form method="post" action="{{ url_for('copro.piece_delier') }}" class="d-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="objet" value="{{ objet }}"><input type="hidden" name="id_objet" value="{{ id_objet }}">
+      <input type="hidden" name="role" value="{{ role }}"><input type="hidden" name="id_document" value="{{ l.id_document }}">
+      {% if retour_exercice %}<input type="hidden" name="retour_exercice" value="{{ retour_exercice }}">{% endif %}
+      <button class="btn btn-sm btn-outline-secondary py-0 px-1" type="submit" title="Délier cette pièce" aria-label="Délier cette pièce"><i class="bi bi-x" aria-hidden="true"></i></button>
+    </form>
+  {% endfor %}
+  {% if not liens %}<span class="sy-pastille sy-pastille-manquante" title="{{ fondements[role][1] }}">manquante</span>{% endif %}
+  <form method="post" action="{{ url_for('copro.piece_lier') }}" class="d-inline-flex gap-1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="objet" value="{{ objet }}"><input type="hidden" name="id_objet" value="{{ id_objet }}"><input type="hidden" name="role" value="{{ role }}">
+    {% if retour_exercice %}<input type="hidden" name="retour_exercice" value="{{ retour_exercice }}">{% endif %}
+    <input class="form-control form-control-sm" name="id_document" list="sy-documents" placeholder="Document existant" autocomplete="off" aria-label="Identifiant du document à relier" style="width:12rem">
+    <button class="btn btn-sm btn-outline-secondary" type="submit">Relier</button>
+  </form>
+</div>
+{%- endmacro %}
+
+{% macro aide(resume, texte) -%}
+<details class="gl-aide mb-2"><summary title="Afficher l’explication"><i class="bi bi-info-circle" aria-hidden="true"></i><span class="gl-aide-resume">{{ resume }}</span></summary><div class="alert alert-info py-2 small mb-0">{{ texte }}</div></details>
+{%- endmacro %}

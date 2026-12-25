@@ -1,0 +1,256 @@
+{% extends 'base.html' %}
+{% block title %}Saisie guidée — informations essentielles à compléter{% endblock %}
+{% block page_title %}Saisie guidée — informations essentielles à compléter{% endblock %}
+{% block content %}
+
+
+{% set badges_priorite = {
+    'P0': ('bg-danger',  'bi-exclamation-octagon-fill', 'Urgent — Bloquant'),
+    'P1': ('bg-warning text-dark', 'bi-exclamation-triangle-fill', 'À vérifier bientôt — Important'),
+    'P2': ('bg-success', 'bi-check-circle-fill', 'Pour information — Mineur'),
+} %}
+{% set labels_statut = {
+    'a_saisir':   ('text-danger',  'À saisir'),
+    'a_verifier': ('text-warning', 'À vérifier'),
+    'complet':    ('text-success', 'Complet'),
+    'non_applicable': ('text-muted', 'Non applicable'),
+} %}
+
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <div>
+        {% if parcours.depart %}
+          <span class="badge bg-secondary fs-5 px-3 py-2">
+            <i class="bi bi-hourglass-split me-1"></i>
+            À commencer
+          </span>
+        {% elif parcours.nb_p0 > 0 %}
+          <span class="badge bg-danger fs-5 px-3 py-2">
+            <i class="bi bi-exclamation-octagon-fill me-1"></i>
+            {{ parcours.nb_p0 }} action{{ 's' if parcours.nb_p0 > 1 }} bloquante{{ 's' if parcours.nb_p0 > 1 }}
+          </span>
+        {% elif parcours.nb_p1 > 0 %}
+          <span class="badge bg-warning text-dark fs-5 px-3 py-2">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            {{ parcours.nb_p1 }} action{{ 's' if parcours.nb_p1 > 1 }} à vérifier
+          </span>
+        {% else %}
+          <span class="badge bg-success fs-5 px-3 py-2">
+            <i class="bi bi-check-circle-fill me-1"></i>
+            Tout est complet
+          </span>
+        {% endif %}
+      </div>
+      <div class="flex-grow-1">
+        <h5 class="mb-1">Parcours de saisie guidée</h5>
+        <p class="text-muted small mb-0">
+          Cliquez <strong>Ouvrir le formulaire</strong> sur chaque action pour saisir directement.
+          Le logiciel ne saisit rien à votre place : c'est vous qui remplissez.
+          <strong>{{ parcours.nb_total }}</strong> action{{ 's' if parcours.nb_total > 1 }} au total
+          ({{ parcours.nb_p0 }} bloquante{{ 's' if parcours.nb_p0 != 1 }},
+           {{ parcours.nb_p1 }} importante{{ 's' if parcours.nb_p1 != 1 }}).
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('controle_bascule') }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-arrow-left me-1"></i>Retour au contrôle
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% if parcours.societes %}
+<div class="card shadow-sm mb-4">
+  <div class="card-body py-2">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-5">
+        <label class="form-label small fw-semibold mb-1" for="filtre-societe">Filtrer par société</label>
+        <select id="filtre-societe" class="form-select form-select-sm">
+          <option value="">Toutes les sociétés</option>
+          {% for s in parcours.societes %}
+            <option value="{{ s.id_societe }}">{{ s.nom_societe }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-5">
+        <label class="form-label small fw-semibold mb-1" for="filtre-priorite">Filtrer par priorité</label>
+        <select id="filtre-priorite" class="form-select form-select-sm">
+          <option value="">Toutes les priorités</option>
+          <option value="P0">Urgent — Bloquant uniquement</option>
+          <option value="P1">À vérifier bientôt — Important uniquement</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <button class="btn btn-sm btn-outline-secondary w-100" onclick="reinitialiserFiltres()">
+          <i class="bi bi-x-circle me-1"></i>Réinitialiser
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+{% if parcours.actions_p0 %}
+<div class="card shadow-sm mb-4 border-danger">
+  <div class="card-header bg-danger bg-opacity-10 d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-octagon-fill text-danger fs-5"></i>
+    <strong>Urgent — Actions bloquantes</strong>
+    <span class="badge bg-danger ms-2">{{ parcours.nb_p0 }}</span>
+    <span class="text-muted small ms-2">Sans ces saisies, le bien ou la société n'est pas exploitable</span>
+  </div>
+  <div class="list-group list-group-flush" id="liste-p0">
+    {% for a in parcours.actions_p0 %}
+      <div class="list-group-item action-item"
+           data-societe="{{ a.id_societe or '' }}"
+           data-priorite="P0">
+        <div class="d-flex align-items-start gap-3 py-1">
+          <div class="flex-shrink-0 pt-1">
+            <span class="badge bg-danger">
+              <i class="bi bi-exclamation-octagon-fill"></i>
+            </span>
+          </div>
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ a.libelle }}</div>
+            <div class="text-muted small">
+              <i class="bi bi-pin-map me-1"></i>{{ a.contexte }}
+            </div>
+            {% if a.memo %}
+              <div class="alert alert-light alert-sm py-1 px-2 mt-1 mb-0 border-start border-danger border-2 small">
+                <i class="bi bi-info-circle me-1 text-danger"></i>{{ a.memo }}
+              </div>
+            {% endif %}
+          </div>
+          <div class="flex-shrink-0">
+            {% if a.endpoint %}
+              {% set _params = a.params or {} %}
+              <a href="{{ url_for(a.endpoint, **_params) }}"
+                 class="btn btn-danger btn-sm">
+                <i class="bi bi-pencil-square me-1"></i>Ouvrir le formulaire
+              </a>
+            {% else %}
+              <span class="text-muted small fst-italic">Formulaire non disponible</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+
+{% if parcours.actions_p1 %}
+<div class="card shadow-sm mb-4 border-warning">
+  <div class="card-header bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+    <strong>À vérifier bientôt — Actions importantes</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ parcours.nb_p1 }}</span>
+    <span class="text-muted small ms-2">À saisir avant la première déclaration fiscale</span>
+  </div>
+  <div class="list-group list-group-flush" id="liste-p1">
+    {% for a in parcours.actions_p1 %}
+      <div class="list-group-item action-item"
+           data-societe="{{ a.id_societe or '' }}"
+           data-priorite="P1">
+        <div class="d-flex align-items-start gap-3 py-1">
+          <div class="flex-shrink-0 pt-1">
+            <span class="badge bg-warning text-dark">
+              <i class="bi bi-exclamation-triangle-fill"></i>
+            </span>
+          </div>
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ a.libelle }}</div>
+            <div class="text-muted small">
+              <i class="bi bi-pin-map me-1"></i>{{ a.contexte }}
+            </div>
+            {% if a.memo %}
+              <div class="alert alert-light alert-sm py-1 px-2 mt-1 mb-0 border-start border-warning border-2 small">
+                <i class="bi bi-info-circle me-1 text-warning"></i>{{ a.memo }}
+              </div>
+            {% endif %}
+          </div>
+          <div class="flex-shrink-0">
+            {% if a.endpoint %}
+              {% set _params = a.params or {} %}
+              <a href="{{ url_for(a.endpoint, **_params) }}"
+                 class="btn btn-warning btn-sm text-dark">
+                <i class="bi bi-pencil-square me-1"></i>Ouvrir le formulaire
+              </a>
+            {% else %}
+              <span class="text-muted small fst-italic">Formulaire non disponible</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+
+{% if parcours.depart %}
+<div class="alert alert-secondary d-flex flex-wrap align-items-center gap-3">
+  {% if parcours.depart == 'societe' %}
+    <span>Aucune société n'est enregistrée : commencez par en créer une.</span>
+    <a href="{{ url_for('societes_ajouter') }}" class="btn btn-sm btn-primary">Créer une société</a>
+  {% else %}
+    <span>Aucun bien n'est enregistré : créez-en un.</span>
+    <a href="{{ url_for('biens_ajouter') }}" class="btn btn-sm btn-primary">Créer un bien</a>
+  {% endif %}
+</div>
+{% elif not parcours.actions_p0 and not parcours.actions_p1 %}
+<div class="alert alert-success d-flex align-items-center gap-2">
+  <i class="bi bi-check-circle-fill fs-4"></i>
+  <div>
+    <strong>Tout est complet !</strong>
+    Aucune action bloquante ni importante détectée. Votre patrimoine est prêt pour la bascule.
+    <a href="{{ url_for('controle_bascule') }}" class="alert-link">Revenir au contrôle complet</a>
+    pour consulter le détail par société et par bien.
+  </div>
+</div>
+{% endif %}
+
+
+<div class="alert alert-info small">
+  <i class="bi bi-info-circle me-1"></i>
+  Ce parcours de saisie est strictement en lecture seule : aucune donnée n'est
+  modifiée ici. Chaque bouton <strong>Ouvrir le formulaire</strong> vous amène
+  directement à l'écran de saisie concerné. C'est vous qui saisissez et validez.
+  Les actions affichées sont recalculées en temps réel depuis le diagnostic
+  <a href="{{ url_for('controle_bascule') }}">Contrôle avant bascule</a>.
+</div>
+
+
+<script>
+  /**
+   * Filtrage client des actions P0/P1 par societe et priorite.
+   * Aucun appel reseau : les data-attributes portent les infos necessaires.
+   */
+  function appliquerFiltres() {
+    var societe = document.getElementById('filtre-societe').value;
+    var priorite = document.getElementById('filtre-priorite').value;
+
+    document.querySelectorAll('.action-item').forEach(function(item) {
+      // Comparaison exacte d'identifiants de societe (plus de parsing de texte)
+      var matchSociete = !societe || (item.dataset.societe || '') === societe;
+      var matchPriorite = !priorite || item.dataset.priorite === priorite;
+      item.style.display = (matchSociete && matchPriorite) ? '' : 'none';
+    });
+  }
+
+  function reinitialiserFiltres() {
+    document.getElementById('filtre-societe').value = '';
+    document.getElementById('filtre-priorite').value = '';
+    appliquerFiltres();
+  }
+
+  document.getElementById('filtre-societe').addEventListener('change', appliquerFiltres);
+  document.getElementById('filtre-priorite').addEventListener('change', appliquerFiltres);
+</script>
+
+{% endblock %}

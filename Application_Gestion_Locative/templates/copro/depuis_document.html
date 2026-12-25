@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Contrôler cet appel' if genre == 'appel' else 'Contrôler ce relevé' }}{% endblock %}
+{% block page_title %}{{ 'Contrôler cet appel de fonds' if genre == 'appel' else 'Contrôler ce relevé de compte' }}{% endblock %}
+{% block breadcrumb_items %}<li class="breadcrumb-item"><a href="{{ url_for('copro.synthese') }}">Contrôle du syndic</a></li><li class="breadcrumb-item active">Choix du lot</li>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+<p class="small text-muted mb-3" data-testid="document-concerne">Document : {{ doc.nom_affiche or doc.nom_fichier or doc.id_document }} · {{ doc.type_document }}{% if doc.date_emission %} · {{ doc.date_emission|copro_date }}{% endif %}</p>
+{% if lots %}
+<div class="card shadow-sm mb-4" data-testid="choix-lot">
+  <div class="card-header"><strong>De quel lot s’agit-il ?</strong></div>
+  <div class="card-body">
+    <p class="small text-muted">Plusieurs lots peuvent correspondre à ce document : choisissez-le, rien n’est présélectionné.</p>
+    <ul class="list-unstyled mb-0">
+      {% for l in lots %}
+      <li class="mb-2" data-testid="lot-candidat-{{ l.id_lot }}">
+        <a class="btn btn-sm btn-outline-secondary" href="{{ l.url }}">{{ l.nom_copro }} · lot {{ l.numero_lot }}{% if l.designation %} · {{ l.designation }}{% endif %}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% else %}
+<div class="card shadow-sm mb-4" data-testid="aucun-lot">
+  <div class="card-body">
+    <p class="mb-3">Aucun lot de copropriété ne correspond à ce document (syndic ou bien). Créez la copropriété et le lot, puis revenez sur ce document.</p>
+    <a class="btn btn-sm btn-outline-secondary" data-testid="lien-coproprietes" href="{{ url_for('copro.synthese') }}">Voir les copropriétés</a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

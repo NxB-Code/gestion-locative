@@ -1,0 +1,5 @@
+{% macro section_globale(titre, ouverte=false) -%}
+{% if carte_interne %}<details class="fiche-section"{% if ouverte %} open{% endif %}><summary>{{ titre }}</summary>{% endif %}
+{{ caller() }}
+{% if carte_interne %}</details>{% endif %}
+{%- endmacro %}

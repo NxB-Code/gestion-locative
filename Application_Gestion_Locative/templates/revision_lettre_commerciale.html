@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  {% from '_quittance_blocs.html' import styles, bandeau, mentions_legales %}
+  <title>Indexation du loyer {{ loc['id_locataire']|slug }}_{{ l.annee }}</title>
+  {{ styles(false) }}
+  <style>
+    .corps p { margin: 1.6mm 0 0 0; line-height: 1.3; text-align: justify; }
+    .quart { margin: 2.5mm 0 0 0; padding: 1.5mm 3mm; border: 0.6pt solid #888; line-height: 1.25; text-align: justify; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+
+{% if not mode_pdf %}<div class="no-print" style="text-align:right;margin-bottom:3mm">
+  <a href="{{ url_for('locatif.revision_liste') }}">Retour aux révisions</a> —
+  <a href="{{ url_for('locatif.revision_lettre_pdf', id_locataire=loc['id_locataire']) }}">Télécharger le PDF</a> —
+  <button type="button" onclick="window.print()">Imprimer</button>
+</div>
+{% if l.facture_different %}<p class="no-print" data-testid="lettre-facture-different"
+   style="margin:0 0 3mm 0;padding:1.5mm 3mm;border:0.6pt solid #b58100;background:#fff8e1">{{ l.facture_different }}</p>{% endif %}
+{% endif %}
+
+{{ bandeau('Indexation du loyer au ' ~ l.date_effet, l.numero) }}
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="lbl">Bailleur</div>
+      <div class="val">{{ loc['nom_societe'] }}</div>
+      {% if loc['representant_legal'] %}<div>représentée par {{ loc['representant_legal'] }}, gérant</div>{% endif %}
+      {% if loc['adresse_siege'] %}<div>{{ loc['adresse_siege'] }}</div>{% endif %}
+    </td>
+    <td class="d">
+      <div class="lbl">Preneur</div>
+      <div class="val">{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}</div>
+      {% if loc['adresse_complete'] %}<div>{{ loc['adresse_complete'] }}</div>{% endif %}
+    </td>
+  </tr>
+</table>
+
+<table class="cadre">
+  <tr>
+    <td>
+      <div class="lbl">Bien loué</div>
+      {% if loc['type_lot'] %}<div class="val">{{ loc['type_lot'] }}</div>
+      <div>{{ loc['adresse_complete'] or '' }}</div>
+      {% else %}<div class="val">{{ loc['adresse_complete'] or '' }}</div>{% endif %}
+    </td>
+    <td>
+      <div class="lbl">Date d'effet</div>
+      <div class="val">{{ l.date_effet }}</div>
+      {% if l.chaque %}<div class="petit">Indexation prévue au bail : chaque {{ l.chaque }}</div>{% endif %}
+    </td>
+  </tr>
+</table>
+
+<div class="corps">
+  <p>Madame, Monsieur,</p>
+  <p>Conformément à {% if l.article %}l'article {{ l.article }}{% else %}la clause d'indexation{% endif %} de votre bail, votre loyer est
+     indexé au {{ l.date_effet }} sur {{ l.nom_indice }} ({{ l.indice }}).</p>
+</div>
+
+<table class="cadre-detail"><tr><td class="g">
+<table class="detail">
+  <tr><th>Détail de l'indexation</th><th class="montant">Montants</th></tr>
+  <tr class="rubrique"><td>{{ l.nom_indice[2:]|capitalize }} ({{ l.indice }})</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>{{ l.indice }} ancien : {{ l.ancien.libelle }}</td><td class="montant">{{ l.ancien.valeur }}</td></tr>
+  <tr><td>{{ l.indice }} nouveau : {{ l.nouveau.libelle }}</td><td class="montant">{{ l.nouveau.valeur }}</td></tr>
+  <tr><td>Variation de l'indice</td><td class="montant">{{ l.variation }}</td></tr>
+  <tr class="rubrique"><td>Loyer annuel hors taxes (HT)</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>Loyer en vigueur</td><td class="montant">{{ l.loyer_avant|montant_fr }}</td></tr>
+  <tr><td>Loyer indexé{% if l.formule %} : {{ l.loyer_avant|montant_fr }} × {{ l.nouveau.valeur }} ÷ {{ l.ancien.valeur }}{% endif %}</td><td class="montant"><strong>{{ l.loyer_apres|montant_fr }}</strong></td></tr>
+  <tr class="rubrique"><td>Loyer mensuel (douze termes égaux)</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>Terme mensuel HT</td><td class="montant">{{ l.terme|montant_fr }}</td></tr>
+  {% if l.tva %}<tr><td>TVA à {{ l.taux }}, en plus du terme HT</td><td class="montant">{{ l.tva|montant_fr }}</td></tr>{% endif %}
+</table>
+</td></tr></table>
+
+{% set signe = '+&nbsp;'|safe if l.ecart_annuel > 0 else ('−&nbsp;'|safe if l.ecart_annuel < 0 else '') %}
+<table class="bilan-garde"><tr><td class="g">
+<table class="bilan">
+  <tr><th>Annuel HT en vigueur</th><th>Annuel HT indexé</th><th>Écart par an</th><th>Terme mensuel HT</th></tr>
+  <tr><td>{{ l.loyer_avant|montant_fr }}</td><td>{{ l.loyer_apres|montant_fr }}</td><td>{{ signe }}{{ l.ecart_annuel|abs|montant_fr }}</td><td class="net-a-payer">{{ l.terme|montant_fr }}</td></tr>
+</table>
+</td></tr></table>
+
+{% if l.quart %}
+<p class="quart">Par le jeu de la clause d'indexation, le loyer se trouve {{ l.quart.sens }} de plus d'un quart ({{ l.quart.pourcentage }})
+   par rapport au prix fixé au bail ({{ l.quart.prix|montant_fr }} HT par an) : la révision du loyer peut être demandée
+   (article L.&nbsp;145-39 du Code de commerce).</p>
+{% endif %}
+
+<div class="corps">
+  <p style="margin-top:3mm">Cette indexation prend effet au {{ l.date_effet }} : votre loyer annuel hors taxes passe de
+     {{ l.loyer_avant|montant_fr }} à {{ l.loyer_apres|montant_fr }}, soit un terme mensuel de {{ l.terme|montant_fr }} HT{% if l.tva %}, TVA en plus{% endif %}.</p>
+  <p>Nous restons à votre disposition pour tout renseignement et vous prions d'agréer, Madame, Monsieur, l'expression de
+     nos salutations distinguées.</p>
+</div>
+
+<table class="fait-le">
+  <tr>
+    <td>Fait le {{ l.fait_le }}</td>
+    <td style="text-align:right">Le bailleur : {{ loc['nom_societe'] }}</td>
+  </tr>
+</table>
+
+{% set phrase %}{% if l.article %}Article {{ l.article }} du bail{% else %}Clause d'indexation du bail{% endif %} — {{ l.indice }} publié par l'INSEE{% if l.numero_ir %} (Informations rapides n°&nbsp;{{ l.numero_ir }}){% endif %}{% if l.quart %} — article L.&nbsp;145-39 du Code de commerce{% endif %}.{% endset %}
+<div id="pied">
+  {{ mentions_legales(loc) }}
+  {% if qr_base64 %}
+  <table style="width:17.8cm;"><tr>
+    <td style="width:1.8cm; vertical-align:top;"><img src="data:image/png;base64,{{ qr_base64 }}" alt="QR document" style="width:1.6cm; height:1.6cm;" /></td>
+    <td style="vertical-align:top; text-align:center;"><p class="phrase-pied">{{ phrase }}</p><p class="phrase-pied">Scannez pour consulter les informations de ce document.<br />Code de vérification : {{ code_verification or 'non disponible' }}</p></td>
+    <td style="width:1.8cm;"></td>
+  </tr></table>
+  {% else %}<p class="phrase-pied">{{ phrase }}</p>{% endif %}
+</div>
+</body>
+</html>

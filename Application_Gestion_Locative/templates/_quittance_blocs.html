@@ -1,0 +1,117 @@
+
+
+
+{% macro styles(commercial=false) %}
+{% set h = 27.5 %}
+<style>
+  @page { size: a4 portrait; margin: 1.6cm; margin-top: 1.5cm; margin-bottom: {{ ((18.5 + h) / 10)|round(2) }}cm;
+          @frame pied_frame { -pdf-frame-content: pied; left: 1.6cm; top: {{ ((280 - h) / 10)|round(2) }}cm; width: 17.8cm; height: {{ ((h + 3) / 10)|round(2) }}cm; } }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; color: #1a1a1a; background: #fff; margin: 0; line-height: 1.1; }
+  p, div, td, th { line-height: 1.1; }
+  .bilan-garde, .cadre-detail { width: 100%; border-collapse: collapse; margin-top: 1.2mm; }
+  .bilan-garde td.g, .cadre-detail td.g { padding: 0; }
+  .cadre-detail { margin-top: 1.5mm; border: 1.5px solid #1a2035; }
+  .bilan-garde { margin-top: 2.8mm; }
+  .numero-quittance { text-align: right; font-weight: bold; font-size: 11pt; color: #1a2035; margin: 0 0 0.8mm 0; }
+  .bandeau { width: 100%; border: 1.5px solid #1a2035; background-color: #e9eef5; border-collapse: collapse; }
+  .bandeau td { text-align: center; font-weight: bold; font-size: 18pt; color: #1a2035; padding-top: 2mm; padding-bottom: 1.5mm; padding-left: 0; padding-right: 0; }
+  .parties, .cadre, .detail, .bilan, .fait-le { width: 100%; border-collapse: collapse; }
+  .parties { margin-top: 1.5mm; }
+  .parties td { width: 50%; vertical-align: top; padding-top: 0.4mm; padding-bottom: 0.4mm; padding-left: 0; padding-right: 3mm; }
+  .parties td.d { padding-left: 1.75mm; }
+  .parties .val { font-size: 11.5pt; }
+  .cadre { margin-top: 2mm; border: 1px solid #aab3c2; }
+  .cadre td { width: 50%; vertical-align: top; text-align: center; padding-top: 1.2mm; padding-bottom: 1.2mm; padding-left: 3mm; padding-right: 3mm; border-left: 1px solid #aab3c2; }
+  .lbl { font-size: 9pt; font-weight: bold; color: #555; }
+  .val { font-weight: bold; }
+  .cadre .val { font-size: 10.5pt; }
+  .petit { font-size: 8.5pt; color: #555; }
+  .irl { font-weight: bold; }
+  .detail { margin-top: 0; }
+  .detail th { background-color: #e9eef5; text-align: center; font-weight: bold; font-size: 12pt; color: #1a2035; padding-top: 1.2mm; padding-bottom: 1mm; padding-left: 3mm; padding-right: 3mm; border-bottom: 1.5px solid #1a2035; }
+  .detail td { padding-top: 0.6mm; padding-bottom: 0.4mm; padding-left: 3mm; padding-right: 3mm; border-bottom: 1px solid #dde3ec; }
+  .montant { text-align: right; }
+  .detail th.montant, .detail td.montant { width: 50mm; border-left: 1.5px solid #1a2035; }
+  .detail td.montant { text-align: right; }
+  .detail th.montant { text-align: center; }
+  .detail tr.rubrique td { background-color: #f4f6f9; font-weight: bold; font-size: 10.5pt; }
+  .bilan { margin-top: 0; border: 1.5px solid #1a2035; }
+  .bilan th { background-color: #e9eef5; text-align: center; font-weight: bold; font-size: 10.5pt; color: #1a2035; padding-top: 1.2mm; padding-bottom: 1mm; padding-left: 1mm; padding-right: 1mm; border: 1.5px solid #1a2035; }
+  table.bilan td { text-align: center; font-size: 11.5pt; padding-top: 1.3mm; padding-bottom: 1.1mm; padding-left: 1mm; padding-right: 1mm; border: 1.5px solid #1a2035; }
+  table.bilan td.net-a-payer { font-weight: bold; font-size: 12.5pt; }
+  .ligne { margin: 0.8mm 0 0 0; }
+  .attestation { margin: 1.5mm 0 0 0; }
+  .fait-le { margin-top: 2mm; }
+  .fait-le td { width: 50%; }
+  .parties div, .cadre div { margin: 0; padding-top: 0; padding-bottom: 0; line-height: 1.25; }
+  .mentions-legales { text-align: center; font-size: 7.5pt; color: #444; margin: 0 0 7.9mm 0; }
+  .phrase-pied { text-align: center; font-size: 8pt; color: #444; margin: 0.5mm 0 0 0; }
+</style>
+{% endmacro %}
+
+{% macro bandeau(titre, numero) %}
+{% if numero %}<p class="numero-quittance">N° {{ numero }}</p>{% endif %}
+<table class="bandeau"><tr><td>{{ titre }}</td></tr></table>
+{% endmacro %}
+
+
+
+{% macro bilan(libelle_periode, cases, reprise_depuis) %}
+{% if cases.solde_anterieur is none %}
+<table class="bilan-garde"><tr><td class="g">
+<table class="bilan">
+  <tr><th>Solde antérieur</th><th>{{ libelle_periode }}</th><th>Total</th><th>Réglé</th></tr>
+  <tr><td>non disponible (suivi depuis {{ reprise_depuis }})</td><td>{{ cases.periode|montant_signe_fr }}</td><td>{{ cases.total|montant_signe_fr }}</td><td>{{ cases.regle|montant_signe_fr }}</td></tr>
+</table>
+</td></tr></table>
+{% else %}
+<table class="bilan-garde"><tr><td class="g">
+<table class="bilan">
+  <tr><th>Solde antérieur</th><th>{{ libelle_periode }}</th><th>Total</th><th>Réglé</th><th>Net à payer</th></tr>
+  <tr><td>{{ cases.solde_anterieur|montant_signe_fr }}</td><td>{{ cases.periode|montant_signe_fr }}</td><td>{{ cases.total|montant_signe_fr }}</td><td>{{ cases.regle|montant_signe_fr }}</td><td class="net-a-payer">{{ cases.net|montant_signe_fr }}</td></tr>
+</table>
+</td></tr></table>
+{% endif %}
+{% endmacro %}
+
+
+{% macro rubrique_frais(frais) %}
+<table class="detail">
+  <tr class="rubrique"><td>{{ frais.titre }}</td><td class="montant"></td></tr>
+  {% for nature, montant in frais.lignes %}<tr class="frais-avance"><td>{{ nature }}</td><td class="montant">{{ montant|montant_fr }}</td></tr>
+  {% endfor %}
+</table>
+{% endmacro %}
+
+
+{% macro mentions_legales(b) %}
+{% set rcs = (b['rcs'] or '')|string|trim %}
+{% set greffe = (b['greffe'] or '')|string|trim %}
+{% if not (b['forme_juridique']|forme_est_nom_propre) and (b['forme_juridique'] or b['capital_social'] or rcs or greffe) %}
+{% set mentions = [] %}
+{% if b['nom_societe'] %}{% set _ = mentions.append(b['nom_societe']) %}{% endif %}
+{% if b['forme_juridique'] %}{% set _ = mentions.append(b['forme_juridique']|forme_en_toutes_lettres) %}{% endif %}
+{% if b['capital_social'] %}{% set _ = mentions.append('Capital social : ' ~ (b['capital_social']|montant_fr)) %}{% endif %}
+{% if b['adresse_siege'] %}{% set _ = mentions.append('Siège social : ' ~ b['adresse_siege']) %}{% endif %}
+{% set rcs_nu = rcs[3:]|trim if rcs[:3]|upper == 'RCS' else rcs %}
+{% if (greffe ~ ' ' ~ rcs_nu)|trim %}{% set _ = mentions.append('RCS ' ~ (greffe ~ ' ' ~ rcs_nu)|trim) %}{% endif %}
+<p class="mentions-legales">{{ mentions|join(' – ') }}</p>
+{% endif %}
+{% endmacro %}
+
+{% macro pied_de_page(phrase) %}
+<p class="phrase-pied">{{ phrase }}</p>
+{% endmacro %}
+
+
+{% macro pied_quittance(est_recu, type_lot, texte_facture='', pied_pas_facture='') %}
+{% if type_lot|lot_hors_loi_1989 and est_recu %}{{ pied_de_page("Reçu délivré pour un paiement partiel.") }}
+{% elif type_lot == 'Local commercial' %}{{ pied_de_page("Bail commercial — Quittance délivrée gratuitement.") }}
+{% elif type_lot|lot_hors_loi_1989 %}{{ pied_de_page("Quittance délivrée gratuitement.") }}
+{% elif est_recu %}{{ pied_de_page("Reçu délivré pour un paiement partiel (article 21 de la loi n° 89-462 du 6 juillet 1989).") }}
+{% else %}{{ pied_de_page("Quittance délivrée gratuitement (article 21 de la loi n° 89-462 du 6 juillet 1989).") }}
+{% endif %}
+
+{% if type_lot == 'Local commercial' and pied_pas_facture %}{{ pied_de_page(pied_pas_facture) }}{% endif %}
+{% if type_lot == 'Local commercial' and texte_facture %}{{ pied_de_page(texte_facture) }}{% endif %}
+{% endmacro %}

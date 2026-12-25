@@ -1,0 +1,184 @@
+{% extends 'base.html' %}
+{% block title %}Régularisation des charges{% endblock %}
+{% block page_title %}Régularisation des charges{% endblock %}
+{% block content %}
+{% set carte_params = g.retour_carte.params if g.retour_carte else {} %}
+{% with champs_retour_carte=false %}{% include '_retour_carte.html' %}{% endwith %}
+{% if alerte_sans_date %}
+<div class="alert alert-warning" role="alert">{{ alerte_sans_date }} <a href="{{ lien_sans_date }}">Les compléter</a></div>
+{% endif %}
+
+{% if carte_interne and filtres_dossiers %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('regularisation_liste', annee=annee) }}">Voir tous les dossiers</a></p>{% endif %}
+{% set recherche_args = dict(filtres_dossiers, q=recherche, annee=annee, id_syndic=id_syndic_filtre, id_gestionnaire=id_gest_filtre, statut_rapprochement=statut_rappr_filtre) %}
+<div id="phrases_annee">{% for phrase in phrases_annee|default([]) %}<div class="alert alert-info py-2" data-testid="phrase-annee">{{ phrase }}</div>{% endfor %}</div>
+
+<div class="d-flex align-items-center mb-3 gap-2">
+  <form method="get" action="{{ url_for('regularisation_liste') }}" class="d-flex gap-2">
+    {% include '_champs_retour_carte.html' %}
+    {% for nom, valeur in recherche_args.items() if nom != 'annee' and valeur %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+    <select name="annee" class="form-select form-select-sm" style="max-width:160px" onchange="this.form.requestSubmit()">
+    <option value="">— Année —</option>
+    {% for a in annees %}
+      <option value="{{ a }}" {% if a==annee %}selected{% endif %}>{{ a }}</option>
+    {% endfor %}
+    
+    {% if annee and annee not in annees %}
+      <option value="{{ annee }}" selected>{{ annee }}</option>
+    {% endif %}
+    </select>
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Filtrer</button>
+  </form>
+  <strong class="ms-2">Exercice {{ annee or 'toutes années' }}</strong>
+  <a href="{{ nav_url('regularisation_guide', annee=annee) }}" class="btn btn-success btn-sm ms-auto">
+    <i class="bi bi-magic me-1"></i>Workflow guidé — tous dossiers
+  </a>
+  <a href="{{ nav_url('regularisation_ajouter', annee=annee, locataire=filtres_dossiers.get('locataire', ''), retour_liste=retour_liste_normalise, **carte_params) }}" class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>Saisie unitaire
+  </a>
+</div>
+
+{% with endpoint='regularisation_liste', args=recherche_args %}
+  {% include '_recherche.html' %}
+{% endwith %}
+
+{% if regs %}
+<div class="card mb-4">
+  <div class="card-header"><i class="bi bi-check2-circle me-2"></i>Régularisations saisies</div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr><th>Locataire</th><th>Bien</th><th>Charges appelées</th><th>Charges réelles</th><th>Écart</th><th>Ventilation</th><th>Statut</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+      {% for r in regs %}
+        <tr>
+          <td>{{ r['identite_complete'] }}</td>
+          <td><small>{{ r['adresse_complete'][:40] if r['adresse_complete'] else '—' }}</small></td>
+          <td>{{ r['charges_appelees']|montant_fr }}</td>
+          <td>{{ r['charges_reelles']|montant_fr }}</td>
+          <td class="fw-semibold {% if r['ecart'] > 0 %}text-danger{% elif r['ecart'] < 0 %}text-success{% endif %}">
+            {% if r['ecart'] > 0 %}+{% endif %}{{ r['ecart']|montant_fr }}
+            {% if r['paiement_phrase'] %}
+              <small class="d-block text-muted" style="font-size:.7rem">
+                <a href="{{ nav_url('locatif.regularisation_paiement', id_reg=r['id_reg'], retour_liste=retour_liste_normalise) }}" data-testid="paiement-regul">{{ r['paiement_phrase'] }}</a>
+              </small>
+            {% else %}
+              <small class="d-block text-muted" style="font-size:.7rem">
+                {% if r['ecart'] > 0 %}Complément à réclamer{% elif r['ecart'] < 0 %}Remboursement à prévoir{% else %}Soldé{% endif %}
+                {% if r['paiement_page'] %}<a class="d-block" href="{{ nav_url('locatif.regularisation_paiement', id_reg=r['id_reg'], retour_liste=retour_liste_normalise) }}" data-testid="paiement-regul">Paiements notés</a>{% endif %}
+              </small>
+            {% endif %}
+            {% if r['paiement_geste'] %}
+              <a href="{{ nav_url('locatif.regularisation_paiement', id_reg=r['id_reg'], retour_liste=retour_liste_normalise) }}"
+                 class="btn btn-sm btn-outline-primary" data-testid="geste-paiement-regul">{{ r['paiement_geste'] }}</a>
+            {% elif r['paiement_solde'] %}
+              <a href="{{ nav_url('locataires.locataire_sortie_bilan', id_locataire=r['id_locataire']) }}" class="small">Voir le solde de sortie</a>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.get('nb_lignes', 0) > 0 %}
+              <span class="badge bg-info text-dark">{{ r['nb_lignes'] }} poste{{ 's' if r['nb_lignes'] > 1 }}</span>
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge {% if r['statut']=='Régularisé' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+              {{ r['statut'] }}
+            </span>
+            
+            {% if r.get('delai_legal_respecte') == 0 %}
+              <span class="badge bg-danger d-block mt-1" style="font-size:.68rem">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>Délai légal non respecté
+              </span>
+            {% endif %}
+            
+            {% if r.get('charges_appelees_modifiee_manuellement') %}
+              <span class="badge bg-info text-dark d-block mt-1" style="font-size:.68rem">
+                <i class="bi bi-pencil-square me-1"></i>Charges appelées modifiées manuellement
+              </span>
+            {% endif %}
+          </td>
+          <td>
+            
+            <a href="{{ nav_url('locatif.regularisation_ajouter', locataire=r['id_locataire'], annee=r['annee'], retour_liste=retour_liste_normalise, **carte_params) }}"
+               class="btn btn-outline-secondary btn-action" title="Modifier (recharge le dossier existant)">
+              <i class="bi bi-pencil"></i>
+            </a>
+            {% if r.get('nb_lignes', 0) > 0 %}
+              <a href="{{ nav_url('locatif.regularisation_decompte_pdf', id_reg=r['id_reg']) }}"
+                 class="btn btn-outline-primary btn-action" title="Décompte PDF détaillé" target="_blank">
+                <i class="bi bi-file-earmark-pdf"></i>
+              </a>
+            {% else %}
+              <a href="{{ nav_url('locatif.regularisation_notice', id_reg=r['id_reg']) }}"
+                 class="btn btn-outline-primary btn-action" title="Notice PDF" target="_blank">
+                <i class="bi bi-printer"></i>
+              </a>
+            {% endif %}
+            
+            {% if r.get('avertissement_regularisation') %}
+              <div class="small text-warning-emphasis d-block mt-1" style="white-space: pre-line" data-testid="avertissement-regularisation">{{ r['avertissement_regularisation'] }}</div>
+            {% endif %}
+            <form method="post" action="{{ url_for('locatif.regularisation_supprimer', id_reg=r['id_reg']) }}"
+                  class="ux-formulaire d-inline" onsubmit="return confirm('Archiver cet élément ? Il sera déplacé dans les archives et pourra être restauré.')">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-danger btn-action"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+
+{% if sans_reg %}
+<div class="card">
+  <div class="card-header text-warning"><i class="bi bi-exclamation-triangle me-2"></i>Locataires sans régularisation pour {{ annee or 'toutes années' }}</div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Locataire</th><th>Bien</th><th>Type charges</th><th>Action rapide</th></tr></thead>
+      <tbody>
+      {% for l in sans_reg %}
+        
+        {% set refusee = not l['regularisation_possible'] %}
+        <tr class="{% if refusee %}table-secondary{% endif %}" data-locataire="{{ l['id_locataire'] }}">
+          <td>{{ l['identite_complete'] }}{% if l.get('statut_locataire') == 'Sorti' %} <span class="badge bg-secondary">Sorti</span>{% endif %}</td>
+          <td><small>{{ l['adresse_complete'][:50] if l['adresse_complete'] else '—' }}</small></td>
+          <td>
+            {% if l.get('mode_charges_commercial','') == 'forfait_contractuel' %}
+              <span class="badge bg-warning text-dark">Forfait contractuel</span>
+            {% elif l.get('type_charges','Provision') == 'Forfait' %}
+              <span class="badge bg-secondary">Forfait</span>
+            {% else %}
+              <span class="badge bg-primary">Provision</span>
+            {% endif %}
+            {% if refusee %}
+              <div class="small text-muted" data-testid="reg-refusee" title="{{ l['regularisation_raison'] }}">Pas de régularisation</div>
+            {% endif %}
+          </td>
+          <td>
+            {% if refusee %}
+              <span class="text-muted small fst-italic">Non applicable</span>
+            {% else %}
+              <a href="{{ nav_url('regularisation_ajouter', locataire=l['id_locataire'], annee=annee, retour_liste=retour_liste_normalise, **carte_params) }}"
+                 class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-plus me-1"></i>Régulariser
+              </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% with endpoint='regularisation_liste', args=recherche_args %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% endblock %}

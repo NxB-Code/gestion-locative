@@ -1,0 +1,194 @@
+
+{% extends "base.html" %}
+{% block title %}Échéancier documentaire — Gestion Locative{% endblock %}
+
+{% block content %}
+
+
+
+
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h4 class="mb-0">
+      <i class="bi bi-calendar-event me-1"></i>
+      Échéancier documentaire 12 mois
+    </h4>
+    <div class="text-muted small mt-1">
+      Prochaines péremptions documentaires groupées par horizon (DPE, diagnostics,
+      PNO, GLI, baux, attestations d'assurance…).
+    </div>
+  </div>
+  <div>
+    <a href="{{ url_for('dashboard.alertes_page') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Retour alertes
+    </a>
+  </div>
+</div>
+
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <h6 class="text-muted mb-2">Total sur 12 mois</h6>
+        <div class="display-6 fw-bold">{{ echeancier.total }}</div>
+        <div class="small text-muted">document(s) arrivant à péremption</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="card h-100">
+      <div class="card-body">
+        <h6 class="text-muted mb-2">Filtres</h6>
+        <form method="get" action="{{ url_for('dashboard.alertes_echeancier') }}" class="row g-2">
+          <div class="col-md-4">
+            <label class="form-label small mb-1">Société</label>
+            <select name="id_societe" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Toutes les sociétés</option>
+              {% for s in societes %}
+                <option value="{{ s.id_societe }}"
+                        {% if id_societe == s.id_societe|string %}selected{% endif %}>
+                  {{ s.nom_societe }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small mb-1">Type de document</label>
+            <select name="type_document" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Tous les types</option>
+              {% for t in types_document_presents %}
+                <option value="{{ t }}" {% if type_document == t %}selected{% endif %}>{{ t|libelle_type_document }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small mb-1">Usage du bien</label>
+            <select name="usage_bien" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Tous</option>
+              {% for u in usages_presents %}
+                <option value="{{ u }}" {% if usage_bien == u %}selected{% endif %}>{{ u }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-1 d-flex align-items-end">
+            <a href="{{ url_for('dashboard.alertes_echeancier') }}"
+               class="btn btn-outline-secondary btn-sm w-100" title="Réinitialiser">
+              <i class="bi bi-x-lg"></i>
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% if echeancier.total == 0 %}
+  <div class="alert alert-success">
+    <i class="bi bi-check2-circle me-1"></i>
+    Aucune péremption documentaire sur les 12 prochains mois. Le bailleur
+    peut dormir tranquille (sous réserve des filtres actifs).
+  </div>
+{% else %}
+  {% for groupe in echeancier.groupes %}
+    <div class="card mb-3 js-echeancier-groupe" data-horizon="{{ groupe.cle }}">
+      <div class="card-header d-flex justify-content-between align-items-center {{ groupe.classe_css }}">
+        <span class="fw-semibold">
+          <i class="bi bi-clock-history me-2"></i>{{ groupe.libelle }}
+        </span>
+        <span class="badge bg-light text-dark">
+          {{ groupe.nb_documents }} document{% if groupe.nb_documents > 1 %}s{% endif %}
+        </span>
+      </div>
+      {% if groupe.nb_documents == 0 %}
+        <div class="card-body text-muted small">
+          Aucun document dans cet horizon.
+        </div>
+      {% else %}
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm mb-0 align-middle">
+            <thead class="table-light">
+              <tr>
+                <th style="width: 20%;">Type de document</th>
+                <th style="width: 18%;">Bien concerné</th>
+                <th style="width: 14%;">Date d'expiration</th>
+                <th style="width: 12%;">Jours restants</th>
+                <th style="width: 22%;">Fichier</th>
+                <th style="width: 14%;" class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in groupe.documents %}
+                <tr>
+                  <td>
+                    <span class="fw-semibold">{{ (d.type_document|libelle_type_document) or '—' }}</span>
+                    {% if d.type_entite %}
+                      <div class="small text-muted">
+                        {{ d.type_entite }}
+                        {% if d.libelle_entite %} — {{ d.libelle_entite }}{% endif %}
+                      </div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if d.id_bien_resolu %}
+                      <a href="{{ url_for('biens_modifier', id_bien=d.id_bien_resolu) }}">
+                        {{ d.adresse_bien or d.id_bien_resolu }}
+                      </a>
+                    {% else %}
+                      <span class="text-muted small">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if d.date_expiration %}
+                      {{ d.date_expiration }}
+                      {% if d.motif_validite_dpe %}<div class="small text-muted">Échéance DPE retenue : {{ d.motif_validite_dpe }}</div>{% endif %}
+                    {% else %}
+                      <span class="text-muted small">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% set j = d.jours_restants or 0 %}
+                    {% if j < 0 %}
+                      <span class="badge bg-danger">expiré {{ (-j) }} j</span>
+                    {% elif j <= 30 %}
+                      <span class="badge bg-danger">{{ j }} j</span>
+                    {% elif j <= 60 %}
+                      <span class="badge bg-warning text-dark">{{ j }} j</span>
+                    {% elif j <= 90 %}
+                      <span class="badge bg-warning bg-opacity-75 text-dark">{{ j }} j</span>
+                    {% elif j <= 180 %}
+                      <span class="badge bg-info text-dark">{{ j }} j</span>
+                    {% else %}
+                      <span class="badge bg-success">{{ j }} j</span>
+                    {% endif %}
+                  </td>
+                  <td class="small">
+                    {{ d.nom_fichier or d.nom_affiche or '—' }}
+                  </td>
+                  <td class="text-end">
+                    {% if d.id_document %}
+                      <a href="{{ url_for('documents.documents_apercu_niveau3', id_document=d.id_document) }}"
+                         class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener"
+                         title="Aperçu du document">
+                        <i class="bi bi-eye"></i>
+                      </a>
+                    {% endif %}
+                    {% if d.id_bien_resolu %}
+                      <a href="{{ url_for('biens_modifier', id_bien=d.id_bien_resolu) }}"
+                         class="btn btn-outline-secondary btn-sm"
+                         title="Ouvrir la fiche du bien">
+                        <i class="bi bi-building"></i>
+                      </a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </div>
+  {% endfor %}
+{% endif %}
+{% endblock %}

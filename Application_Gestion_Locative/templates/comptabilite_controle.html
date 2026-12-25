@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Vue comptable de contrôle{% endblock %}
+{% block page_title %}Vue comptable de contrôle{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.vue_entite_hub') }}" class="text-decoration-none">Vue par entité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">
+  {% if filtre_id_societe %}{{ filtre_id_societe }}{% else %}Détail{% endif %}
+</li>
+{% endblock %}
+{% block content %}
+{% include '_vc05_impression.html' %}
+
+
+
+{% include '_comptabilite_entite_contenu.html' %}
+
+{% endblock %}

@@ -1,0 +1,2170 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} un bien{% endblock %}
+{% block page_title %}{{ action }} un bien{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('biens_liste') }}">Biens</a></li>
+<li class="breadcrumb-item active">{{ action }}</li>
+{% endblock %}
+{% block content %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% include '_bandeau_a_faire.html' %}
+{% if not (carte_interne and fiche_contexte) %}{% include '_vous_etes_ici.html' %}{% endif %}
+{% if bien and action == 'Modifier' and (carte_interne or fiche_mode == 'lecture') %}
+{% if fiche_bien_persistant %}{% with bien=fiche_bien_persistant, mode_suivi_effectif_label_bien=fiche_mode_suivi_persistant.mode_suivi_effectif_label_bien, mode_suivi_source_bien=fiche_mode_suivi_persistant.mode_suivi_source_bien %}{% include 'biens_fiche_resume.html' %}{% endwith %}{% endif %}
+{% endif %}
+{% set mode_suivi_impacts = mode_suivi_impacts|default([], true) %}
+{% set mode_suivi_societes = mode_suivi_societes|default({}, true) %}
+{% set mode_suivi_options = mode_suivi_options|default([
+  {'value': 'suivi_complet', 'label': 'Suivi complet bailleur', 'description': 'Loyers, paiements, documents et alertes restent suivis ici.'},
+  {'value': 'suivi_locatif_limite', 'label': 'Suivi locatif allégé', 'description': 'Gardez les informations locatives utiles sans piloter tous les flux.'},
+  {'value': 'suivi_bancaire', 'label': 'Suivi bancaire', 'description': 'Priorité aux encaissements et aux rapprochements bancaires.'},
+  {'value': 'suivi_patrimonial_veille', 'label': 'Suivi patrimonial / veille', 'description': 'Fiche, documents et rappels essentiels, sans suivi locatif poussé.'}
+], true) %}
+{% set mode_suivi_labels = mode_suivi_labels|default({
+  'suivi_complet': 'Suivi complet bailleur',
+  'suivi_locatif_limite': 'Suivi locatif allégé',
+  'suivi_bancaire': 'Suivi bancaire',
+  'suivi_patrimonial_veille': 'Suivi patrimonial / veille'
+}, true) %}
+{% set mode_suivi_override_actuel = (bien.get('mode_suivi_override') if bien else '') or '' %}
+{% set mode_suivi_source_bien = mode_suivi_source_bien|default('Surcharge propre au bien' if mode_suivi_override_actuel else 'Hérité de l’entité', true) %}
+{% set mode_suivi_effectif_label_bien = mode_suivi_effectif_label_bien|default(mode_suivi_labels.get(mode_suivi_override_actuel, 'selon l’entité choisie') if mode_suivi_override_actuel else 'selon l’entité choisie', true) %}
+
+{% set mode_ecran = mode_ecran|default('complet', true) %}
+
+{% set bien_anomalie_locataire_actif = bien_anomalie_locataire_actif|default(false, true) %}
+
+{% if bien and action == 'Modifier' and prets_gratuits is defined %}
+
+{% macro ligne_personne(suffixe, l, associes, retirable) %}
+<div class="row g-2 mb-1 align-items-end" data-personne>
+  <div class="col-md-4">
+    <label class="form-label small mb-1" for="pret-occupant{{ suffixe }}">Nom</label>
+    <input type="text" class="form-control form-control-sm" id="pret-occupant{{ suffixe }}" name="occupant" maxlength="120" value="{{ l.nom }}">
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small mb-1" for="pret-lien{{ suffixe }}">Lien</label>
+    <select class="form-select form-select-sm" id="pret-lien{{ suffixe }}" name="lien">
+      <option value="">Choisissez</option>
+      <option value="famille"{% if l.lien == 'famille' %} selected{% endif %}>Membre de la famille</option>
+      <option value="autre"{% if l.lien == 'autre' %} selected{% endif %}>Autre personne</option>
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small mb-1" for="pret-associe{{ suffixe }}">Associé (facultatif)</label>
+    <select class="form-select form-select-sm" id="pret-associe{{ suffixe }}" name="id_associe">
+      <option value="">Aucun</option>
+      {% for a in associes %}<option value="{{ a.id_associe }}"{% if l.id_associe == a.id_associe %} selected{% endif %}>{{ a.nom_complet }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">{% if retirable %}<button type="button" class="btn btn-sm btn-outline-secondary" data-retirer-ligne>Retirer cette ligne</button>{% endif %}</div>
+</div>
+{% endmacro %}
+{% set ligne_vide = {'nom': '', 'lien': '', 'id_associe': ''} %}
+{% if famille_sans_membre|default(false) %}
+<div class="alert alert-warning" role="alert" style="max-width:900px" data-testid="famille-sans-membre">
+  Aucune personne de ce prêt n'est notée « Membre de la famille ». Précisez le lien dans la carte « Occupation gratuite ».
+  <a class="alert-link" href="#carte-occupation-gratuite">Ouvrir la carte « Occupation gratuite »</a>.
+</div>
+{% endif %}
+{% if conflits_bail|default([]) %}
+<div class="alert alert-warning" role="alert" style="max-width:900px" data-testid="pret-et-bail">
+  {% for c in conflits_bail %}
+  <p class="mb-1">{{ c.message }} <a class="alert-link" href="{{ url_for('locataires.locataires_modifier', id_locataire=c.id_locataire) }}">Ouvrir la fiche du locataire</a>.</p>
+  {% endfor %}
+  <a class="alert-link" href="#carte-occupation-gratuite">Ouvrir la carte « Occupation gratuite »</a>.
+</div>
+{% endif %}
+{% if famille_sans_pret|default(false) %}
+<div class="alert alert-warning" role="alert" style="max-width:900px" data-testid="famille-sans-pret">
+  <strong>Prêt gratuit à déclarer.</strong> Ce bien est occupé par un membre de la famille, mais aucun prêt gratuit n'est déclaré à ce jour :
+  ses charges pourraient être déduites à tort. <a class="alert-link" href="#carte-occupation-gratuite">Déclarer le prêt dans la carte « Occupation gratuite »</a>.
+  Si l'occupant paie un loyer, choisissez plutôt le statut « Loué ».
+</div>
+{% endif %}
+<div class="card mb-3" id="carte-occupation-gratuite" data-testid="carte-occupation-gratuite" style="max-width:900px">
+  <div class="card-body py-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <h2 class="h6 mb-0"><i class="bi bi-house-heart me-2"></i>Occupation gratuite</h2>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#pret-gratuit-formulaire" aria-expanded="{{ 'true' if pret_refus else 'false' }}" aria-controls="pret-gratuit-formulaire" data-testid="pret-gratuit-ouvrir">Déclarer un prêt gratuit</button>
+    </div>
+    {% for p in prets_gratuits %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2" data-testid="pret-gratuit-ligne">
+      <span class="badge bg-secondary">Prêté gratuitement</span>
+      <span>depuis le {{ p.debut_aff }}{% if p.fin_aff %} jusqu'au {{ p.fin_aff }}{% endif %}</span>
+      <ul class="list-unstyled w-100 mb-0 order-last">
+        {% for x in p.personnes %}
+        <li class="d-flex flex-wrap align-items-center gap-2 mb-1" data-testid="pret-personne">
+          <span class="fw-semibold">{{ x.nom }}</span>
+          <span class="small">{{ x.libelle }}</span>
+          {% if x.id_associe %}<span class="badge bg-light border">associé</span>{% endif %}
+          {% if not x.lien %}
+          <form method="post" action="{{ url_for('biens.bien_pret_gratuit_personne_lien', id_bien=bien.id_bien, id_pret=p.id_pret) }}" class="d-flex gap-1 align-items-center" data-testid="pret-personne-lien">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+            <input type="hidden" name="id_occupant" value="{{ x.id_occupant or '' }}">
+            <input type="hidden" name="etat" value="{{ p.etat }}">
+            <label class="visually-hidden" for="pret-preciser-{{ p.id_pret }}-{{ loop.index }}">Lien de {{ x.nom }}</label>
+            <select class="form-select form-select-sm" id="pret-preciser-{{ p.id_pret }}-{{ loop.index }}" name="lien" required>
+              <option value="">Choisissez</option>
+              <option value="famille">Membre de la famille</option>
+              <option value="autre">Autre personne</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Préciser le lien</button>
+          </form>
+          {% endif %}
+          <form method="post" action="{{ url_for('biens.bien_pret_gratuit_personne_retirer', id_bien=bien.id_bien, id_pret=p.id_pret) }}" onsubmit="return confirm('Retirer cette personne du prêt ?')" data-testid="pret-personne-retirer">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+            <input type="hidden" name="id_occupant" value="{{ x.id_occupant or '' }}">
+            <input type="hidden" name="etat" value="{{ p.etat }}">
+            <button type="submit" class="btn btn-sm btn-link text-danger p-0">Retirer</button>
+          </form>
+        </li>
+        {% endfor %}
+        <li>
+          <details>
+            <summary class="small">Ajouter une personne</summary>
+            <form method="post" action="{{ url_for('biens.bien_pret_gratuit_personne_ajouter', id_bien=bien.id_bien, id_pret=p.id_pret) }}" data-testid="pret-personne-ajouter">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+              <input type="hidden" name="etat" value="{{ p.etat }}">
+              {{ ligne_personne('-ajout-' ~ p.id_pret, ligne_vide, associes_pret, false) }}
+              <button type="submit" class="btn btn-sm btn-primary">Ajouter cette personne</button>
+            </form>
+          </details>
+        </li>
+      </ul>
+      
+      {% if p.id_bien_logement %}<span class="small" data-testid="pret-gratuit-dependance">dépendance du logement {{ p.adresse_logement }}</span>{% endif %}
+      {% if p.dates_a_confirmer %}<span class="badge bg-warning text-dark" data-testid="pret-gratuit-a-confirmer">dates à confirmer</span>{% endif %}
+      <form method="post" action="{{ url_for('biens.bien_pret_gratuit_dates', id_bien=bien.id_bien, id_pret=p.id_pret) }}" data-testid="pret-gratuit-dates-formulaire">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+        <input type="hidden" name="geste" value="{{ 'confirmer' if p.dates_a_confirmer else 'a_confirmer' }}">
+        <input type="hidden" name="etat" value="{{ p.dates_a_confirmer }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary" data-testid="pret-gratuit-dates-geste">{{ 'Dates confirmées' if p.dates_a_confirmer else 'Marquer à confirmer' }}</button>
+      </form>
+      <form method="post" action="{{ url_for('biens.bien_pret_gratuit_fin', id_bien=bien.id_bien, id_pret=p.id_pret) }}" class="d-flex gap-1 align-items-center" data-testid="pret-gratuit-fin">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+        <input type="hidden" name="etat" value="{{ p.date_fin }}">
+        <label class="small text-nowrap mb-0" for="pret-fin-{{ p.id_pret }}">Fin du prêt</label>
+        <input type="date" class="form-control form-control-sm" id="pret-fin-{{ p.id_pret }}" name="date_fin" value="{{ p.date_fin }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Enregistrer la fin</button>
+      </form>
+      <form method="post" action="{{ url_for('biens.bien_pret_gratuit_retirer', id_bien=bien.id_bien, id_pret=p.id_pret) }}" class="ms-auto" onsubmit="return confirm('Retirer ce prêt gratuit ?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+        <button type="submit" class="btn btn-sm btn-outline-danger">Retirer</button>
+      </form>
+    </div>
+    {% endfor %}
+    <details class="mt-3" data-testid="pret-loyer">
+      <summary>Une personne paie un loyer ? Ce n'est plus un prêt gratuit.</summary>
+      <p class="small mb-1 mt-2">1. Terminez le prêt la veille du bail.</p>
+      {% if prets_gratuits %}<p class="small mb-1">Saisissez ce jour dans « Fin du prêt », puis « Enregistrer la fin ».</p>{% endif %}
+      <p class="small mb-1">2. Créez le locataire et son bail. <a href="{{ url_for('locataires.locataires_ajouter', id_bien=bien.id_bien) }}" data-testid="pret-creer-le-bail">Créer le locataire</a></p>
+      <p class="small mb-1">Loyer nettement inférieur au loyer normal, sans raison indépendante de votre volonté : l'administration peut ajouter l'écart à vos revenus (BOI-RFPI-BASE-10-10, § 430).</p>
+      <p class="small mb-0">Une personne paie pour une partie du logement et les autres vivent gratuitement dans le reste : montrez ce cas à votre comptable avant de déclarer.</p>
+    </details>
+    {% if pret_refus %}
+    <div class="alert alert-danger small mt-3 mb-0" role="alert" data-testid="pret-gratuit-refus">{{ pret_refus.message }}</div>
+    {% endif %}
+    <div class="collapse{% if pret_refus %} show{% endif %}" id="pret-gratuit-formulaire">
+      <form method="post" action="{{ url_for('biens.bien_pret_gratuit_ajouter', id_bien=bien.id_bien) }}" class="row g-2 mt-1" data-testid="pret-gratuit-formulaire">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="pret-date-debut">Début</label>
+          <input type="date" class="form-control form-control-sm" id="pret-date-debut" name="date_debut" value="{{ pret_refus.date_debut if pret_refus else '' }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="pret-date-fin">Fin (facultative)</label>
+          <input type="date" class="form-control form-control-sm" id="pret-date-fin" name="date_fin" value="{{ pret_refus.date_fin if pret_refus else '' }}">
+        </div>
+        <fieldset class="col-12">
+          <legend class="form-label small mb-1">Personnes qui occupent le bien (au moins une)</legend>
+          <div id="pret-personnes">
+            {% for l in (pret_refus.personnes if pret_refus and pret_refus.personnes else [ligne_vide]) %}
+            {{ ligne_personne('' if loop.first else '-' ~ loop.index, l, associes_pret, not loop.first) }}
+            {% endfor %}
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="pret-ajouter-ligne" hidden>Ajouter une personne</button>
+        </fieldset>
+        
+        <div class="col-md-6">
+          <label class="form-label small mb-1" for="pret-logement">Dépendance du logement (facultatif)</label>
+          <select class="form-select form-select-sm" id="pret-logement" name="id_bien_logement" data-testid="pret-gratuit-logement">
+            <option value="">Aucun : ce bien n'est pas une dépendance</option>
+            {% for l in logements_pret %}<option value="{{ l.id_bien }}"{% if pret_refus and pret_refus.id_bien_logement == l.id_bien %} selected{% endif %}>{{ l.adresse_complete }}</option>{% endfor %}
+          </select>
+          <div class="form-text small">Pour un garage, une cave ou un parking prêté avec le logement au même occupant (l'usage du bien doit être « Parking / box »).</div>
+        </div>
+        <div class="col-md-6 d-flex align-items-end">
+          <div class="form-check">
+            <input type="hidden" name="dates_a_confirmer" value="0">
+            <input class="form-check-input" type="checkbox" id="pret-a-confirmer" name="dates_a_confirmer" value="1"{% if pret_refus and pret_refus.dates_a_confirmer %} checked{% endif %} data-testid="pret-gratuit-case-a-confirmer">
+            <label class="form-check-label small" for="pret-a-confirmer">Dates à confirmer (le calcul les utilise telles quelles ; la 2072 reste provisoire)</label>
+          </div>
+        </div>
+        <div class="col-12 d-flex gap-2">
+          <button type="submit" class="btn btn-sm btn-primary">Enregistrer</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#pret-gratuit-formulaire">Annuler</button>
+        </div>
+      </form>
+    </div>
+    
+    <template id="pret-personne-modele">{{ ligne_personne('-n__', ligne_vide, associes_pret, true) }}</template>
+    <script>
+    (function () {
+      var zone = document.getElementById('pret-personnes');
+      var modele = document.getElementById('pret-personne-modele');
+      var bouton = document.getElementById('pret-ajouter-ligne');
+      if (!zone || !modele || !bouton) { return; }
+      var rang = zone.children.length;
+      bouton.hidden = false;
+      bouton.addEventListener('click', function () {
+        rang += 1;
+        var ligne = modele.content.firstElementChild.cloneNode(true);
+        ligne.querySelectorAll('[id]').forEach(function (champ) { champ.id = champ.id.replace('n__', 'n' + rang); });
+        ligne.querySelectorAll('label').forEach(function (titre) { titre.htmlFor = titre.htmlFor.replace('n__', 'n' + rang); });
+        zone.appendChild(ligne);
+        ligne.querySelector('input').focus();
+      });
+      zone.addEventListener('click', function (evenement) {
+        var retrait = evenement.target.closest('[data-retirer-ligne]');
+        if (retrait) { retrait.closest('[data-personne]').remove(); bouton.focus(); }
+      });
+    })();
+    </script>
+  </div>
+</div>
+{% endif %}
+
+{% if bien and action == 'Modifier' and mise_en_location is defined and mise_en_location %}
+<div class="card mb-3" id="mise-en-location" data-testid="bien-mise-en-location" style="max-width:900px">
+  <div class="card-body py-3">
+    <h2 class="h6 mb-2"><i class="bi bi-key me-2"></i>Mise en location</h2>
+    <div data-testid="bien-premiere-location">Première location : {{ mise_en_location.premiere }}</div>
+    <form method="post" action="{{ url_for('biens.bien_destine_location', id_bien=bien.id_bien) }}" class="row g-2 mt-1 align-items-end" data-testid="bien-destine-location-formulaire">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="vue_fiche" value="{{ request.args.get('vue_fiche', '') }}">
+      <div class="col-sm-6 col-md-4">
+        <label for="destine_location_depuis" class="form-label small mb-1">Destiné à la location depuis le</label>
+        <input type="date" class="form-control form-control-sm" id="destine_location_depuis" name="destine_location_depuis" value="{{ mise_en_location.destine }}" data-testid="bien-destine-location">
+      </div>
+      <div class="col-auto"><button type="submit" class="btn btn-sm btn-primary">Enregistrer</button></div>
+      <div class="col-12 form-text">Date de votre première preuve de l'intention de louer : mandat, annonce, courrier, devis ou prêt mentionnant la location.</div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if fiche_mode == 'lecture' %}<details class="fiche-section" data-fiche-edition><summary>Modifier le bien · accès complet</summary>{% endif %}
+<div style="max-width:900px">
+  {% if bien_anomalie_locataire_actif %}
+  <div class="alert alert-danger d-flex align-items-start gap-2 mb-3" role="alert">
+    <i class="bi bi-exclamation-octagon-fill fs-5 mt-1"></i>
+    <div>
+      <strong>Anomalie : bien loué sans locataire actif</strong>
+      <div class="small">Le bien est marqué comme loué mais aucun locataire actif n'y est rattaché : impossible de générer quittances et flux.</div>
+      {% if url_rattacher_locataire_actif %}
+      <a href="{{ url_rattacher_locataire_actif }}" class="btn btn-sm btn-danger mt-2">Rattacher un locataire actif</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% set carte_cle = 'biens_form:1:' ~ ((request.view_args or {}).values()|join(':')) %}
+<form id="formBienEdit" method="post" class="form-with-sticky-actions ux-formulaire" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+    {% include '_navigation_champs.html' %}
+    {% include '_retour_carte.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if mode_ecran == 'creation_rapide' %}
+    <div class="alert alert-primary py-2 px-3 small mb-3" role="alert">
+      <i class="bi bi-info-circle me-1"></i>
+      <strong>Ajout rapide.</strong> Renseignez l'essentiel pour créer la fiche du bien.
+      Vous pourrez compléter les autres informations (caractéristiques, encadrement des loyers,
+      paramètres financiers avancés, GLI, gestion déléguée, TVA, gestionnaire, syndic…)
+      juste après, depuis l'écran « Compléter la fiche ».
+    </div>
+    {% endif %}
+    <div class="alert alert-info py-2 px-3 small mb-3" role="alert">
+      <strong>Les champs marques d'un <span class="text-danger">*</span> sont obligatoires.</strong>
+      Les autres champs sont optionnels et peuvent etre completes plus tard.
+      Laissez vide les informations que vous ne connaissez pas encore plutot que de saisir des valeurs par defaut.
+    </div>
+
+    {% if carte_interne %}<details class="fiche-section"{% if request.method == 'POST' %} open{% endif %}><summary>Complétude et vérification des informations</summary>{% endif %}
+<div class="card mb-3 form-progress-summary" id="bien-form-progress-summary">
+      <div class="card-body py-3">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+          <div class="flex-grow-1">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Progression</span>
+              <strong id="bien-progress-title">Fiche a completer</strong>
+              <span class="text-muted small" id="bien-progress-count">Calcul en cours</span>
+              {% if mode_suivi_badge_bien %}
+                {% set _badge = mode_suivi_badge_bien %}
+                {% set mode_suivi_badge_mode = _badge.mode %}
+                {% set mode_suivi_badge_label = _badge.label %}
+                {% set mode_suivi_badge_source = _badge.source %}
+                {% set mode_suivi_badge_title = _badge.title %}
+                {% set mode_suivi_badge_testid = 'bien-fiche-mode-suivi-badge' %}
+                {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center fw-normal' %}
+                {% include '_mode_suivi_badge.html' %}
+              {% endif %}
+            </div>
+            <div class="progress" style="height:8px;">
+              <div id="bien-progress-bar" class="progress-bar bg-primary" style="width:0%"></div>
+            </div>
+            <div class="small text-muted mt-2" id="bien-progress-detail">
+              Les badges de chaque volet se mettent a jour pendant la saisie.
+            </div>
+          </div>
+          <button type="button"
+                  class="btn btn-outline-primary btn-sm"
+                  id="bien-first-incomplete-link"
+                  disabled>
+            <i class="bi bi-arrow-down-circle me-1"></i>Premiere section a completer
+          </button>
+        </div>
+        <div class="mt-3 p-2 border rounded bg-light small" id="bien-zone-tendue-summary">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold">Zone tendue</span>
+            <span class="badge bg-secondary" id="bien-zone-tendue-state">CP a verifier</span>
+          </div>
+          <div class="text-muted mt-1" id="bien-zone-tendue-detail">
+            Saisissez un code postal a 5 chiffres : si le CP est en zone tendue et le lot est une habitation, le volet Encadrement des loyers devient accessible.
+          </div>
+        </div>
+      </div>
+    </div>
+{% if carte_interne %}</details>{% endif %}
+
+    
+    
+    
+    <div class="accordion" id="accordionBien">
+
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="accordion-identification">
+        <div class="card-header bg-primary text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-identification"
+             aria-expanded="true" aria-controls="collapse-identification" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-house-door me-2"></i>Identification &amp; Adresse
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-identification">0/5</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-identification" class="collapse show">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="id_bien" class="form-label fw-semibold">ID Bien <span class="text-danger">*</span></label>
+                <input type="text" name="id_bien" id="id_bien" class="form-control" required
+                       value="{{ bien['id_bien'] if bien and bien['id_bien'] is not none else '' }}"
+                       {% if bien and (not g.retour_carte or action == 'Modifier') %}readonly{% endif %} placeholder="ex: A-AQUILA">
+              </div>
+              <div class="col-md-4">
+                <label for="select_societe" class="form-label fw-semibold">Société <span class="text-danger">*</span></label>
+                {% if carte_interne and action == 'Modifier' and bien.id_societe %}<details class="fiche-section"{% if request.method == 'POST' %} open{% endif %}><summary>Rattachement : {{ bien.id_societe }} · modifier</summary>{% endif %}
+<select name="id_societe" class="form-select" required id="select_societe"
+                        onchange="onSocieteChange(true)">
+                  <option value="">— Choisir —</option>
+                  {% for s in societes %}
+                    {% set mode_societe_preview = mode_suivi_societes.get(s['id_societe'], {}) %}
+                    <option value="{{ s['id_societe'] }}"
+                            data-regime-fiscal="{{ s.get('regime_fiscal') or 'IR' }}"
+                            data-mode-suivi="{{ mode_societe_preview.get('mode', 'suivi_complet') }}"
+                            data-mode-suivi-label="{{ mode_societe_preview.get('label', 'Suivi complet bailleur') }}"
+                            {% if (bien and bien['id_societe']==s['id_societe']) or (not bien and id_societe_preselection|default('')==s['id_societe']) or (not bien and g.retour_carte and g.retour_carte.parent==s['id_societe']) %}selected{% endif %}>
+                      {{ s['nom_societe'] }} ({{ s['id_societe'] }})
+                    </option>
+                  {% endfor %}
+                </select>
+{% if carte_interne and action == 'Modifier' and bien.id_societe %}</details>{% endif %}
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Type de lot</label>
+                <select name="type_lot" id="type_lot" class="form-select">
+                  
+                  {{ options_choix(choix['type_lot']) }}
+                </select>
+              </div>
+              
+              <div class="col-md-4">
+                <label class="form-label fw-semibold" for="usage_bien">Usage du bien</label>
+                <select name="usage_bien" id="usage_bien" class="form-select"
+                        data-creation="{{ '1' if action == 'Ajouter' else '0' }}"
+                        data-usages-deduits='{{ usages_deduits|default({})|tojson }}'>
+                  {{ options_choix(choix['usage_bien']) }}
+                </select>
+              </div>
+              {% if mode_ecran != 'creation_rapide' %}
+              
+              {% if action == 'Modifier' and rattachement %}
+              {% set rattache_valeur = (bien.id_bien_principal or '')|trim %}
+              <div class="col-12" data-testid="bien-rattachement">
+                <label for="id_bien_principal" class="form-label fw-semibold">Rattaché à (logement principal)</label>
+                <select name="id_bien_principal" id="id_bien_principal" class="form-select" data-testid="bien-rattache-a">
+                  <option value=""{% if not rattache_valeur %} selected{% endif %}>Aucun : ce bien est son propre immeuble</option>
+                  {% for candidat in rattachement.candidats %}
+                  <option value="{{ candidat.id_bien }}"{% if candidat.id_bien == rattache_valeur %} selected{% endif %}>{{ candidat.id_bien }}{% if candidat.adresse %} — {{ candidat.adresse }}{% endif %}</option>
+                  {% endfor %}
+                  {% if rattache_valeur and rattache_valeur not in rattachement.candidats|map(attribute='id_bien')|list %}
+                  <option value="{{ rattache_valeur }}" selected>{{ rattache_valeur }}</option>
+                  {% endif %}
+                </select>
+                <div class="form-text">Pour la déclaration 2072 : un garage ou une cave se rattache à son logement et figure sur la même annexe.</div>
+                {% if rattachement.saisi and not rattachement.effectif %}
+                <div class="form-text text-danger" data-testid="bien-rattachement-sans-effet">Ce rattachement est sans effet : le logement principal n'existe plus, n'est plus de la même entité, ou est lui-même rattaché. Choisissez-en un autre ou videz le champ.</div>
+                {% endif %}
+              </div>
+              {% endif %}
+              <div class="col-12">
+                <label for="mode_suivi_override" class="form-label fw-semibold">Suivi du bien</label>
+                <select id="mode_suivi_override" name="mode_suivi_override" class="form-select">
+                  <option value="" {% if not mode_suivi_override_actuel %}selected{% endif %}>
+                    Hérité de l’entité
+                  </option>
+                  {% for option in mode_suivi_options %}
+                    <option value="{{ option.value }}" {% if mode_suivi_override_actuel == option.value %}selected{% endif %}>
+                      {{ option.label }}
+                    </option>
+                  {% endfor %}
+                </select>
+                <div class="border rounded bg-light p-3 mt-2 small" id="mode-suivi-preview-bien">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge bg-primary-subtle text-primary border">Aperçu avant enregistrement</span>
+                    <strong id="mode-suivi-bien-label"></strong>
+                    <span class="badge bg-white text-dark border" id="mode-suivi-bien-source"></span>
+                  </div>
+                  <div class="text-muted mb-2" id="mode-suivi-bien-resume"></div>
+                  <div class="row g-2">
+                    <div class="col-md-6">
+                      <div class="fw-semibold">Ce qui restera suivi</div>
+                      <ul class="ps-3 mb-0" id="mode-suivi-bien-suivi"></ul>
+                    </div>
+                    <div class="col-md-6">
+                      <div class="fw-semibold">Ce qui sera masqué ou allégé</div>
+                      <ul class="ps-3 mb-0" id="mode-suivi-bien-allege"></ul>
+                    </div>
+                  </div>
+                  <div class="border-top mt-2 pt-2">
+                    <div id="mode-suivi-bien-locatif"></div>
+                    <div id="mode-suivi-bien-banque"></div>
+                  </div>
+                </div>
+                <div class="form-text d-flex flex-wrap align-items-center gap-2">
+                  <span class="badge bg-light text-dark border">{{ mode_suivi_source_bien }}</span>
+                  <span>Mode appliqué : {{ mode_suivi_effectif_label_bien }}</span>
+                </div>
+              </div>
+              
+              <div class="col-12">
+                <label for="reserve_pilotage" class="form-label fw-semibold">Ce bien est-il suivi pour ses loyers dans l'application ?</label>
+                <select id="reserve_pilotage" name="reserve_pilotage" class="form-select">
+                  {{ options_choix(choix['reserve_pilotage']) }}
+                </select>
+                {% if bien and bien.get('reserve_pilotage') == 'cycle_locatif_non_prouve' %}
+                <div class="alert alert-warning py-2 px-3 small mt-2 mb-0" role="alert">
+                  <i class="bi bi-exclamation-triangle me-1"></i>
+                  <strong>Suivi des loyers non encore vérifié</strong> — patrimoine et documents
+                  validés ; loyers, baux et flux non repris dans l'application. Sélectionnez
+                  « Oui » pour activer le suivi une fois le premier cycle de loyer vérifié.
+                </div>
+                {% endif %}
+              </div>
+              {% endif %}
+              
+              <div class="col-12">
+                <label for="adresse_numero_rue" class="form-label fw-semibold">Numero et rue <span class="text-danger">*</span></label>
+                <input type="text" name="adresse_numero_rue" id="adresse_numero_rue" class="form-control"
+                       placeholder="ex : 12 rue des Lilas"
+                       value="{{ bien['adresse_numero_rue'] if bien and bien.get('adresse_numero_rue') else '' }}">
+              </div>
+              <div class="col-12">
+                <label for="adresse_complement" class="form-label fw-semibold">Complément d'adresse</label>
+                <input id="adresse_complement" type="text" name="adresse_complement" class="form-control"
+                       placeholder="ex : Bâtiment B, Apt 34"
+                       value="{{ bien['adresse_complement'] if bien and bien.get('adresse_complement') else '' }}">
+              </div>
+              <div class="col-12">
+                <label for="identifiant_fiscal_local" class="form-label fw-semibold">Identifiant fiscal du local</label>
+                <input id="identifiant_fiscal_local" type="text" name="identifiant_fiscal_local" class="form-control"
+                       value="{{ bien.get('identifiant_fiscal_local') or '' if bien else '' }}">
+                <div class="form-text">Facultatif. Imprimé sous « Bien loué » sur les quittances.</div>
+              </div>
+              <div class="col-md-4">
+                <label for="adresse_code_postal" class="form-label fw-semibold">Code postal</label>
+                <div class="input-group">
+                  <input type="text" name="adresse_code_postal" id="adresse_code_postal"
+                         class="form-control" maxlength="5" pattern="\d{5}"
+                         placeholder="ex : 75020"
+                         value="{{ bien['adresse_code_postal'] if bien and bien.get('adresse_code_postal') else '' }}"
+                         onblur="verifierZoneTendueCP(this.value)">
+                  <span id="badge-zone-tendue-cp" class="input-group-text d-none
+                        text-primary border-primary bg-primary bg-opacity-10 fw-semibold"
+                        title="Ce code postal est en zone tendue">
+                    📍 Zone tendue
+                  </span>
+                </div>
+                <div id="info-zone-tendue-cp" class="form-text text-primary d-none"></div>
+                <div id="aide-zone-tendue-cp" class="form-text small">
+                  Detection automatique par code postal : le badge apparait et le volet Encadrement des loyers s'affiche pour une habitation en zone tendue.
+                </div>
+              </div>
+              <div class="col-md-8">
+                <label for="adresse_ville" class="form-label fw-semibold">Ville</label>
+                <input type="text" name="adresse_ville" id="adresse_ville" class="form-control"
+                       placeholder="ex : Paris"
+                       value="{{ bien['adresse_ville'] if bien and bien.get('adresse_ville') else '' }}">
+              </div>
+              
+              <div class="col-md-3">
+                <label class="form-label fw-semibold">Régime de location</label>
+                <select name="regime_location" class="form-select">
+                  {{ options_choix(choix['regime_location']) }}
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label for="loyer_hc_base" class="form-label fw-semibold">Loyer HC de base (€)</label>
+                <input type="number" name="loyer_hc_base" id="loyer_hc_base" class="form-control"
+                       step="0.01" min="0"
+                       value="{{ request.form.get('loyer_hc_base', '') if request.method == 'POST' and 'loyer_hc_base' in request.form else ('%.2f'|format(bien['loyer_hc_base']|cents_to_euros) if bien and bien['loyer_hc_base'] else '') }}">
+              </div>
+              <div class="col-md-3">
+                <label for="charges_base" class="form-label fw-semibold">Charges de base (€)</label>
+                <input type="number" name="charges_base" id="charges_base" class="form-control"
+                       step="0.01" min="0"
+                       value="{{ request.form.get('charges_base', '') if request.method == 'POST' and 'charges_base' in request.form else ('%.2f'|format(bien['charges_base']|cents_to_euros) if bien and bien['charges_base'] else '') }}">
+              </div>
+              <div class="col-md-3">
+                <label for="statut_bien" class="form-label fw-semibold">Statut</label>
+                <select id="statut_bien" name="statut_bien" class="form-select">
+                  {{ options_choix(choix['statut_bien']) }}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if mode_ecran != 'creation_rapide' %}
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="accordion-caracteristiques">
+        <div class="card-header bg-info text-dark d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-caracteristiques"
+             aria-expanded="false" aria-controls="collapse-caracteristiques" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-rulers me-2"></i>Caractéristiques
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-caracteristiques">0/4</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-caracteristiques" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-3" id="bloc-nb-pieces">
+                <label for="nb_pieces" class="form-label fw-semibold">Nb pièces</label>
+                <input type="number" name="nb_pieces" id="nb_pieces" class="form-control" min="0"
+                       value="{{ (bien['nb_pieces'] if bien['nb_pieces'] is not none else '') if bien else '' }}">
+              </div>
+              <div class="col-md-3">
+                <label for="surface_m2" class="form-label fw-semibold">Surface (m²)</label>
+                <input type="number" name="surface_m2" id="surface_m2" class="form-control" step="0.01" min="0"
+                       value="{{ bien['surface_m2'] if bien and bien['surface_m2'] is not none else '' }}">
+              </div>
+              <div class="col-md-3" id="bloc-annee-construction">
+                <label for="annee_construction" class="form-label fw-semibold">Année de construction</label>
+                <input type="number" name="annee_construction" id="annee_construction"
+                       class="form-control" min="1800" max="2030"
+                       value="{{ bien.get('annee_construction') if bien and bien.get('annee_construction') not in (none, 0, '0') else '' }}">
+              </div>
+              <div class="col-md-3" id="bloc-dpe">
+                <label for="dpe_classe" class="form-label fw-semibold">Classe DPE</label>
+                <select name="dpe_classe" id="dpe_classe" class="form-select">
+                  {{ options_choix(choix['dpe_classe']) }}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Indice de révision</label>
+                <select name="indice_revision" class="form-select">
+                  {{ options_choix(choix['indice_revision']) }}
+                </select>
+                <div class="form-text d-none" id="aide-indice-stationnement">Loué seul, dans un bâtiment : l'ICC s'il est écrit au contrat, sinon « Aucun ». Loué avec un logement : il suit les règles du logement (IRL).</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="section-encadrement" style="display:none">
+        <div class="card-header bg-warning text-dark d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-encadrement"
+             aria-expanded="false" aria-controls="collapse-encadrement" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-ruler me-2"></i>Encadrement des loyers
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-encadrement">0/2</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-encadrement" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="loyer_reference" class="form-label fw-semibold">Loyer de référence (€/mois)</label>
+                <input type="number" step="0.01" name="loyer_reference" id="loyer_reference"
+                       class="form-control"
+                       value="{{ request.form.get('loyer_reference', '') if request.method == 'POST' and 'loyer_reference' in request.form else ('%.2f'|format(bien['loyer_reference']|cents_to_euros) if bien and bien['loyer_reference'] else '') }}">
+                <small class="text-muted">Fixé par arrêté préfectoral selon le secteur, l'époque et le nb de pièces</small>
+              </div>
+              <div class="col-md-4">
+                <label for="loyer_reference_majore" class="form-label fw-semibold">Loyer de référence majoré (€/mois)</label>
+                <input type="number" step="0.01" name="loyer_reference_majore" id="loyer_reference_majore"
+                       class="form-control"
+                       value="{{ request.form.get('loyer_reference_majore', '') if request.method == 'POST' and 'loyer_reference_majore' in request.form else ('%.2f'|format(bien['loyer_reference_majore']|cents_to_euros) if bien and bien['loyer_reference_majore'] else '') }}"
+                       placeholder="Auto = réf. × 1.20">
+                <small class="text-muted">= Loyer référence × 1.20 (calculé auto si vide)</small>
+              </div>
+              <div class="col-md-4">
+                <label for="complement_loyer" class="form-label fw-semibold">Complément de loyer (€/mois)</label>
+                <input id="complement_loyer" type="number" step="0.01" name="complement_loyer" class="form-control"
+                       value="{{ request.form.get('complement_loyer', '') if request.method == 'POST' and 'complement_loyer' in request.form else ('%.2f'|format(bien['complement_loyer']|cents_to_euros) if bien and bien['complement_loyer'] else '') }}">
+                <small class="text-muted">Justifié par des caractéristiques exceptionnelles (vue, terrasse…)</small>
+              </div>
+            </div>
+            <div class="row g-3 mt-1">
+              <div class="col-md-12">
+                <label for="justif_complement" class="form-label fw-semibold">Justification du complément de loyer</label>
+                <textarea id="justif_complement" name="justif_complement" class="form-control" rows="2">{{ bien['justif_complement'] if bien and bien['justif_complement'] is not none else '' }}</textarea>
+              </div>
+            </div>
+            <div class="row g-3 mt-1">
+              <div class="col-md-4">
+                <label for="nb_pieces_principales" class="form-label fw-semibold">Nb pièces principales</label>
+                <input id="nb_pieces_principales" type="number" name="nb_pieces_principales" class="form-control"
+                       value="{{ (bien['nb_pieces_principales'] if bien['nb_pieces_principales'] is not none else '') if bien else '' }}">
+              </div>
+              <div class="col-md-4">
+                <label for="epoque_construction" class="form-label fw-semibold">Époque de construction</label>
+                {% set ep_options, ep_ancienne = options_epoque(bien) %}
+                <select id="epoque_construction" name="epoque_construction" class="form-select">
+                  <option value="">—</option>
+                  {% if ep_ancienne %}
+                  <option value="{{ ep_ancienne[0] }}" selected>{{ ep_ancienne[1] }}</option>
+                  {% endif %}
+                  {% for ep_valeur, ep_libelle, ep_choisie in ep_options %}
+                  <option value="{{ ep_valeur }}" {% if ep_choisie %}selected{% endif %}>{{ ep_libelle }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label for="secteur_geographique" class="form-label fw-semibold">Secteur géographique</label>
+                <input id="secteur_geographique" type="text" name="secteur_geographique" class="form-control"
+                       value="{{ bien['secteur_geographique'] if bien and bien['secteur_geographique'] is not none else '' }}"
+                       placeholder="Ex : Fictiville 3e, Nantes 2e…">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="accordion-financier">
+        <div class="card-header bg-success text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-financier"
+             aria-expanded="false" aria-controls="collapse-financier" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-percent me-2"></i>Paramètres financiers
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-financier">0/2</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-financier" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-3">
+                <label for="valeur_achat" class="form-label fw-semibold">Valeur d'achat (€)</label>
+                
+                <input id="valeur_achat" type="number" name="valeur_achat" class="form-control" step="0.01" min="0"
+                       value="{{ request.form.get('valeur_achat', '') if request.method == 'POST' and 'valeur_achat' in request.form else ('%.2f'|format(bien.get('valeur_achat')|cents_to_euros) if bien and bien.get('valeur_achat') is not none else '') }}"
+                       placeholder="ex: 150000">
+                <div class="form-text">Prix acquisition (base rentabilité)</div>
+              </div>
+              <div class="col-md-4">
+                <label for="taxe_fonciere" class="form-label fw-semibold">Taxe foncière annuelle, hors TEOM (€)</label>
+                
+                <input id="taxe_fonciere" type="number" name="taxe_fonciere" class="form-control" step="0.01" min="0"
+                       value="{{ request.form.get('taxe_fonciere', '') if request.method == 'POST' and 'taxe_fonciere' in request.form else ('%.2f'|format(bien.get('taxe_fonciere')|cents_to_euros) if bien and bien.get('taxe_fonciere') is not none else '') }}">
+              </div>
+              <div class="col-md-4">
+                <label for="assurance_annuelle" class="form-label fw-semibold">Assurance annuelle (€)</label>
+                
+                <input id="assurance_annuelle" type="number" name="assurance_annuelle" class="form-control" step="0.01" min="0"
+                       value="{{ request.form.get('assurance_annuelle', '') if request.method == 'POST' and 'assurance_annuelle' in request.form else ('%.2f'|format(bien.get('assurance_annuelle')|cents_to_euros) if bien and bien.get('assurance_annuelle') is not none else '') }}">
+                <div class="form-text">PNO / multirisque</div>
+              </div>
+              <div class="col-md-4">
+                <label for="frais_gestion_pct" class="form-label fw-semibold">Frais de gestion (%)</label>
+                <input id="frais_gestion_pct" type="number" name="frais_gestion_pct" class="form-control" step="0.1" min="0" max="20"
+                       value="{{ (bien['frais_gestion_pct'] if bien['frais_gestion_pct'] is not none else '') if bien else '0' }}"
+                       placeholder="ex: 8">
+                <div class="form-text">% des loyers HC (agence, etc.)</div>
+              </div>
+              <div class="col-md-4">
+                <label for="interet_emprunt" class="form-label fw-semibold">Intérêts emprunt annuels (€)</label>
+                
+                <input id="interet_emprunt" type="number" name="interet_emprunt" class="form-control" step="0.01" min="0"
+                       value="{{ request.form.get('interet_emprunt', '') if request.method == 'POST' and 'interet_emprunt' in request.form else ('%.2f'|format(bien.get('interet_emprunt')|cents_to_euros) if bien and bien.get('interet_emprunt') is not none else '') }}">
+                <div class="form-text">Déductible si régime réel</div>
+              </div>
+              <div class="col-md-4">
+                <label for="date_acquisition" class="form-label fw-semibold">Date d'acquisition</label>
+                <input id="date_acquisition" type="date" name="date_acquisition" class="form-control"
+                       value="{{ bien['date_acquisition'] if bien and bien.get('date_acquisition') else '' }}">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="bloc-gli">
+        <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-gli"
+             aria-expanded="false" aria-controls="collapse-gli" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-umbrella me-2"></i>Garantie Loyers Impayés (GLI)
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-gli">0/2</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-gli" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-12">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="gli_active"
+                         id="gli_active" value="1"
+                         {% if bien and bien.get('gli_active') %}checked{% endif %}>
+                  <label class="form-check-label" for="gli_active">
+                    GLI souscrite pour ce bien
+                  </label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <label for="gli_assureur" class="form-label fw-semibold">Assureur GLI</label>
+                <input id="gli_assureur" type="text" name="gli_assureur" class="form-control"
+                       value="{{ bien['gli_assureur'] if bien and bien['gli_assureur'] is not none else '' }}"
+                       placeholder="Ex : Visale, Garantme, Galian…">
+              </div>
+              <div class="col-md-4">
+                <label for="gli_numero_contrat" class="form-label fw-semibold">Numéro de contrat GLI</label>
+                <input id="gli_numero_contrat" type="text" name="gli_numero_contrat" class="form-control"
+                       value="{{ bien['gli_numero_contrat'] if bien and bien['gli_numero_contrat'] is not none else '' }}"
+                       placeholder="Référence contrat">
+              </div>
+              <div class="col-md-4">
+                <label for="gli_prime_annuelle" class="form-label fw-semibold">Prime annuelle GLI (€)</label>
+                
+                <input type="number" name="gli_prime_annuelle" id="gli_prime_annuelle"
+                       class="form-control" step="0.01" min="0"
+                       value="{{ request.form.get('gli_prime_annuelle', '') if request.method == 'POST' and 'gli_prime_annuelle' in request.form else ('%.2f'|format(bien.get('gli_prime_annuelle')|cents_to_euros) if bien and bien.get('gli_prime_annuelle') is not none else '') }}"
+                       placeholder="0.00">
+              </div>
+              <div class="col-md-4">
+                <label for="gli_date_echeance" class="form-label fw-semibold">Date d'échéance GLI</label>
+                <input type="date" name="gli_date_echeance" id="gli_date_echeance"
+                       class="form-control"
+                       value="{{ bien['gli_date_echeance'] if bien and bien['gli_date_echeance'] is not none else '' }}">
+                <div class="form-text">Rappel automatique 60 jours avant expiration</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="bloc-gestion-deleguee">
+        <div class="card-header text-white d-flex align-items-center justify-content-between py-2"
+             style="background-color:#6f42c1; cursor:pointer"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-gestion-deleguee"
+             aria-expanded="false" aria-controls="collapse-gestion-deleguee">
+          <span class="fw-semibold"><i class="bi bi-building-gear me-2"></i>Gestion déléguée
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-gestion-deleguee">0/10</span>
+            <span class="badge bg-white text-dark fw-normal ms-2" id="badge-mode-gestion">
+              {% if bien and bien.get('gestion_deleguee') %}Délégué{% else %}Direct{% endif %}
+            </span>
+          </span>
+          <div class="form-check form-switch mb-0" onclick="event.stopPropagation()">
+            <input class="form-check-input" type="checkbox" name="gestion_deleguee"
+                   id="gestion_deleguee" value="1"
+                   {% if bien and bien.get('gestion_deleguee') %}checked{% endif %}
+                   onchange="appliquerGestionDeleguee()">
+            <label class="form-check-label text-white small" for="gestion_deleguee">Activée</label>
+          </div>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-gestion-deleguee" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            {% set mode_gestion_bien = 'Gestion déléguée' if bien and bien.get('gestion_deleguee') else 'Gestion directe' %}
+            <div class="alert alert-light border d-flex flex-wrap align-items-start gap-2 mb-3">
+              <span class="badge {% if bien and bien.get('gestion_deleguee') %}bg-primary{% else %}bg-secondary{% endif %}">
+                {{ mode_gestion_bien }}
+              </span>
+              <div class="small">
+                <strong>Gestion directe :</strong> le loyer locataire, les impayés, les avis et la quittance générée restent suivis dans les flux.
+                <br><strong>Gestion déléguée :</strong> les flux locataire automatiques, impayés et avis ne pilotent plus ce bien ; suivre les CRG, versements gestionnaire et quittances importées.
+              </div>
+            </div>
+            <div class="form-check form-switch mb-3">
+              <input class="form-check-input" type="checkbox" name="dispense_locataire_actif"
+                     id="dispense_locataire_actif" value="1"
+                     {% if bien and bien.get('dispense_locataire_actif') %}checked{% endif %}>
+              <label class="form-check-label fw-semibold" for="dispense_locataire_actif">
+                Suivi paiements uniquement, sans locataire actif attendu
+              </label>
+              <div class="form-text">
+                Pour les contrats particuliers : le bien peut rester loue sans generer d'action bloquante de rattachement locataire.
+              </div>
+            </div>
+            <div id="section-gestionnaire" class="card mb-3" style="display:none">
+              <div class="card-header bg-primary bg-opacity-10 text-primary">
+                <h6 class="mb-0"><i class="bi bi-person-badge me-2"></i>Gestionnaire / Exploitant — champs de gestion déléguée</h6>
+              </div>
+              <div class="card-body">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label for="gestionnaire_nom" class="form-label fw-semibold">Raison sociale / Nom <span id="gestionnaire_nom_required" class="text-danger d-none">*</span></label>
+                    <input type="text" name="gestionnaire_nom" class="form-control" id="gestionnaire_nom"
+                           value="{{ bien['gestionnaire_nom'] if bien and bien['gestionnaire_nom'] is not none else '' }}"
+                           placeholder="Ex : Exploitant A, Exploitant B, Syndifictif…">
+                    <div class="form-text">Devient obligatoire uniquement si la gestion deleguee est activee.</div>
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_siret" class="form-label fw-semibold">SIRET</label>
+                    <input id="gestionnaire_siret" type="text" name="gestionnaire_siret" class="form-control"
+                           value="{{ bien['gestionnaire_siret'] if bien and bien['gestionnaire_siret'] is not none else '' }}"
+                           maxlength="14" pattern="\d{14}" placeholder="14 chiffres">
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_type_mandat" class="form-label fw-semibold">Type de mandat</label>
+                    <select id="gestionnaire_type_mandat" name="gestionnaire_type_mandat" class="form-select">
+                      {{ options_choix(choix['gestionnaire_type_mandat']) }}
+                    </select>
+                  </div>
+                </div>
+                <div class="row g-3 mt-1">
+                  <div class="col-md-6">
+                    <label for="gestionnaire_adresse" class="form-label fw-semibold">Adresse postale</label>
+                    <input id="gestionnaire_adresse" type="text" name="gestionnaire_adresse" class="form-control"
+                           value="{{ bien['gestionnaire_adresse'] if bien and bien['gestionnaire_adresse'] is not none else '' }}">
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_telephone" class="form-label fw-semibold">Téléphone</label>
+                    <input id="gestionnaire_telephone" type="tel" name="gestionnaire_telephone" class="form-control"
+                           value="{{ bien['gestionnaire_telephone'] if bien and bien['gestionnaire_telephone'] is not none else '' }}">
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_email" class="form-label fw-semibold">Email</label>
+                    <input id="gestionnaire_email" type="email" name="gestionnaire_email" class="form-control"
+                           value="{{ bien['gestionnaire_email'] if bien and bien['gestionnaire_email'] is not none else '' }}">
+                  </div>
+                </div>
+                <div class="row g-3 mt-1">
+                  <div class="col-md-3">
+                    <label for="gestionnaire_date_debut" class="form-label fw-semibold">Date début mandat</label>
+                    <input id="gestionnaire_date_debut" type="date" name="gestionnaire_date_debut" class="form-control"
+                           value="{{ bien['gestionnaire_date_debut'] if bien and bien['gestionnaire_date_debut'] is not none else '' }}">
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_date_fin" class="form-label fw-semibold">Date fin mandat</label>
+                    <input id="gestionnaire_date_fin" type="date" name="gestionnaire_date_fin" class="form-control"
+                           value="{{ bien['gestionnaire_date_fin'] if bien and bien['gestionnaire_date_fin'] is not none else '' }}">
+                    <small class="text-muted">Alerte 90 jours avant expiration</small>
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_commission_pct" class="form-label fw-semibold">Commission (%)</label>
+                    <input type="number" name="gestionnaire_commission_pct" id="gestionnaire_commission_pct"
+                           class="form-control" step="0.1" min="0" max="100"
+                           value="{{ request.form.get('gestionnaire_commission_pct', '') if request.method == 'POST' and 'gestionnaire_commission_pct' in request.form else ('%.1f'|format(bien['gestionnaire_commission_pct']) if bien and bien.get('gestionnaire_commission_pct') else '') }}"
+                           placeholder="Ex : 8.5">
+                  </div>
+                  <div class="col-md-3">
+                    <label for="gestionnaire_loyer_garanti" class="form-label fw-semibold">Loyer garanti (€/mois)</label>
+                    <input id="gestionnaire_loyer_garanti" type="number" name="gestionnaire_loyer_garanti" class="form-control"
+                           step="0.01" min="0"
+                           value="{{ request.form.get('gestionnaire_loyer_garanti', '') if request.method == 'POST' and 'gestionnaire_loyer_garanti' in request.form else ('%.2f'|format(bien['gestionnaire_loyer_garanti']|cents_to_euros) if bien and bien.get('gestionnaire_loyer_garanti') else '') }}"
+                           placeholder="Montant versé par l'exploitant">
+                    <small class="text-muted">Loyer mensuel garanti par l'exploitant</small>
+                  </div>
+                </div>
+                <div class="row g-3 mt-1">
+                  <div class="col-md-12">
+                    <label for="gestionnaire_notes" class="form-label fw-semibold">Notes</label>
+                    <textarea id="gestionnaire_notes" name="gestionnaire_notes" class="form-control" rows="2"
+                              placeholder="Conditions particulières, clauses…">{{ bien['gestionnaire_notes'] if bien and bien['gestionnaire_notes'] is not none else '' }}</textarea>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      <div class="card mb-3 accordion-item" id="accordion-tva">
+        {% if tva_societes_is %}<span id="tva_societes_is" class="d-none" data-societes='{{ tva_societes_is|tojson }}'></span>{% endif %}
+        
+        <div id="bloc_tva_lmnp" class="d-none">
+          <div class="card-header bg-danger text-white d-flex align-items-center justify-content-between py-2"
+               role="button" data-bs-toggle="collapse" data-bs-target="#collapse-tva"
+               aria-expanded="false" aria-controls="collapse-tva" style="cursor:pointer">
+            <span class="fw-semibold"><i class="bi bi-receipt me-2"></i>TVA LMNP (para-hôtellerie)
+              <span class="badge bg-white text-dark fw-normal ms-2" id="badge-tva">0/1</span>
+            </span>
+            <i class="bi bi-chevron-down"></i>
+          </div>
+          <div id="collapse-tva" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+            <div class="card-body">
+              <div id="tva_is_entete" class="fw-semibold mb-2 d-none">TVA des loyers — société à l'IS</div>
+              
+              <div class="row g-3">
+                <div class="col-md-7" id="col_type_activite_lmnp">
+                  <label for="type_activite_lmnp" class="form-label fw-semibold">Type d'activité LMNP assujettie à la TVA
+                    <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip"
+                       title="Para-hôtellerie (3/4 services) et résidences de tourisme classées sont assujetties à la TVA. Laisser vide pour un LMNP classique sans TVA."></i>
+                  </label>
+                  <select name="type_activite_lmnp" class="form-select" id="type_activite_lmnp"
+                          onchange="onTypeActiviteLmnpChange()">
+                    {{ options_choix(choix['type_activite_lmnp']) }}
+                  </select>
+                </div>
+                <div class="col-md-3" id="bloc_taux_tva">
+                  <label for="taux_tva" class="form-label fw-semibold">Taux de TVA (%)</label>
+                  <input type="number" name="taux_tva" id="taux_tva" class="form-control"
+                         step="0.1" min="0" max="100"
+                         value="{{ bien['taux_tva'] if bien and bien.get('taux_tva') else '' }}"
+                         placeholder="Ex: 10" oninput="onTypeActiviteLmnpChange()">
+                  <small class="text-muted" id="taux_tva_aide" data-testid="taux-tva-aide">Le logiciel ne remplit pas le taux : saisissez celui de votre bail ou de vos factures.</small>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                  <span id="tva_badge" class="badge fs-6 py-2 px-3 bg-warning text-dark d-none"></span>
+                </div>
+              </div>
+              {% if tva_nature_loyer_visible %}
+              <div class="row g-3 mt-1" id="bloc_tva_nature_loyer">
+                <div class="col-md-7">
+                  <label for="tva_nature_loyer" class="form-label fw-semibold">Loyers saisis dans le logiciel</label>
+                  <select name="tva_nature_loyer" id="tva_nature_loyer" class="form-select">
+                    {% for valeur_nature, libelle_nature in tva_nature_loyer_options %}
+                    <option value="{{ valeur_nature }}"{% if valeur_nature == tva_nature_loyer_actuelle %} selected{% endif %}>{{ libelle_nature }}</option>
+                    {% endfor %}
+                  </select>
+                  {% if tva_nature_loyer_hors_liste is not none %}
+                  <div class="form-text text-danger" id="tva_nature_loyer_hors_liste" data-testid="tva-nature-hors-liste" role="alert">La valeur enregistrée pour ce bien (« {{ tva_nature_loyer_hors_liste }} ») n'est pas reconnue : la TVA de ce bien reste « à renseigner » tant qu'un choix de la liste n'est pas fait.</div>
+                  {% endif %}
+                  <div class="form-text" id="tva_nature_loyer_aide">Décrit le loyer saisi sur les appels de ce bien. Les encaissements sont les sommes réellement reçues, TVA comprise si le preneur l'a payée. Rien n'est choisi à votre place.</div>
+                  {% if tva_nature_regime == 'LMNP' and tva_documents_ajoutent_tva %}
+                  <div class="form-text" id="tva_nature_loyer_conseil" data-testid="tva-nature-conseil">Selon la fiche enregistrée, les avis d'échéance et les quittances de ce bien ajoutent la TVA au loyer saisi. Loyer saisi sans la TVA : choisissez « hors taxe ». Loyer saisi TVA comprise : choisissez « TVA comprise » et vérifiez vos avis et quittances avant envoi, ils ajoutent encore la TVA.</div>
+                  {% elif tva_nature_regime == 'LMNP' %}
+                  <div class="form-text" id="tva_nature_loyer_conseil" data-testid="tva-nature-conseil">Selon la fiche enregistrée, les avis d'échéance et les quittances de ce bien n'ajoutent pas la TVA tant que la fiche ne porte pas à la fois un type d'activité et un taux de TVA supérieur à zéro : la TVA calculée par la carte n'y figure pas. Loyer saisi sans la TVA : choisissez « hors taxe » ; loyer saisi TVA comprise : choisissez « TVA comprise ».</div>
+                  {% else %}
+                  <div class="form-text" id="tva_nature_loyer_conseil" data-testid="tva-nature-conseil">Si votre preneur paie la TVA : saisissez son loyer hors taxe (par exemple 1 000 €, et non 1 100 €), puis choisissez « Hors taxe ». Les avis d'échéance et les quittances ajoutent la TVA, au taux saisi sur cette fiche.</div>
+                  {% endif %}
+                </div>
+              </div>
+              {% endif %}
+              <div class="form-text mt-1" id="txt_tva_lmnp">
+                La TVA sera affichée sur les quittances et avis d'échéance.
+                Le numéro de TVA de l'entité est requis pour les documents légaux.
+              </div>
+              <div class="form-text mt-1 d-none" id="txt_tva_is">Taux et loyers saisis servent à la carte « TVA collectée » de la synthèse fiscale, ainsi qu'aux avis d'échéance et aux quittances des biens taxés.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      
+      
+      
+      {% if bien and bien['id_bien'] %}
+      <div class="card mb-3 accordion-item" id="accordion-gestionnaire">
+        <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-gestionnaire"
+             aria-expanded="false" aria-controls="collapse-gestionnaire" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-building-check me-2"></i>Gestionnaire
+            {% if gestionnaire_actuel %}
+              <span class="badge bg-success ms-2">{{ gestionnaire_actuel['nom'] }}</span>
+            {% else %}
+              <span class="badge bg-secondary ms-2">Aucun</span>
+            {% endif %}
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-gestionnaire" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            {% if gestionnaire_actuel %}
+              
+              <div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+                <div>
+                  <strong>{{ gestionnaire_actuel['nom'] }}</strong>
+                  {% if gestionnaire_actuel['statut'] == 'Actif' %}
+                    <span class="badge bg-success ms-1">Actif</span>
+                  {% endif %}
+                  <div class="text-muted small mt-1">
+                    Mandat depuis le {{ gestionnaire_actuel['date_debut_mandat'] or '—' }}
+                    — {{ gestionnaire_actuel['type_mandat'] or 'gestion locative' }}
+                  </div>
+                </div>
+                <div class="ms-auto d-flex gap-2">
+                  <a href="{{ url_for('gestionnaires.gestionnaire_detail', id_gestionnaire=gestionnaire_actuel['id_gestionnaire']) }}"
+                     class="btn btn-sm btn-outline-info">
+                    <i class="bi bi-eye me-1"></i>Voir la fiche
+                  </a>
+                    <button type="submit" form="formBienGestionnaireDelier" class="btn btn-sm btn-outline-warning">
+                      <i class="bi bi-x-circle me-1"></i>Résilier le mandat
+                    </button>
+                </div>
+              </div>
+            {% else %}
+              
+              <p class="text-muted small mb-3">Aucun gestionnaire mandaté sur ce bien.</p>
+              <div class="alert alert-warning py-2 small" role="alert" data-testid="avertissement-mandat-gestionnaire">
+                Utilisez la vraie date de début du nouveau mandat. Un mandat existant pour ce bien, ce même gestionnaire et cette même date de début sera conservé, et la création refusée.
+                Si un autre gestionnaire est déjà en cours, il ne sera pas résilié automatiquement&nbsp;: les deux mandats resteront ouverts.
+                La date de début la plus récente guide le gestionnaire actuel et le préremplissage des régularisations.
+                À dates égales, aucune priorité n'est définie&nbsp;: vérifiez le gestionnaire présélectionné.
+              </div>
+              <div>
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-4">
+                    <label for="id_gestionnaire" class="form-label fw-semibold mb-1">Gestionnaire <span class="text-danger">*</span></label>
+                    <select id="id_gestionnaire" name="id_gestionnaire" form="formBienGestionnaireLier" class="form-select form-select-sm" required>
+                      <option value="">— Sélectionner —</option>
+                      {% for g in gestionnaires_actifs %}
+                        <option value="{{ g['id_gestionnaire'] }}">{{ g['nom'] }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold mb-1">Date début <span class="text-danger">*</span></label>
+                    <input type="date" name="date_debut_mandat" form="formBienGestionnaireLier" class="form-control form-control-sm"
+                           min="{{ plancher_date() }}" required>
+                  </div>
+                  <div class="col-md-3">
+                    <label for="type_mandat" class="form-label fw-semibold mb-1">Type mandat</label>
+                    <select id="type_mandat" name="type_mandat" form="formBienGestionnaireLier" class="form-select form-select-sm">
+                      <option value="gestion_locative">Gestion locative</option>
+                      <option value="recouvrement">Recouvrement</option>
+                      <option value="autre">Autre</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2">
+                    <button type="submit" form="formBienGestionnaireLier" class="btn btn-sm btn-primary w-100">
+                      <i class="bi bi-link-45deg me-1"></i>Mandater
+                    </button>
+                  </div>
+                </div>
+              </div>
+            {% endif %}
+            <div class="mt-2">
+              <a href="{{ url_for('gestionnaires.gestionnaires_ajouter', retour='biens_form', id_bien=bien['id_bien']) }}"
+                 class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-plus-circle me-1"></i>Ajouter un gestionnaire
+              </a>
+              <a href="{{ url_for('gestionnaires.gestionnaires_liste') }}"
+                 class="btn btn-sm btn-outline-secondary ms-1">
+                <i class="bi bi-list-ul me-1"></i>Tous les gestionnaires
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      
+      
+      
+      {% if bien and bien['id_bien'] %}
+      <div class="card mb-3 accordion-item" id="accordion-syndic">
+        <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-syndic"
+             aria-expanded="false" aria-controls="collapse-syndic" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-buildings me-2"></i>Syndic
+            {% if syndic_actuel %}
+              <span class="badge bg-success ms-2">{{ syndic_actuel['nom'] }}</span>
+            {% else %}
+              <span class="badge bg-secondary ms-2">Aucun</span>
+            {% endif %}
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-syndic" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body">
+            {% if syndic_actuel %}
+              
+              <div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+                <div>
+                  <strong>{{ syndic_actuel['nom'] }}</strong>
+                  {% if syndic_actuel['statut'] == 'Actif' %}
+                    <span class="badge bg-success ms-1">Actif</span>
+                  {% endif %}
+                  <div class="text-muted small mt-1">
+                    Mandat depuis le {{ syndic_actuel['date_debut'] or '—' }}
+                  </div>
+                </div>
+                <div class="ms-auto d-flex gap-2">
+                  <a href="{{ url_for('syndics.syndic_detail', id_syndic=syndic_actuel['id_syndic']) }}"
+                     class="btn btn-sm btn-outline-info">
+                    <i class="bi bi-eye me-1"></i>Voir la fiche
+                  </a>
+                    <button type="submit" form="formBienSyndicDelier" class="btn btn-sm btn-outline-warning">
+                      <i class="bi bi-x-circle me-1"></i>Resilier le mandat
+                    </button>
+                </div>
+              </div>
+            {% else %}
+              
+              <p class="text-muted small mb-3">Aucun syndic rattache a ce bien.</p>
+              <div class="alert alert-warning py-2 small" role="alert" data-testid="avertissement-mandat-syndic">
+                Utilisez la vraie date de début du nouveau mandat. Un mandat existant pour ce bien, ce même syndic et cette même date de début sera conservé, et la création refusée.
+                Si un autre syndic est déjà en cours, il ne sera pas résilié automatiquement&nbsp;: les deux mandats resteront ouverts.
+                La date de début la plus récente guide le syndic actuel et le préremplissage des régularisations.
+                À dates égales, aucune priorité n'est définie&nbsp;: vérifiez le syndic présélectionné.
+              </div>
+              <div>
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-4">
+                    <label for="id_syndic" class="form-label fw-semibold mb-1">Syndic <span class="text-danger">*</span></label>
+                    <select id="id_syndic" name="id_syndic" form="formBienSyndicLier" class="form-select form-select-sm" required>
+                      <option value="">— Selectionner —</option>
+                      {% for sy in syndics_actifs %}
+                        <option value="{{ sy['id_syndic'] }}">{{ sy['nom'] }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold mb-1">Date debut <span class="text-danger">*</span></label>
+                    <input type="date" name="date_debut" form="formBienSyndicLier" class="form-control form-control-sm"
+                           min="{{ plancher_date() }}" required>
+                  </div>
+                  <div class="col-md-3">
+                    <label for="notes_mandat" class="form-label fw-semibold mb-1">Notes</label>
+                    <input id="notes_mandat" type="text" name="notes_mandat" form="formBienSyndicLier" class="form-control form-control-sm"
+                           placeholder="Ex : Lot 1 + 2 villa des Exemples" maxlength="200">
+                  </div>
+                  <div class="col-md-2">
+                    <button type="submit" form="formBienSyndicLier" class="btn btn-sm btn-primary w-100">
+                      <i class="bi bi-link-45deg me-1"></i>Mandater
+                    </button>
+                  </div>
+                </div>
+              </div>
+            {% endif %}
+            <div class="mt-2">
+              <a href="{{ url_for('syndics.syndics_ajouter', retour='biens_form', id_bien=bien['id_bien']) }}"
+                 class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-plus-circle me-1"></i>Creer un nouveau syndic
+              </a>
+              <a href="{{ url_for('syndics.syndics_liste') }}"
+                 class="btn btn-sm btn-outline-secondary ms-1">
+                <i class="bi bi-list-ul me-1"></i>Tous les syndics
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      
+      
+      
+      {% if bien and bien['id_bien'] %}
+      <div class="card mb-3 accordion-item" id="accordion-regularisations">
+        <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-regularisations"
+             aria-expanded="false" aria-controls="collapse-regularisations" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-calculator me-2"></i>Régularisations de charges
+            <span class="badge bg-secondary ms-2">{{ regularisations_bien|length if regularisations_bien else 0 }}</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-regularisations" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body p-0">
+            {% if regularisations_bien %}
+            <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+              <thead class="table-light">
+                <tr>
+                  <th>Locataire</th>
+                  <th>Année</th>
+                  <th>Charges appelées</th>
+                  <th>Charges réelles</th>
+                  <th>Écart</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for r in regularisations_bien %}
+                <tr>
+                  <td>
+                    <a href="{{ url_for('locataires.locataires_modifier', id_locataire=r['id_locataire']) }}" class="text-decoration-none">
+                      {{ r['locataire_nom'] or '—' }}
+                    </a>
+                  </td>
+                  <td>{{ r['annee'] or '—' }}</td>
+                  <td class="text-muted small">{{ (r['charges_appelees'] / 100)|round(2) }} €</td>
+                  <td class="text-muted small">{{ (r['charges_reelles'] / 100)|round(2) }} €</td>
+                  
+                  <td class="{% if r['ecart'] > 0 %}text-danger{% elif r['ecart'] < 0 %}text-success{% endif %} fw-semibold small">
+                    {{ r['ecart']|montant_fr }}
+                  </td>
+                  <td>
+                    <span class="badge {% if r['statut'] == 'Soldée' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                      {{ r['statut'] or '—' }}
+                    </span>
+                  </td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            {% else %}
+            <div class="text-center text-muted py-3 small">
+              <i class="bi bi-calculator fs-3 d-block mb-2"></i>
+              Aucune régularisation de charges enregistrée pour ce bien.
+            </div>
+            {% endif %}
+            <div class="p-2 border-top">
+              <a href="{{ url_for('locatif.regularisation_liste') }}"
+                 class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-list-ul me-1"></i>Toutes les régularisations
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      {% set contrats_fournisseurs_bien = get_contrats_fournisseurs_bien(bien['id_bien']) if get_contrats_fournisseurs_bien is defined else [] %}
+      <div class="card mb-3 accordion-item" id="accordion-contrats-fournisseurs">
+        <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2"
+             role="button" data-bs-toggle="collapse" data-bs-target="#collapse-contrats-fournisseurs"
+             aria-expanded="false" aria-controls="collapse-contrats-fournisseurs" style="cursor:pointer">
+          <span class="fw-semibold"><i class="bi bi-tools me-2"></i>Contrats fournisseurs
+            <span class="badge bg-secondary ms-2">{{ contrats_fournisseurs_bien|length if contrats_fournisseurs_bien else 0 }}</span>
+          </span>
+          <i class="bi bi-chevron-down"></i>
+        </div>
+        <div id="collapse-contrats-fournisseurs" class="collapse{% if carte_interne and request.method == 'POST' %} show{% endif %}">
+          <div class="card-body p-0">
+            {% if contrats_fournisseurs_bien %}
+            <ul class="list-group list-group-flush">
+              {% for c in contrats_fournisseurs_bien %}
+                <li class="list-group-item small">
+                  {{ c['objet'] or '—' }} — {{ c['fournisseur_nom'] or '—' }}
+                  · échéance {{ (c['date_echeance'][8:10] ~ '/' ~ c['date_echeance'][5:7] ~ '/' ~ c['date_echeance'][0:4]) if c['date_echeance'] else '—' }}
+                  · préavis {{ c['preavis_jours'] or 0 }} j
+                </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <div class="text-center text-muted py-3 small">
+              <i class="bi bi-tools fs-3 d-block mb-2"></i>
+              Aucun contrat fournisseur enregistré pour ce bien.
+            </div>
+            {% endif %}
+            <div class="p-2 border-top">
+              <a href="{{ url_for('fournisseurs.fournisseurs_liste') }}"
+                 class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-list-ul me-1"></i>Écran des fournisseurs
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+    </div>
+
+    
+    
+    
+    
+    
+    {% if bien and bien['id_bien'] %}
+      {% with id_bien=bien['id_bien'],
+              alertes_bien=alertes_bien,
+              alertes_bien_par_categorie=alertes_bien_par_categorie,
+              alertes_bien_stats=alertes_bien_stats,
+              categories_alertes=categories_alertes %}
+        {% include '_alertes_bien_tab.html' %}
+      {% endwith %}
+    {% endif %}
+
+    <div class="d-flex gap-2 flex-wrap mt-3 form-sticky-actions ux-form-actions">
+      <button type="submit" form="formBienEdit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ action }}</button>
+      <a href="{{ nav_retour_url or (g.retour_carte.url if g.retour_carte else url_for('biens_liste')) }}" class="btn btn-outline-secondary">Annuler</a>
+    </div>
+    {% if bien and bien['id_bien'] %}
+    <div class="d-flex gap-2 flex-wrap mt-2 mb-3">
+      <a href="{{ nav_url('biens.bien_photos', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-success">
+        <i class="bi bi-images me-1"></i>Galerie photos
+      </a>
+      <a href="{{ nav_url('biens.bien_entretien', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-info">
+        <i class="bi bi-wrench me-1"></i>Carnet d'entretien
+      </a>
+      <a href="{{ url_for('edl.edl_liste', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-primary">
+        <i class="bi bi-clipboard-check me-1"></i>États des lieux
+      </a>
+      
+      <a href="{{ nav_url('biens.bien_checklist_documents', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-warning" title="Checklist des documents obligatoires (DPE, ERP, plomb, amiante, etc.)">
+        <i class="bi bi-card-checklist me-1"></i>Checklist documents obligatoires
+      </a>
+      
+      
+      <a href="{{ nav_url('biens.bien_reprise_direct', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-primary" title="Preparer une reprise en gestion directe sans automatisation">
+        <i class="bi bi-signpost-split me-1"></i>Reprise en direct
+      </a>
+      <a href="{{ url_for('comptabilite.vue_bien', id_bien=bien['id_bien'], annee=(now.year if now else 2026)) }}"
+         class="btn btn-outline-success" title="Voir la comptabilité détaillée de ce bien (revenus, charges, régul, documents, flux, solde)">
+        <i class="bi bi-calculator me-1"></i>Voir comptabilité de ce bien
+      </a>
+      
+      <a href="{{ nav_url('biens.bien_timeline', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-dark" title="Frise chronologique du bien">
+        <i class="bi bi-clock-history me-1"></i>Timeline
+      </a>
+      <a href="{{ url_for('biens.bien_exporter_dossier', id_bien=bien['id_bien']) }}"
+         class="btn btn-outline-primary" title="Télécharger un ZIP complet du dossier">
+        <i class="bi bi-archive me-1"></i>Exporter le dossier
+      </a>
+    </div>
+    {% endif %}
+  </form>
+
+  
+  {% if bien and bien['id_bien'] %}
+    {% if gestionnaire_actuel %}
+    {% set carte_cle = 'mandat:gestionnaire:delier:' ~ bien.id_bien ~ ':' ~ gestionnaire_actuel.id_gestionnaire ~ ':' ~ (gestionnaire_actuel.date_debut_mandat or '') %}
+<form id="formBienGestionnaireDelier" method="post"
+          action="{{ url_for('gestionnaires.biens_gestionnaires_delier', id_bien=bien['id_bien'], id_gestionnaire=gestionnaire_actuel['id_gestionnaire']) }}"
+          onsubmit="return confirm('Résilier le mandat avec ce gestionnaire ?')" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="date_debut_mandat" value="{{ gestionnaire_actuel['date_debut_mandat'] }}">
+    </form>
+    {% else %}
+    {% set carte_cle = 'mandat:gestionnaire:lier:' ~ bien.id_bien %}
+<form id="formBienGestionnaireLier" method="post"
+          action="{{ url_for('gestionnaires.biens_gestionnaires_lier', id_bien=bien['id_bien']) }}" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    </form>
+    {% endif %}
+    {% if syndic_actuel %}
+    {% set carte_cle = 'mandat:syndic:delier:' ~ bien.id_bien ~ ':' ~ syndic_actuel.id_syndic ~ ':' ~ (syndic_actuel.date_debut or '') %}
+<form id="formBienSyndicDelier" method="post"
+          action="{{ url_for('syndics.biens_syndics_delier', id_bien=bien['id_bien'], id_syndic=syndic_actuel['id_syndic']) }}"
+          onsubmit="return confirm('Resilier le mandat avec ce syndic ?')" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="date_debut" value="{{ syndic_actuel['date_debut'] }}">
+    </form>
+    {% else %}
+    {% set carte_cle = 'mandat:syndic:lier:' ~ bien.id_bien %}
+<form id="formBienSyndicLier" method="post"
+          action="{{ url_for('syndics.biens_syndics_lier', id_bien=bien['id_bien']) }}" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    </form>
+    {% endif %}
+  {% endif %}
+
+  
+    
+    
+    
+    
+    
+    
+    {% if bien and bien['id_bien'] %}
+      {% with documents_niveau3=documents_niveau3,
+              contexte_entite='bien',
+              id_entite=bien['id_bien'],
+              nb_direct=nb_direct,
+              nb_multi=nb_multi,
+              locataires_du_bien=locataires_du_bien,
+              documents_orphelins=documents_orphelins,
+              completude_bien=completude_bien,
+              retour_url=url_for('biens_modifier', id_bien=bien['id_bien']) %}
+        {% include '_documents_niveau3_tab.html' %}
+      {% endwith %}
+    {% endif %}
+
+
+  
+  {% if bien %}
+  {% with widget_type_entite='bien', widget_id_entite=bien['id_bien'],
+          widget_docs=get_documents('bien', bien['id_bien']) %}
+  {% include '_documents_widget.html' %}
+  {% endwith %}
+  <div class="mt-2">
+  {% with widget_type_entite='regularisation', widget_id_entite=bien['id_bien'],
+          widget_docs=get_documents('regularisation', bien['id_bien']) %}
+  {% include '_documents_widget.html' %}
+  {% endwith %}
+  </div>
+  {% endif %}
+</div>
+
+<style>
+/* Style commun pour les chevrons accordion bien */
+.accordion-item .card-header .bi-chevron-down {
+  transition: transform 0.2s ease;
+}
+.accordion-item .card-header[aria-expanded="true"] .bi-chevron-down {
+  transform: rotate(180deg);
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  var selectOverride = document.querySelector('select[name="mode_suivi_override"]');
+  var selectSociete = document.getElementById('select_societe');
+  var impacts = {{ mode_suivi_impacts|tojson|safe }};
+  var parMode = {};
+  impacts.forEach(function(impact) {
+    parMode[impact.mode] = impact;
+  });
+
+  function remplirListe(id, lignes) {
+    var liste = document.getElementById(id);
+    if (!liste) return;
+    liste.innerHTML = '';
+    (lignes || []).forEach(function(texte) {
+      var item = document.createElement('li');
+      item.textContent = texte;
+      liste.appendChild(item);
+    });
+  }
+
+  function societeSelectionnee() {
+    if (!selectSociete || selectSociete.selectedIndex < 0) return null;
+    return selectSociete.options[selectSociete.selectedIndex];
+  }
+
+  function actualiserPreviewModeBien() {
+    var override = selectOverride ? selectOverride.value : '';
+    var optionSociete = societeSelectionnee();
+    var modeSociete = optionSociete ? (optionSociete.dataset.modeSuivi || 'suivi_complet') : 'suivi_complet';
+    var labelSociete = optionSociete ? (optionSociete.dataset.modeSuiviLabel || 'Suivi complet bailleur') : '';
+    var modeEffectif = override || modeSociete;
+    var impact = parMode[modeEffectif] || impacts[0];
+    if (!impact) return;
+
+    var label = document.getElementById('mode-suivi-bien-label');
+    var source = document.getElementById('mode-suivi-bien-source');
+    var resume = document.getElementById('mode-suivi-bien-resume');
+    var locatif = document.getElementById('mode-suivi-bien-locatif');
+    var banque = document.getElementById('mode-suivi-bien-banque');
+
+    if (label) label.textContent = impact.label;
+    if (source) {
+      source.textContent = override
+        ? 'Surcharge propre au bien'
+        : (labelSociete ? "Hérite de l'entité : " + labelSociete : "Hérite de l'entité à choisir");
+    }
+    if (resume) resume.textContent = impact.resume;
+    remplirListe('mode-suivi-bien-suivi', impact.suivi);
+    remplirListe('mode-suivi-bien-allege', impact.allege);
+    if (locatif) locatif.textContent = impact.locatif;
+    if (banque) banque.textContent = impact.cockpit_bancaire;
+  }
+
+  if (selectOverride) selectOverride.addEventListener('change', actualiserPreviewModeBien);
+  if (selectSociete) selectSociete.addEventListener('change', actualiserPreviewModeBien);
+  actualiserPreviewModeBien();
+});
+
+/* ── P5_03_C : Badge de progression par volet (pattern dynamique Locataire) ── */
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('#accordionBien .accordion-item').forEach(function(section) {
+    var inputs = section.querySelectorAll('input, select, textarea');
+    var badge = section.querySelector('.card-header .badge');
+    if (!badge) return;
+
+    function updateBadge() {
+      var filled = 0, total = 0;
+      inputs.forEach(function(input) {
+        if (input.type === 'hidden' || input.type === 'file' || input.type === 'checkbox') return;
+        total++;
+        if (input.value && input.value.trim() !== '') filled++;
+      });
+      badge.textContent = filled + '/' + total;
+      badge.className = 'badge fw-normal ms-2 ' +
+        (filled > 0 && filled === total
+          ? 'bg-success text-white'
+          : (filled > 0 ? 'bg-warning text-dark' : 'bg-white text-dark'));
+    }
+
+    inputs.forEach(function(input) {
+      input.addEventListener('change', updateBadge);
+      input.addEventListener('input', updateBadge);
+    });
+    updateBadge();
+  });
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+  var sectionsSynthese = [
+    { id: 'accordion-identification', collapse: 'collapse-identification', label: 'Identification & adresse' },
+    { id: 'accordion-caracteristiques', collapse: 'collapse-caracteristiques', label: 'Caracteristiques' },
+    { id: 'section-encadrement', collapse: 'collapse-encadrement', label: 'Encadrement des loyers' },
+    { id: 'accordion-financier', collapse: 'collapse-financier', label: 'Parametres financiers' },
+    { id: 'bloc-gli', collapse: 'collapse-gli', label: 'Garantie loyers impayes' },
+    { id: 'bloc-gestion-deleguee', collapse: 'collapse-gestion-deleguee', label: 'Gestion deleguee' },
+    { id: 'accordion-tva', collapse: 'collapse-tva', label: 'TVA LMNP' },
+    { id: 'accordion-gestionnaire', collapse: 'collapse-gestionnaire', label: 'Gestionnaire' },
+    { id: 'accordion-syndic', collapse: 'collapse-syndic', label: 'Syndic' },
+    { id: 'accordion-regularisations', collapse: 'collapse-regularisations', label: 'Regularisations' }
+  ];
+  var title = document.getElementById('bien-progress-title');
+  var count = document.getElementById('bien-progress-count');
+  var bar = document.getElementById('bien-progress-bar');
+  var detail = document.getElementById('bien-progress-detail');
+  var firstLink = document.getElementById('bien-first-incomplete-link');
+
+  function isVisible(el) {
+    if (!el) return false;
+    var current = el;
+    while (current && current !== document.body) {
+      var style = window.getComputedStyle(current);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      current = current.parentElement;
+    }
+    return true;
+  }
+
+  function lireBadge(section) {
+    var badge = section.querySelector('.card-header .badge');
+    if (!badge) return null;
+    var match = (badge.textContent || '').match(/(\d+)\s*\/\s*(\d+)/);
+    if (!match) return null;
+    return {
+      filled: parseInt(match[1], 10) || 0,
+      total: parseInt(match[2], 10) || 0
+    };
+  }
+
+  function ouvrirEtScroller(sectionInfo) {
+    var section = document.getElementById(sectionInfo.id);
+    var collapse = document.getElementById(sectionInfo.collapse);
+    if (collapse && typeof bootstrap !== 'undefined') {
+      bootstrap.Collapse.getOrCreateInstance(collapse, { toggle: false }).show();
+    } else if (collapse) {
+      collapse.classList.add('show');
+    }
+    if (section) {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function actualiserSyntheseBien() {
+    var filled = 0;
+    var total = 0;
+    var visibles = 0;
+    var premiereIncomplete = null;
+    sectionsSynthese.forEach(function(info) {
+      var section = document.getElementById(info.id);
+      if (!isVisible(section)) return;
+      var score = lireBadge(section);
+      if (!score || score.total === 0) return;
+      visibles++;
+      filled += score.filled;
+      total += score.total;
+      if (!premiereIncomplete && score.filled < score.total) {
+        premiereIncomplete = info;
+      }
+    });
+
+    var pct = total ? Math.round((filled / total) * 100) : 0;
+    if (bar) {
+      bar.style.width = pct + '%';
+      bar.className = 'progress-bar ' + (pct >= 80 ? 'bg-success' : (pct >= 45 ? 'bg-warning' : 'bg-primary'));
+    }
+    if (title) {
+      title.textContent = premiereIncomplete ? 'Fiche a completer' : 'Sections visibles completes';
+    }
+    if (count) {
+      count.textContent = total ? (pct + '% - ' + filled + '/' + total + ' champs visibles') : 'Aucun champ visible';
+    }
+    if (detail) {
+      detail.textContent = premiereIncomplete
+        ? 'Prochaine etape : ' + premiereIncomplete.label + '.'
+        : 'Les ' + visibles + ' sections visibles sont renseignees.';
+    }
+    if (firstLink) {
+      firstLink.disabled = !premiereIncomplete;
+      firstLink.dataset.sectionTarget = premiereIncomplete ? premiereIncomplete.id : '';
+      firstLink.dataset.collapseTarget = premiereIncomplete ? premiereIncomplete.collapse : '';
+      firstLink.dataset.sectionLabel = premiereIncomplete ? premiereIncomplete.label : '';
+    }
+  }
+
+  if (firstLink) {
+    firstLink.addEventListener('click', function() {
+      var targetId = firstLink.dataset.sectionTarget;
+      if (!targetId) return;
+      var info = sectionsSynthese.find(function(item) { return item.id === targetId; });
+      if (info) ouvrirEtScroller(info);
+    });
+  }
+  document.querySelectorAll('#accordionBien input, #accordionBien select, #accordionBien textarea').forEach(function(input) {
+    input.addEventListener('input', function() { window.setTimeout(actualiserSyntheseBien, 0); });
+    input.addEventListener('change', function() { window.setTimeout(actualiserSyntheseBien, 0); });
+  });
+  window.actualiserSyntheseBien = actualiserSyntheseBien;
+  window.setTimeout(actualiserSyntheseBien, 0);
+});
+
+/* ── P1_12 — Affichage conditionnel selon type_lot, regime_location, zone_tendue ── */
+document.addEventListener('DOMContentLoaded', function () {
+  var selTypeLot  = document.querySelector('select[name="type_lot"]');
+  var selRegime   = document.querySelector('select[name="regime_location"]');
+  var selIndice   = document.querySelector('select[name="indice_revision"]');
+  var secEncadr   = document.getElementById('section-encadrement');
+  /* Revue Fable 2026-07-12 (MINEUR creation_rapide) : la garde n'exige plus
+     selIndice — en création rapide (volet 1 seul), indice_revision n'existe
+     pas et l'early-return desactivait TOUT le module : une Cave au régime
+     « Meublé » passait sans filtre ni avertissement (la coercition ne
+     survenait qu'à une ré-édition ultérieure, silencieusement). Seule la
+     partie indice reste conditionnée à selIndice (appliquerRegimeLocation). */
+  if (!selTypeLot || !selRegime) return;
+
+  /* --- Regles de masquage par type_lot --- */
+  /* Lot masquage Cave/Terrain (arbitrage bailleur 12/07) : ces deux types,
+     ajoutes au select par QA-F6b WARN 14, sont des lots accessoires sans
+     objet d'habitation -- masquage calque sur Parking, cf. justification
+     champ par champ dans Optimisation_IA/journaux/Lot_masquage_cave_terrain_journal.md.
+     bloc-gestion-deleguee volontairement NON masque (DEC-018 : seul le
+     Parking est exclu de la gestion deleguee, cf. commentaire plus bas). */
+  var reglesTypeLot = {
+    'Parking':          { masquer: ['bloc-nb-pieces','bloc-annee-construction','bloc-dpe','section-encadrement','bloc-gli','bloc-gestion-deleguee'], regimes_autorises: ['Vide','Pr\u00e9caire'] },
+    'Cave':              { masquer: ['bloc-nb-pieces','bloc-annee-construction','bloc-dpe','section-encadrement','bloc-gli'], regimes_autorises: ['Vide','Pr\u00e9caire'] },
+    'Terrain':           { masquer: ['bloc-nb-pieces','bloc-annee-construction','bloc-dpe','section-encadrement','bloc-gli'], regimes_autorises: ['Vide','Pr\u00e9caire'] },
+    'Local commercial': { masquer: ['section-encadrement'], regimes_autorises: ['Commercial 3-6-9','Pr\u00e9caire'] },
+    'Bureaux':          { masquer: ['section-encadrement'], regimes_autorises: ['Commercial 3-6-9','Pr\u00e9caire'] },
+    'Appartement':      { masquer: [], regimes_autorises: ['Vide','Meubl\u00e9','Mobilit\u00e9','Pr\u00e9caire'] },
+    'Maison':           { masquer: [], regimes_autorises: ['Vide','Meubl\u00e9','Mobilit\u00e9','Pr\u00e9caire'] },
+    'Studio':           { masquer: [], regimes_autorises: ['Vide','Meubl\u00e9','Mobilit\u00e9','Pr\u00e9caire'] }
+  };
+
+  /* Tous les blocs conditionnels du type_lot */
+  var tousLesBlocsLot = ['bloc-nb-pieces','bloc-annee-construction','bloc-dpe','section-encadrement','bloc-gli','bloc-gestion-deleguee'];
+
+  /* Regles indices par regime_location */
+  /* CA-3a-bis-4 : la loi 89 (Vide, Meubl\u00e9) r\u00e9vise par l'IRL ; la mobilit\u00e9 ne se r\u00e9vise pas (art. 25-16) ;
+     le bail commercial et l'occupation pr\u00e9caire s'indexent par ILC ou ILAT, jamais l'IRL (art. L. 112-2 CMF, L. 145-34
+     C. com.). Les valeurs sont celles de la liste du SERVEUR (`INDICES_REVISION_CHOIX`) ; un parking ou une cave a en plus l'ICC (`indices_permis`). */
+  var reglesIndice = {
+    'Commercial 3-6-9': ['ILAT','ILC','ICC','Aucun'],
+    'Vide':             ['IRL','Aucun'],
+    'Meubl\u00e9':     ['IRL','Aucun'],
+    'Mobilit\u00e9':   ['Aucun'],
+    'Pr\u00e9caire':   ['ILAT','ILC','ICC','Aucun']
+  };
+
+  /* Lot masquage (revue Fable 2e passe, BLOQUANT corrig\u00e9) : masquerBloc NE
+     VIDE PLUS les champs au masquage. Le vidage imm\u00e9diat d\u00e9truisait des donn\u00e9es
+     lors d'un passage TRANSITOIRE par un type (ex. s\u00e9lection erron\u00e9e de \u00ab Cave \u00bb
+     puis retour \u00e0 \u00ab Appartement \u00bb), sans restauration. D\u00e9sormais :
+       - masquerBloc ne fait que cacher/afficher (display) ;
+       - les champs sans objet pour le type FINAL sont vid\u00e9s UNE SEULE FOIS, \u00e0
+         la SOUMISSION (viderChampsMasquesAvantSoumission) : jamais de perte lors
+         d'un changement de type transitoire ;
+       - un avis VISIBLE, ins\u00e9r\u00e9 apr\u00e8s le select type_lot, r\u00e9capitule les champs
+         concern\u00e9s tant qu'ils portent une valeur. */
+
+  function blocAUneValeur(el) {
+    var champs = el.querySelectorAll('input, select, textarea');
+    for (var i = 0; i < champs.length; i++) {
+      var c = champs[i];
+      if (c.type === 'checkbox') { if (c.checked) return true; }
+      else if ((c.value || '').trim() !== '') return true;
+    }
+    return false;
+  }
+
+  function masquerBloc(id, masquer) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.style.display = masquer ? 'none' : '';
+  }
+
+  function mettreAJourAvisMasquage() {
+    var avis = document.getElementById('avis-champs-masques');
+    var aVider = tousLesBlocsLot.some(function (id) {
+      var el = document.getElementById(id);
+      return el && el.style.display === 'none' && blocAUneValeur(el);
+    });
+    if (!aVider) {
+      if (avis) avis.remove();
+      return;
+    }
+    if (!avis) {
+      avis = document.createElement('div');
+      avis.id = 'avis-champs-masques';
+      avis.className = 'alert alert-warning py-2 px-3 mt-2 mb-0 small';
+      selTypeLot.parentNode.insertBefore(avis, selTypeLot.nextSibling);
+    }
+    avis.textContent = 'Certains champs sans objet pour ce type de lot seront '
+      + 'vid\u00e9s \u00e0 l\'enregistrement (ils restent modifiables tant que vous '
+      + 'n\'avez pas sauvegard\u00e9).';
+  }
+
+  function viderChampsMasquesAvantSoumission() {
+    tousLesBlocsLot.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el || el.style.display !== 'none') return;
+      el.querySelectorAll('input, select, textarea').forEach(function (c) {
+        if (c.type === 'checkbox') c.checked = false;
+        else c.value = '';
+      });
+    });
+  }
+  if (selTypeLot.form) {
+    selTypeLot.form.addEventListener('submit', viderChampsMasquesAvantSoumission);
+  }
+
+  /* Filtrer les options d'un select. Correctif revue Fable 2026-07-12 : si la
+     valeur courante devient interdite pour le nouveau type de lot, on la
+     remplace par la premiere option autorisee ET on AVERTIT visiblement \u2014
+     sinon le regime (ou l'indice) enregistre changeait silencieusement a la
+     sauvegarde d'un bien deja saisi.
+     CA-3a-bis-1 (relecture, M1) : AU CHARGEMENT (geste different de true) aucun JS ne change la valeur d'un
+     choix. La valeur EN BASE (option rendue selected par le serveur), meme hors liste ou jugee incompatible,
+     reste selectionnee, active et envoyee telle quelle, avec un avertissement visible \u00ab a verifier \u00bb. Le
+     remplacement par la 1re option autorisee ne joue que sur un GESTE du bailleur (changement du type de lot ou
+     du regime), toujours avec l'avertissement. */
+  function filtrerOptions(selectEl, optionsAutorisees, cause, geste) {
+    var suivant = selectEl.nextElementSibling;
+    if (suivant && suivant.classList && suivant.classList.contains('warning-coercion')) {
+      suivant.remove();
+    }
+    var valActuelle = selectEl.value;
+    var valInterdite = false;
+    var opts = selectEl.querySelectorAll('option');
+    opts.forEach(function (opt) {
+      if (opt.value === '' || opt.value === '\u2014') {
+        opt.style.display = '';
+        opt.disabled = false;
+      } else if (optionsAutorisees.indexOf(opt.value) !== -1 || optionsAutorisees.indexOf(opt.textContent.trim()) !== -1) {
+        opt.style.display = '';
+        opt.disabled = false;
+      } else if (geste !== true && opt.value === valActuelle) {
+        opt.style.display = '';
+        opt.disabled = false;
+        valInterdite = true;
+      } else {
+        opt.style.display = 'none';
+        opt.disabled = true;
+        if (opt.value === valActuelle || opt.textContent.trim() === valActuelle) valInterdite = true;
+      }
+    });
+    if (valInterdite && geste !== true) {
+      if (valActuelle !== '' && valActuelle !== '\u2014') {
+        var avis = document.createElement('small');
+        avis.className = 'text-warning warning-coercion d-block mb-1';
+        avis.textContent = 'La valeur actuelle \u00ab ' + valActuelle + ' \u00bb n\'est pas pr\u00e9vue pour ' + (cause || 'ce type de lot') + ' : elle est conserv\u00e9e telle quelle, \u00e0 v\u00e9rifier.';
+        selectEl.parentNode.insertBefore(avis, selectEl.nextSibling);
+      }
+      return;
+    }
+    if (valInterdite) {
+      /* Selectionner la premiere option autorisee, puis avertir. */
+      var ancienne = valActuelle;
+      for (var i = 0; i < opts.length; i++) {
+        if (!opts[i].disabled && opts[i].value !== '' && opts[i].value !== '\u2014') {
+          selectEl.value = opts[i].value;
+          break;
+        }
+      }
+      if (ancienne && ancienne !== '\u2014') {
+        var warn = document.createElement('small');
+        warn.className = 'text-warning warning-coercion d-block mb-1';
+        warn.textContent = 'Le choix \u00ab ' + ancienne + ' \u00bb n\'est pas compatible avec ' + (cause || 'ce type de lot') + ' : s\u00e9lection ajust\u00e9e sur \u00ab ' + selectEl.value + ' \u00bb.';
+        selectEl.parentNode.insertBefore(warn, selectEl.nextSibling);
+      }
+    }
+  }
+
+  /* Fonction principale : masquage par type_lot */
+  function appliquerTypeLot(geste) {
+    var typeLot = selTypeLot.value;
+    var regle = reglesTypeLot[typeLot] || { masquer: [], regimes_autorises: ['Vide','Meubl\u00e9','Mobilit\u00e9','Commercial 3-6-9','Pr\u00e9caire'] };   /* CA-3a-bis-4 : type de lot pas encore choisi -> aucun r\u00e9gime n'est cach\u00e9 */
+    var blocsAMasquer = regle.masquer || [];
+
+    tousLesBlocsLot.forEach(function (id) {
+      masquerBloc(id, blocsAMasquer.indexOf(id) !== -1);
+    });
+    mettreAJourAvisMasquage();
+
+    /* Filtrer les options de regime_location (contrainte du TYPE DE LOT) */
+    filtrerOptions(selRegime, regle.regimes_autorises, 'ce type de lot', geste);
+
+    /* Re-appliquer le filtre indice apres changement regime */
+    appliquerRegimeLocation(geste);
+    /* Re-appliquer l'affichage encadrement selon le code postal */
+    var cpCourant = document.getElementById('adresse_code_postal');
+    verifierZoneTendueCP(cpCourant ? cpCourant.value : '');
+  }
+
+  /* Filtrage indice_revision selon regime_location */
+  var regimeAvant = selRegime.value;
+  function appliquerRegimeLocation(geste) {
+    if (!selIndice) return;  /* creation_rapide : pas de volet indice */
+    var regime = selRegime.value;
+    var indicesAutorises = reglesIndice[regime] || ['IRL','ILAT','ILC','ICC','Aucun'];
+    var stationnement = !!selTypeLot && (selTypeLot.value === 'Parking' || selTypeLot.value === 'Cave');
+    if (stationnement && (regime === 'Vide' || regime === 'Meubl\u00e9')) indicesAutorises = ['IRL', 'ICC', 'Aucun'];
+    var logement = !!selTypeLot && ['Appartement', 'Maison', 'Studio'].indexOf(selTypeLot.value) !== -1;
+    if (regime === 'Pr\u00e9caire' && logement) indicesAutorises = ['IRL', 'ICC', 'Aucun'];
+    if (!!selTypeLot && selTypeLot.value === 'Terrain' && regime !== 'Mobilit\u00e9') {
+      indicesAutorises = indicesAutorises.filter(function (i) { return i !== 'ICC'; });
+    }
+    var aideStationnement = document.getElementById('aide-indice-stationnement');
+    if (aideStationnement && aideStationnement.classList) aideStationnement.classList.toggle('d-none', !stationnement);
+    /* « Aucun » impos\u00e9 par le bail mobilit\u00e9 n'est pas un choix : il s'efface quand le r\u00e9gime change */
+    if (geste === true && regimeAvant === 'Mobilit\u00e9' && regime !== regimeAvant && selIndice.value === 'Aucun') {
+      if (!selIndice.querySelector('option[value=""]')) selIndice.insertBefore(new Option('\u2014 \u00e0 renseigner \u2014', ''), selIndice.firstChild);
+      selIndice.value = '';
+    }
+    regimeAvant = regime;
+    filtrerOptions(selIndice, indicesAutorises, 'ce régime de location', geste);
+  }
+
+  /* Evenements : SEUL un geste du bailleur (event change) peut ajuster un choix, avec avertissement visible */
+  selTypeLot.addEventListener('change', function () { appliquerTypeLot(true); });
+  selRegime.addEventListener('change', function () {
+    appliquerRegimeLocation(true);
+  });
+
+  /* CA-3a-bis-4 (R1) : a la CREATION, au geste seulement, l'usage est propose quand la loi le rend certain (table rendue par
+     le serveur, `usage_bien_deduit` : aucune regle recopiee ici) ; un usage choisi a la main n'est jamais ecrase. */
+  var selUsage = document.querySelector('select[name="usage_bien"]');
+  function proposerUsage() {
+    if (!selUsage || selUsage.dataset.creation !== '1') return;
+    var table = {};
+    try { table = JSON.parse(selUsage.dataset.usagesDeduits || '{}'); } catch (e) { table = {}; }
+    var propose = table[selRegime.value + '|' + selTypeLot.value] || '';
+    if (selUsage.value === '' || selUsage.dataset.auto === '1') {
+      selUsage.value = propose;
+      selUsage.dataset.auto = propose ? '1' : '';
+    }
+  }
+  selTypeLot.addEventListener('change', proposerUsage);
+  selRegime.addEventListener('change', proposerUsage);
+  if (selUsage) selUsage.addEventListener('change', function () { selUsage.dataset.auto = ''; });
+
+  /* Appliquer au chargement (mode edition) : AUCUN choix n'est modifie (geste faux) */
+  appliquerTypeLot(false);
+
+  /* ── P1_18 : Toggle gestion déléguée ── */
+  var cbGestionDel = document.getElementById('gestion_deleguee');
+  var secGestionnaire = document.getElementById('section-gestionnaire');
+  var blocGestionDel = document.getElementById('bloc-gestion-deleguee');
+  var badgeModeGestion = document.getElementById('badge-mode-gestion');
+
+  function appliquerGestionDeleguee() {
+    if (!cbGestionDel || !secGestionnaire) return;
+    secGestionnaire.style.display = cbGestionDel.checked ? 'block' : 'none';
+    if (badgeModeGestion) {
+      badgeModeGestion.textContent = cbGestionDel.checked ? 'Délégué' : 'Direct';
+    }
+    var inputGestionnaireNom = document.getElementById('gestionnaire_nom');
+    var marqueurObligatoire = document.getElementById('gestionnaire_nom_required');
+    if (inputGestionnaireNom) {
+      inputGestionnaireNom.required = cbGestionDel.checked;
+      inputGestionnaireNom.setAttribute('aria-required', cbGestionDel.checked ? 'true' : 'false');
+    }
+    if (marqueurObligatoire) {
+      marqueurObligatoire.classList.toggle('d-none', !cbGestionDel.checked);
+    }
+    /* P5_03_C : deplier/replier le volet accordion quand le switch change */
+    var collapseGD = document.getElementById('collapse-gestion-deleguee');
+    if (collapseGD && typeof bootstrap !== 'undefined') {
+      var bsCollapse = bootstrap.Collapse.getOrCreateInstance(collapseGD, {toggle: false});
+      if (cbGestionDel.checked) {
+        bsCollapse.show();
+      } else {
+        bsCollapse.hide();
+      }
+    }
+  }
+
+  /* Masquer le bloc entier pour les parkings nus (pas de sens) */
+  function appliquerVisibiliteGestionDeleguee() {
+    if (!blocGestionDel) return;
+    var typeLot = selTypeLot ? selTypeLot.value : '';
+    /* P5_01 - DEC-018 : gestion deleguee possible pour tout bien (location nue,
+       meuble, commercial...). Seul le parking reste exclu. */
+    var afficher = (typeLot !== 'Parking');
+    blocGestionDel.style.display = afficher ? '' : 'none';
+    if (!afficher && cbGestionDel) {
+      cbGestionDel.checked = false;
+      appliquerGestionDeleguee();
+    }
+  }
+
+  if (cbGestionDel) cbGestionDel.addEventListener('change', appliquerGestionDeleguee);
+  if (selTypeLot) selTypeLot.addEventListener('change', appliquerVisibiliteGestionDeleguee);
+  if (selRegime) selRegime.addEventListener('change', appliquerVisibiliteGestionDeleguee);
+
+  appliquerVisibiliteGestionDeleguee();
+  appliquerGestionDeleguee();
+
+  /* ── P1_19 / P5_02 : Vérification zone tendue par code postal (côté client, hors ligne) ── */
+  /* Liste compacte des codes postaux zone tendue embarquée dans le template                  */
+  var ZONES_TENDUES_CP_SET = new Set({{ zones_tendues_cp_list | tojson | safe }});
+  var ZONES_TENDUES_CP_PARTIELS_SET = new Set({{ (zones_tendues_cp_partiels | default([])) | tojson | safe }});
+  var TEXTE_ZONE_A_CONFIRMER = 'Ce code postal couvre des communes en zone tendue et d\'autres hors zone tendue : vérifiez le nom de la commune pour que la zone soit reconnue.';
+
+  function verifierZoneTendueCP(cp) {
+    cp = (cp || '').trim();
+    var badge  = document.getElementById('badge-zone-tendue-cp');
+    var info   = document.getElementById('info-zone-tendue-cp');
+    var resumeEtat = document.getElementById('bien-zone-tendue-state');
+    var resumeDetail = document.getElementById('bien-zone-tendue-detail');
+    if (!badge || !info) return;
+    var typeLotActuel = selTypeLot ? selTypeLot.value : '';
+    var cpZoneTendueSet = (
+      typeof ZONES_TENDUES_CP_SET !== 'undefined' &&
+      ZONES_TENDUES_CP_SET &&
+      typeof ZONES_TENDUES_CP_SET.has === 'function'
+    ) ? ZONES_TENDUES_CP_SET : null;
+    var enZoneTendue = cp.length === 5 && /^\d{5}$/.test(cp) && cpZoneTendueSet && cpZoneTendueSet.has(cp);
+    /* Code postal partagé entre des communes en zone tendue et d'autres hors zone : la commune saisie décide (serveur). */
+    var aConfirmer = !enZoneTendue && /^\d{5}$/.test(cp) && (
+      typeof ZONES_TENDUES_CP_PARTIELS_SET !== 'undefined' &&
+      ZONES_TENDUES_CP_PARTIELS_SET &&
+      typeof ZONES_TENDUES_CP_PARTIELS_SET.has === 'function' &&
+      ZONES_TENDUES_CP_PARTIELS_SET.has(cp)
+    );
+    /* Lot masquage Cave/Terrain : ces types accessoires n'ouvrent pas droit
+       a l'encadrement des loyers (pas d'habitation) -- exclus au meme titre
+       que Parking/Local commercial/Bureaux, sinon un CP en zone tendue
+       reaffichait le volet malgre le masquage de reglesTypeLot. */
+    var estHabitation = typeLotActuel !== 'Parking' && typeLotActuel !== 'Local commercial' && typeLotActuel !== 'Bureaux' && typeLotActuel !== 'Cave' && typeLotActuel !== 'Terrain';
+    if (enZoneTendue) {
+      badge.classList.remove('d-none');
+      info.classList.remove('d-none');
+      info.textContent = 'Code postal ' + cp + ' en zone tendue : ce sera enregistré automatiquement.';
+    } else if (aConfirmer) {
+      badge.classList.add('d-none');
+      info.classList.remove('d-none');
+      info.textContent = TEXTE_ZONE_A_CONFIRMER;
+    } else {
+      badge.classList.add('d-none');
+      info.classList.add('d-none');
+      info.textContent = '';
+    }
+    if (resumeEtat && resumeDetail) {
+      /* Revue Fable 2026-07-12 (round semantique) : en creation_rapide le
+         volet Encadrement n'est pas rendu (volets 2-7 exclus) — ne pas
+         promettre un volet inexistant ; il devient accessible a l'etape
+         « Completer la fiche » apres l'enregistrement. */
+      var voletEncadrPresent = !!secEncadr;
+      if (!cp) {
+        resumeEtat.className = 'badge bg-secondary';
+        resumeEtat.textContent = 'CP a verifier';
+        resumeDetail.textContent = voletEncadrPresent
+          ? 'Saisissez un code postal a 5 chiffres : si le CP est en zone tendue et le lot est une habitation, le volet Encadrement des loyers devient accessible.'
+          : 'Saisissez un code postal a 5 chiffres : si le CP est en zone tendue, la zone tendue sera enregistree automatiquement (volet Encadrement accessible ensuite depuis « Completer la fiche »).';
+      } else if (!/^\d{5}$/.test(cp)) {
+        resumeEtat.className = 'badge bg-warning text-dark';
+        resumeEtat.textContent = 'CP incomplet';
+        resumeDetail.textContent = 'Le test zone tendue se declenche quand le code postal contient exactement 5 chiffres.';
+      } else if (enZoneTendue && estHabitation) {
+        resumeEtat.className = 'badge bg-warning text-dark';
+        resumeEtat.textContent = 'Zone tendue active';
+        resumeDetail.textContent = voletEncadrPresent
+          ? 'CP ' + cp + ' reconnu : le volet Encadrement des loyers est affiche et sera enregistre automatiquement.'
+          : 'CP ' + cp + ' reconnu : la zone tendue sera enregistree automatiquement — le volet Encadrement des loyers sera accessible depuis « Completer la fiche ».';
+      } else if (aConfirmer) {
+        resumeEtat.className = 'badge bg-warning text-dark';
+        resumeEtat.textContent = 'À confirmer';
+        resumeDetail.textContent = TEXTE_ZONE_A_CONFIRMER;
+      } else if (enZoneTendue) {
+        resumeEtat.className = 'badge bg-info text-dark';
+        resumeEtat.textContent = 'CP zone tendue';
+        resumeDetail.textContent = 'CP ' + cp + ' reconnu, mais le type de lot selectionne ne declenche pas le volet Encadrement des loyers.';
+      } else {
+        resumeEtat.className = 'badge bg-success';
+        resumeEtat.textContent = 'Hors zone tendue';
+        resumeDetail.textContent = 'CP ' + cp + ' non reconnu en zone tendue : le volet Encadrement des loyers reste masque.';
+      }
+    }
+    if (secEncadr) {
+      secEncadr.style.display = (enZoneTendue && estHabitation) ? '' : 'none';
+    }
+    if (window.actualiserSyntheseBien) window.setTimeout(window.actualiserSyntheseBien, 0);
+  }
+
+  /* Déclencher au chargement si un CP est déjà renseigné (mode édition) */
+  window.verifierZoneTendueCP = verifierZoneTendueCP;
+  var cpInitial = document.getElementById('adresse_code_postal');
+  if (cpInitial) {
+    cpInitial.addEventListener('input', function() { verifierZoneTendueCP(cpInitial.value); });
+    cpInitial.addEventListener('change', function() { verifierZoneTendueCP(cpInitial.value); });
+    cpInitial.addEventListener('blur', function() { verifierZoneTendueCP(cpInitial.value); });
+  }
+  if (cpInitial && cpInitial.value) verifierZoneTendueCP(cpInitial.value);
+
+  /* P1_21 : Affichage bloc TVA LMNP au chargement (aucun choix modifie : geste faux) */
+  onSocieteChange(false);
+});
+
+/* ── P1_21 : Gestion bloc TVA conditionnel selon régime fiscal société ── */
+/* CA-3a-bis-1 : avertissement visible a cote d'un choix que le JS conserve (« a verifier ») ou retire (geste). */
+function avertirChoixAjuste(ancre, classe, texte) {
+  if (!ancre || !ancre.parentNode) return;
+  var ancien = ancre.parentNode.querySelector('.' + classe);
+  if (ancien) ancien.remove();
+  if (!texte) return;
+  var w = document.createElement('small');
+  w.className = 'text-warning d-block mb-1 ' + classe;
+  w.textContent = texte;
+  ancre.parentNode.insertBefore(w, ancre.nextSibling);
+}
+
+/* geste === true : changement fait par le bailleur sur la societe. AU CHARGEMENT (geste faux) le type d'activite TVA
+   en base n'est JAMAIS vide : le bloc reste affiche avec un avertissement « a verifier ». */
+function onSocieteChange(geste) {
+  var selSoc = document.getElementById('select_societe');
+  if (!selSoc) return;
+  var opt = selSoc.options[selSoc.selectedIndex];
+  var regime = opt ? (opt.dataset.regimeFiscal || 'IR') : 'IR';
+  var blocTVA = document.getElementById('bloc_tva_lmnp');
+  var cardTVA = document.getElementById('accordion-tva');
+  if (!blocTVA) return;
+  var isLMNP = (regime === 'LMNP' || regime === 'LMP');
+  /* TVA-3 B : société à carte IS (liste rendue par le serveur : la décision n'est pas recopiée ici) */
+  var idsIs = [];
+  try { idsIs = JSON.parse((document.getElementById('tva_societes_is') || { getAttribute: function () { return null; } }).getAttribute('data-societes') || '[]'); } catch (e) { idsIs = []; }
+  var isTvaIs = !isLMNP && !!selSoc.value && idsIs.indexOf(selSoc.value) >= 0;
+  var selTva = document.getElementById('type_activite_lmnp');
+  var inputTaux = document.getElementById('taux_tva');
+  var conserve = !isLMNP && geste !== true && selTva && selTva.value !== '';
+  if (isLMNP || isTvaIs || conserve) {
+    blocTVA.classList.remove('d-none');
+    if (cardTVA) cardTVA.style.display = '';
+  } else {
+    blocTVA.classList.add('d-none');
+    if (cardTVA) cardTVA.style.display = 'none';
+    /* Réinitialiser si le régime n'est plus LMNP/LMP : geste du bailleur seulement, avec avertissement. AU CHARGEMENT
+       (geste faux) on masque seulement : un taux de TVA en base sans type d'activité n'est JAMAIS vidé (CA-3a-bis-2, P4). */
+    if (geste === true) {
+      var retire = selTva ? selTva.value : '';
+      var tauxRetire = inputTaux ? String(inputTaux.value || '').trim() : '';
+      if (selTva) selTva.value = '';
+      if (inputTaux) inputTaux.value = '';
+      var badge = document.getElementById('tva_badge');
+      if (badge) badge.classList.add('d-none');
+      /* Ronde 2 : tout ce que le geste retire est dit, même un taux de TVA resté sans type d'activité (règle : jamais
+         de retrait silencieux). */
+      var avis = '';
+      if (retire) avis = 'Le type d\'activité TVA « ' + retire + ' » a été retiré' + (tauxRetire ? ' avec son taux de TVA (' + tauxRetire + ' %)' : '') + ' : la société choisie n\'est ni LMNP ni LMP.';
+      else if (tauxRetire) avis = 'Le taux de TVA (' + tauxRetire + ' %) a été retiré : la société choisie n\'est ni LMNP ni LMP.';
+      avertirChoixAjuste(selSoc, 'avis-tva-societe', avis);
+    }
+  }
+  if (isLMNP) avertirChoixAjuste(selSoc, 'avis-tva-societe', '');
+  if (conserve) avertirChoixAjuste(selSoc, 'avis-tva-societe', 'Un type d\'activité TVA est renseigné alors que la société n\'est ni LMNP ni LMP : valeur conservée, à vérifier.');
+  basculerTvaIs(isTvaIs);
+  if (isTvaIs) avertirChoixAjuste(selSoc, 'avis-tva-societe', '');
+  if (window.actualiserSyntheseBien) window.setTimeout(window.actualiserSyntheseBien, 0);
+}
+
+/* TVA-3 B : société à l'IS : en-tête et texte de la carte TVA ; le texte et la colonne du type d'activité LMNP s'effacent.
+   Ne vide jamais aucune valeur (seulement des classes d'affichage) ; un élément absent est ignoré. */
+function basculerTvaIs(actif) {
+  var afficher = function (id, visible) {
+    var e = document.getElementById(id);
+    if (!e) return;
+    if (visible) e.classList.remove('d-none'); else e.classList.add('d-none');
+  };
+  afficher('tva_is_entete', actif);
+  afficher('txt_tva_is', actif);
+  afficher('txt_tva_lmnp', !actif);
+  afficher('col_type_activite_lmnp', !actif);
+}
+
+/* TVA-3 K-8 : arrivée par l'ancre #accordion-tva (lien « Ouvrir la fiche du bien » de la carte TVA IS) : la carte TVA s'ouvre. */
+function ouvrirCarteTvaParAncre() {
+  var ancre = (window.location && window.location.hash) || '';
+  if (ancre !== '#accordion-tva') return;
+  var collapse = document.getElementById('collapse-tva');
+  if (!collapse) return;
+  if (typeof bootstrap !== 'undefined') {
+    bootstrap.Collapse.getOrCreateInstance(collapse, { toggle: false }).show();
+  } else {
+    collapse.classList.add('show');
+  }
+}
+document.addEventListener('DOMContentLoaded', ouvrirCarteTvaParAncre);
+
+function onTypeActiviteLmnpChange() {
+  var selTva = document.getElementById('type_activite_lmnp');
+  var inputTaux = document.getElementById('taux_tva');
+  var badge = document.getElementById('tva_badge');
+  if (!selTva) return;
+  var val = selTva.value;
+  /* TVA-4 B (D14, R-173) : le logiciel n'écrit JAMAIS le taux ; le badge LIT le champ. */
+  if (badge) {
+    if (val) {
+      var t = inputTaux ? parseFloat(inputTaux.value) || 0 : 0;
+      badge.textContent = t > 0 ? 'TVA ' + t + '%' : 'Taux de TVA à saisir';
+      badge.classList.remove('d-none');
+    } else {
+      badge.classList.add('d-none');
+    }
+  }
+  if (window.actualiserSyntheseBien) window.setTimeout(window.actualiserSyntheseBien, 0);
+}
+</script>
+{% if fiche_mode == 'lecture' %}</details>{% endif %}
+{% endblock %}

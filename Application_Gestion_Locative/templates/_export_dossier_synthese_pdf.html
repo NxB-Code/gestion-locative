@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Synthèse dossier bien — {{ bien.id_bien }}</title>
+<style>
+  body { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11px; color: #333; margin: 30px; }
+  h1 { font-size: 20px; color: #1a3a5c; border-bottom: 3px solid #1a3a5c; padding-bottom: 8px; margin-bottom: 4px; }
+  h2 { font-size: 14px; color: #1a3a5c; margin-top: 22px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+  h3 { font-size: 12px; color: #333; margin-top: 16px; margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 14px 0; font-size: 10px; }
+  th { background: #f0f4f8; color: #1a3a5c; padding: 5px 8px; text-align: left; border-bottom: 2px solid #ccc; }
+  td { padding: 4px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  tr:nth-child(even) { background: #fafbfc; }
+  .kpi-row { display: flex; gap: 10px; margin: 10px 0; }
+  .kpi-box { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 8px; text-align: center; }
+  .kpi-box .value { font-size: 16px; font-weight: bold; }
+  .kpi-box .label { font-size: 9px; color: #666; text-transform: uppercase; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 9px; color: white; }
+  .badge-success { background: #28a745; }
+  .badge-warning { background: #ffc107; color: #333; }
+  .badge-danger  { background: #dc3545; }
+  .badge-info    { background: #0dcaf0; color: #333; }
+  .badge-secondary { background: #6c757d; }
+  .text-muted { color: #888; }
+  .meta { color: #666; font-size: 10px; margin-bottom: 10px; }
+  .timeline-item { padding: 4px 0; border-left: 3px solid #1a3a5c; padding-left: 8px; margin-left: 4px; margin-bottom: 4px; }
+  .footer { margin-top: 30px; text-align: center; font-size: 9px; color: #999; border-top: 1px solid #eee; padding-top: 10px; }
+  @page { size: A4; margin: 15mm; }
+</style>
+</head>
+<body>
+
+<h1>Synthèse dossier bien</h1>
+<p class="meta">
+  Généré le {{ date_generation }} —
+  Bien : <strong>{{ bien.id_bien }}</strong>
+  {% if societe %} — Société : <strong>{{ societe.nom_societe }}</strong> ({{ societe.id_societe }}){% endif %}
+</p>
+
+
+<h2>1. Identification du bien</h2>
+<table>
+  <tr><th style="width:30%">Identifiant</th><td>{{ bien.id_bien }}</td></tr>
+  <tr><th>Adresse</th><td>{{ bien.adresse_complete or '—' }}</td></tr>
+  <tr><th>Type de lot</th><td>{{ bien.type_lot or '—' }}</td></tr>
+  <tr><th>Usage</th><td>{{ bien.get('usage_bien') or '—' }}</td></tr>
+  <tr><th>Régime de location</th><td>{{ bien.regime_location or '—' }}</td></tr>
+  <tr><th>Surface</th><td>{% if bien.surface_m2 %}{{ bien.surface_m2 }} m²{% else %}—{% endif %}</td></tr>
+  <tr><th>Nombre de pièces</th><td>{{ bien.nb_pieces or '—' }}</td></tr>
+  <tr><th>Année de construction</th><td>{{ bien.annee_construction or '—' }}</td></tr>
+  <tr><th>Classe DPE</th><td>{{ bien.dpe_classe or '—' }}</td></tr>
+  <tr><th>Statut</th><td>{{ bien.statut_bien or '—' }}</td></tr>
+  <tr><th>Loyer HC de base</th><td>{{ (bien.loyer_hc_base or 0)|montant_fr }}</td></tr>
+  <tr><th>Charges de base</th><td>{{ (bien.charges_base or 0)|montant_fr }}</td></tr>
+</table>
+
+
+<h2>2. Propriétaire</h2>
+{% if societe %}
+<table>
+  <tr><th style="width:30%">Société</th><td>{{ societe.nom_societe }}</td></tr>
+  <tr><th>Identifiant</th><td>{{ societe.id_societe }}</td></tr>
+  <tr><th>Forme juridique</th><td>{{ societe.get('forme_juridique') or societe.get('type_societe') or '—' }}</td></tr>
+  <tr><th>Régime fiscal</th><td>{{ societe.get('regime_fiscal') or '—' }}</td></tr>
+  <tr><th>SIRET</th><td>{{ societe.get('siret') or '—' }}</td></tr>
+</table>
+{% else %}
+<p class="text-muted">Aucune société associée.</p>
+{% endif %}
+
+
+<h2>3. Complétude documentaire</h2>
+{% if completude %}
+<div class="kpi-row">
+  <div class="kpi-box">
+    <div class="value">{{ completude.pourcentage }} %</div>
+    <div class="label">Complétude</div>
+  </div>
+  <div class="kpi-box">
+    <div class="value">{{ completude.documents_presents }} / {{ completude.documents_attendus }}</div>
+    <div class="label">Documents</div>
+  </div>
+  <div class="kpi-box">
+    <div class="value">
+      {% if completude.niveau == 'vert' %}<span class="badge badge-success">Conforme</span>
+      {% elif completude.niveau == 'jaune' %}<span class="badge badge-warning">À compléter</span>
+      {% else %}<span class="badge badge-danger">Incomplet</span>{% endif %}
+    </div>
+    <div class="label">Niveau</div>
+  </div>
+</div>
+{% if completude.liste_manquants %}
+<h3>Documents manquants</h3>
+<ul>
+  {% for m in completude.liste_manquants %}
+  <li>{{ m }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% else %}
+<p class="text-muted">Indicateur de complétude non disponible.</p>
+{% endif %}
+
+
+<h2>4. Historique des locataires</h2>
+{% if locataires %}
+<table>
+  <thead>
+    <tr>
+      <th>Identité</th>
+      <th>Entrée</th>
+      <th>Fin / Sortie</th>
+      <th>Statut</th>
+      <th class="text-right">Loyer HC</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for l in locataires %}
+    <tr>
+      <td>{{ l.identite_complete or l.id_locataire }}</td>
+      <td>{{ l.date_entree_bail_fr or '—' }}</td>
+      <td>{{ l.date_expiration_bail_fr or '—' }}</td>
+      <td>
+        {% if l.statut_locataire == 'Actif' %}<span class="badge badge-success">Actif</span>
+        {% elif l.statut_locataire == 'Sorti' %}<span class="badge badge-secondary">Sorti</span>
+        {% else %}{{ l.statut_locataire or '—' }}{% endif %}
+      </td>
+      <td style="text-align:right">{{ (l.loyer_hc_bail or 0)|montant_fr }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="text-muted">Aucun locataire enregistré sur ce bien.</p>
+{% endif %}
+
+
+<h2>5. Timeline — événements marquants</h2>
+{% if timeline %}
+<table>
+  <thead>
+    <tr>
+      <th style="width:14%">Date</th>
+      <th style="width:22%">Type</th>
+      <th>Événement</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for ev in timeline %}
+    <tr>
+      <td>{{ ev.date_fr }}</td>
+      <td>{{ ev.type | replace('_', ' ') | capitalize }}</td>
+      <td>
+        {{ ev.libelle }}
+        {% if ev.details %}<br><span class="text-muted">{{ ev.details }}</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="text-muted">Aucun événement daté enregistré pour ce bien.</p>
+{% endif %}
+
+
+<h2>6. Documents liés au bien</h2>
+{% if documents %}
+<table>
+  <thead>
+    <tr>
+      <th>Type</th>
+      <th>Nom fichier</th>
+      <th>Date émission</th>
+      <th>Expiration</th>
+      <th>Lien</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for d in documents %}
+    <tr>
+      <td>{{ d.type_document or '—' }}</td>
+      <td>{{ d.nom_fichier or '—' }}</td>
+      <td>{{ d.date_emission_fr or '—' }}</td>
+      <td>{{ d.date_expiration_fr or '—' }}</td>
+      <td>
+        {% if d.type_lien == 'direct' %}<span class="badge badge-info">Direct</span>
+        {% elif d.type_lien == 'multi-biens' %}<span class="badge badge-secondary">Multi-biens</span>
+        {% else %}{{ d.type_lien or '—' }}{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="text-muted">Total : {{ documents|length }} document(s).</p>
+{% else %}
+<p class="text-muted">Aucun document rattaché à ce bien via la liaison niveau 3.</p>
+{% endif %}
+
+{% if qr_base64 %}
+<div class="footer">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité" style="width:60px;height:60px;"><br>
+  Code de vérification : {{ code_verification or 'non disponible' }}<br>
+  Scannez ce QR code pour vérifier que cette synthèse vient du logiciel.
+</div>
+{% endif %}
+
+<div class="footer">
+  Export généré par le logiciel de gestion locative — {{ date_generation }}.<br>
+  Ce document est une synthèse automatique. Les pièces justificatives sont regroupées dans le dossier <code>documents/</code>.
+</div>
+
+</body>
+</html>

@@ -1,0 +1,72 @@
+{% if g.retour_carte %}{% set args = dict(args|default({}, true), **g.retour_carte.params) %}{% endif %}
+
+{% if pg.nb_pages > 1 %}
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3 px-1">
+
+  
+  <div class="text-muted small">
+    {% if pg.total == 0 %}
+      Aucun résultat
+    {% else %}
+      <strong>{{ pg.debut }}–{{ pg.fin }}</strong> sur <strong>{{ pg.total }}</strong> résultat{{ 's' if pg.total > 1 }}
+    {% endif %}
+  </div>
+
+  
+  <nav aria-label="Pagination">
+    <ul class="pagination pagination-sm mb-0">
+
+      
+      <li class="page-item {% if not pg.a_prec %}disabled{% endif %}">
+        <a class="page-link"
+           href="{{ url_for(endpoint, page=pg.page-1, **args) }}"
+           {% if not pg.a_prec %}tabindex="-1" aria-disabled="true"{% endif %}>
+          <i class="bi bi-chevron-left"></i>
+        </a>
+      </li>
+
+      
+      {% if pg.pages[0] > 1 %}
+        <li class="page-item">
+          <a class="page-link" href="{{ url_for(endpoint, page=1, **args) }}">1</a>
+        </li>
+        {% if pg.pages[0] > 2 %}
+          <li class="page-item disabled"><span class="page-link">…</span></li>
+        {% endif %}
+      {% endif %}
+
+      
+      {% for p in pg.pages %}
+        <li class="page-item {% if p == pg.page %}active{% endif %}">
+          <a class="page-link" href="{{ url_for(endpoint, page=p, **args) }}">{{ p }}</a>
+        </li>
+      {% endfor %}
+
+      
+      {% if pg.pages[-1] < pg.nb_pages %}
+        {% if pg.pages[-1] < pg.nb_pages - 1 %}
+          <li class="page-item disabled"><span class="page-link">…</span></li>
+        {% endif %}
+        <li class="page-item">
+          <a class="page-link" href="{{ url_for(endpoint, page=pg.nb_pages, **args) }}">{{ pg.nb_pages }}</a>
+        </li>
+      {% endif %}
+
+      
+      <li class="page-item {% if not pg.a_suiv %}disabled{% endif %}">
+        <a class="page-link"
+           href="{{ url_for(endpoint, page=pg.page+1, **args) }}"
+           {% if not pg.a_suiv %}tabindex="-1" aria-disabled="true"{% endif %}>
+          <i class="bi bi-chevron-right"></i>
+        </a>
+      </li>
+
+    </ul>
+  </nav>
+
+</div>
+{% elif pg.total > 0 %}
+<div class="text-muted small mt-2 px-1">
+  {{ pg.total }} résultat{{ 's' if pg.total > 1 }}
+</div>
+{% endif %}

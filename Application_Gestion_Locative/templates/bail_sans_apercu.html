@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4" style="max-width:760px">
+  {% if sans_modele %}
+  <h1 class="h3">Contrat à établir hors du logiciel</h1>
+  <div class="alert alert-warning" role="alert" data-testid="contrat-sans-modele">{{ sans_modele }}</div>
+  <p>Régime du bien : {{ loc['regime_location'] }}.</p>
+  {% else %}
+  <h1 class="h3">Contrat commercial</h1>
+  <p data-testid="contrat-commercial-fichier">Ce contrat se lit dans le fichier Word, pas à l’écran.</p>
+  {% if ephemere %}
+  <form method="post" action="{{ url_for('baux.baux_telecharger_ephemere', id_locataire=loc['id_locataire']) }}" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for cle, valeur in request.form.items() if cle != 'csrf_token' %}<input type="hidden" name="{{ cle }}" value="{{ valeur }}">
+    {% endfor %}
+    <button type="submit" class="btn btn-primary">Télécharger le contrat (Word)</button>
+  </form>
+  {% else %}
+  <a class="btn btn-primary" href="{{ url_for('baux.bail_telecharger', id_locataire=loc['id_locataire'], id_bail=request.args.get('id_bail')) }}">Télécharger le contrat (Word)</a>
+  {% endif %}
+  {% endif %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('baux.baux_liste', id_locataire=loc['id_locataire']) }}">Baux du locataire</a>
+</div>
+{% endblock %}

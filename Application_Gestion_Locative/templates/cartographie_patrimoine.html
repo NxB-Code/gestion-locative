@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Vue d’ensemble{% endblock %}
+{% block page_title %}Vue d’ensemble du patrimoine{% endblock %}
+{% block content %}
+<nav class="un-creations" aria-label="Société de la vue d’ensemble"><a href="{{ nav_url('parametres.cartographie_patrimoine', lecture=lecture) }}">Toutes les sociétés</a>{% for societe in graph_data.societes %}<a href="{{ nav_url('parametres.cartographie_patrimoine', lecture=lecture, id_societe=societe.id_societe) }}"{% if selection_vue and societe.id_societe == selection_vue.id_societe %} aria-current="page"{% endif %}>{{ societe.nom_societe }}</a>{% endfor %}</nav>
+<nav class="un-creations" aria-label="Regrouper le patrimoine">{% for cle,label in [('societe','Par société'),('intermediaire','Par intermédiaire'),('detenteur','Par détenteur')] %}<a href="{{ nav_url('parametres.cartographie_patrimoine', lecture=cle, id_societe=id_societe_vue) }}"{% if lecture == cle %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if warnings and not id_societe_vue %}<details class="un-affichage"><summary>Points à vérifier</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>{% endif %}
+<div class="un-vue-ensemble" data-testid="vue-ensemble-unifiee">
+{% for groupe in groupes %}<section class="un-vue-groupe"{% if groupe.ancre %} id="{{ groupe.ancre }}"{% endif %}><header><div><h2>{{ groupe.titre }}</h2><p class="text-muted">{{ groupe.detail }}</p></div>{% if groupe.url %}<a href="{{ groupe.url }}" class="btn btn-outline-secondary">Consulter</a>{% endif %}</header><div class="un-destinations">
+{% for bien in groupe.biens %}<article class="un-destination un-vue-bien"><div><a href="{{ bien.url }}"><strong>{{ bien.nom }}</strong></a><p class="text-muted">{{ bien.detail }}</p>{% if bien.actions %}<details><summary>{{ bien.actions|length }} action{{ 's' if bien.actions|length > 1 else '' }} à traiter</summary><ul>{% for action in bien.actions %}<li>{% if action.lien %}<a href="{{ action.lien }}">{{ action.titre }}</a>{% else %}{{ action.titre }}{% endif %} — {{ action.priorite }}</li>{% endfor %}</ul></details>{% endif %}</div></article>{% else %}<p class="text-muted">Aucun bien dans ce regroupement.</p>{% endfor %}
+</div></section>{% else %}<p>Aucun élément dans ce périmètre.</p>{% endfor %}
+</div>
+<script id="vue-ensemble-liens" type="application/json">{{ liens_compatibles|tojson }}</script>
+<script src="{{ url_for('static', filename='js/vue_ensemble_unifiee.js') }}"></script>
+{% endblock %}

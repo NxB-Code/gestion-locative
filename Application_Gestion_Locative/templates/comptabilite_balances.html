@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% block title %}Balance{% endblock %}
+{% block page_title %}Balance{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Balance</li>
+{% endblock %}
+{% block content %}
+{% set sources = {'fec': 'FEC', 'balance_csv': 'CSV', 'saisie': 'Saisie'} %}
+<div data-testid="balances-liste">
+  {% if erreur %}
+  <div class="alert alert-danger" role="alert" data-testid="releve-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}</div>
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+    <form method="get" action="{{ url_for('comptabilite_import.balances_liste') }}" class="d-flex gap-2">
+      <select name="id_societe" class="form-select form-select-sm" aria-label="Entité" onchange="this.form.submit()">
+        <option value="">Toutes les entités</option>
+        {% for s in societes %}<option value="{{ s.id_societe }}"{% if s.id_societe == id_societe %} selected{% endif %}>{{ s.nom_societe }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Afficher</button></noscript>
+    </form>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('comptabilite_import.import_balance', id_societe=id_societe) }}"><i class="bi bi-upload me-1" aria-hidden="true"></i>Importer un fichier</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('comptabilite_import.saisie_balance', id_societe=id_societe) }}"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Saisir sans fichier</a>
+  </div>
+
+  {% if not synthese %}
+  <div class="alert alert-info" role="status">Aucune balance reçue pour l'instant. Importez le FEC ou la balance du cabinet, ou saisissez-la.</div>
+  {% else %}
+  <div class="card mb-4">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Entité et exercice</th>
+            <th>Clôture</th>
+            <th>Ouverture</th>
+            <th class="text-center">Équilibre</th>
+            <th>Ouverture = clôture N-1</th>
+            <th>Banque = relevé</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in synthese %}
+          {% set e = r.exercice %}
+          <tr data-testid="ligne-balance" data-exercice="{{ e.id_exercice }}">
+            <td><div class="fw-semibold">{{ e.nom_societe }}</div><div class="small text-muted">du {{ date_fr(e.date_debut) }} au {{ date_fr(e.date_fin) }}</div></td>
+            {% for nature, b in (('cloture', r.cloture), ('ouverture', r.ouverture)) %}
+            <td>
+              {% if b %}
+              <a href="{{ url_for('comptabilite_import.balance_detail', id_balance=b.id) }}">{{ sources[b.source] }} du {{ date_fr(b.importee_le[:10]) }}</a>
+              <div class="small text-muted">{{ euros(b.total_debit_centimes) }}</div>
+              {% elif r.sans_partie_double %}
+              <span class="small text-muted">—</span>
+              {% else %}
+              <a class="small" href="{{ url_for('comptabilite_import.import_balance', id_societe=e.id_societe, id_exercice=e.id_exercice, nature=nature) }}">à importer</a>
+              {% endif %}
+            </td>
+            {% endfor %}
+            <td class="text-center" data-testid="colonne-equilibre"><span class="text-success fs-5" title="Total des débits = total des crédits">✓</span></td>
+            <td data-testid="colonne-chaine">
+              {% set c = r.comparaison %}
+              {% if r.statut_chaine == 'sans_objet' %}<span class="text-muted">sans objet (recettes-dépenses)</span>
+              {% elif r.statut_chaine == 'egal' %}<span class="text-success"{% if c %} title="{{ c.message }}"{% endif %}>✓ égal{% if c and c.partage %} (résultat partagé){% elif c and c.destination %} (résultat au {{ c.destination if '/' in c.destination else (c.destination[:2] if c.destination.startswith('88') else c.destination[:3]) }}){% endif %}</span>{% if c and c.sens_inhabituel %} <span class="small text-warning" title="{{ c.message }}">⚠ sens du compte inhabituel</span>{% endif %}
+              {% elif r.statut_chaine == 'premier' %}<span class="text-muted">{% if r.details_chaine.avant_plancher %}premier exercice suivi (clôture N-1 antérieure au plancher){% else %}premier exercice{% endif %}</span>
+              {% elif r.statut_chaine == 'a_importer' %}<span class="text-muted">à importer ({{ 'ouverture' if not r.ouverture else 'clôture N-1' }})</span>
+              {% elif r.ouverture and c %}
+                <a class="{{ 'text-danger' if r.statut_chaine == 'ecart' else 'text-warning' }}" title="{{ c.message }}" href="{{ url_for('comptabilite_import.balance_detail', id_balance=r.ouverture.id) }}">{{ {'ecart': '✗ écart', 'incertain': '⚠ incertain', 'a_confirmer': '⚠ à confirmer'}.get(r.statut_chaine, '⚠ à vérifier') }}</a>
+              {% endif %}
+            </td>
+            <td data-testid="colonne-banque">
+              {% if r.banque is none %}<span class="text-muted">—</span>
+              {% elif not r.banque %}<span class="text-muted">aucun compte 512</span>
+              {% else %}
+                {% for b in r.banque %}
+                <div>
+                  {{ b.compte }} :
+                  {% if b.statut == 'egal' %}<span class="text-success">✓ égal</span>
+                  {% elif b.statut == 'ecart' %}<a class="text-danger" href="{{ url_for('comptabilite_import.balance_detail', id_balance=r.cloture.id) }}">{{ b.message }}</a>
+                  {% elif b.statut == 'sans_compte' %}<span class="text-warning" title="Le relevé saisi porte sur un compte 512 qui n'est pas dans la balance de clôture">⚠ relevé sans compte dans la balance</span>
+                  {% else %}<a class="text-muted" href="{{ url_for('comptabilite_import.balances_liste', id_societe=e.id_societe, releve_compte=b.compte, releve_date=e.date_fin, _anchor='releve') }}">à saisir</a>{% endif %}
+                </div>
+                {% endfor %}
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="card" id="releve">
+    <div class="card-header fw-semibold">Solde lu sur un relevé bancaire</div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('comptabilite_import.releve_solde_saisie') }}" class="row g-2 align-items-end" data-testid="formulaire-releve">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="releve-societe">Entité</label>
+          <select name="id_societe" id="releve-societe" class="form-select form-select-sm" required>
+            {% for s in societes %}<option value="{{ s.id_societe }}"{% if s.id_societe == (releve.id_societe or id_societe) %} selected{% endif %}>{{ s.nom_societe }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="releve-compte">Compte</label>
+          <input class="form-control form-control-sm" name="compte" id="releve-compte" value="{{ releve.compte or '512000' }}" inputmode="numeric" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="releve-date">Date du solde</label>
+          <input type="date" class="form-control form-control-sm" name="date_solde" id="releve-date" value="{{ releve.date_solde or '' }}" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small mb-1" for="releve-solde">Solde (€)</label>
+          <input class="form-control form-control-sm text-end" name="solde" id="releve-solde" value="{{ releve.solde or '' }}" inputmode="decimal" required aria-describedby="releve-solde-aide">
+          <div class="form-text" id="releve-solde-aide">découvert : montant négatif</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="releve-reference">Référence du relevé</label>
+          <input class="form-control form-control-sm" name="reference" id="releve-reference" value="{{ releve.reference or '' }}">
+        </div>
+        <div class="col-12 d-flex gap-3 align-items-center">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="remplacer" id="releve-remplacer" value="1"{% if releve.remplacer %} checked{% endif %}>
+            <label class="form-check-label small" for="releve-remplacer">Remplacer un solde déjà saisi</label>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Enregistrer le solde</button>
+        </div>
+      </form>
+      {% if releves %}
+      <table class="table table-sm mt-3 mb-0">
+        <thead><tr><th>Date</th><th>Compte</th><th class="text-end">Solde</th><th>Référence</th></tr></thead>
+        <tbody>
+          {% for v in releves %}
+          <tr><td>{{ date_fr(v.date_solde) }}</td><td>{{ v.compte }}</td><td class="text-end">{{ euros(v.solde_centimes) }}</td><td>{{ v.reference_releve }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

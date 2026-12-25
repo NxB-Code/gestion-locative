@@ -1,0 +1,31 @@
+<section class="fiche-resume" aria-label="Résumé du dossier locataire">
+  <strong>{{ locataire.identite_complete }}</strong> · Dossier {{ locataire.id_locataire }}
+  <p class="mb-2">{{ locataire.statut_locataire or 'Statut à renseigner' }} · Bien {{ locataire.id_bien_affecte or 'non rattaché' }} · Entrée {{ locataire.date_entree_bail[-2:] ~ '/' ~ locataire.date_entree_bail[5:7] ~ '/' ~ locataire.date_entree_bail[:4] if locataire.date_entree_bail else 'non renseignée' }}</p>
+  {% if locataire.statut_locataire == 'Sorti' %}<div class="alert alert-warning" role="alert">Ancien dossier sorti : contacts modifiables, données contractuelles conservées.</div>{% endif %}
+  {% if not locataire.id_bien_affecte %}<div class="alert alert-warning" role="alert">Ce dossier n'est rattaché à aucun bien.</div>{% endif %}
+  {% if encadrement and not encadrement.conforme %}<div class="alert alert-warning" role="alert">L'encadrement du loyer demande une vérification dans la fiche complète.</div>{% endif %}
+  <p class="mb-2">Loyer actuel {{ fiche_montants[0]|montant_fr }} · Charges actuelles {{ fiche_montants[1]|montant_fr }}</p>
+  
+  {% if fiche_solde %}<p class="mb-2 {{ 'text-danger' if fiche_solde.solde_du_echu > 0 else ('text-success' if fiche_solde.solde_du < 0 else ('text-secondary' if fiche_solde.a_echoir > 0 else 'text-success')) }}" data-testid="solde-resume">{% if fiche_solde.solde_du_echu > 0 %}Solde dû : {{ fiche_solde.solde_du_echu|montant_fr }}{% elif fiche_solde.solde_du < 0 %}Avance : {{ (-fiche_solde.solde_du)|montant_fr }}{% elif fiche_solde.a_echoir > 0 %}À échoir : {{ fiche_solde.a_echoir|montant_fr }}{% else %}Solde à jour{% endif %}</p>{% endif %}
+  <div class="fiche-actions d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('baux.baux_liste', id_locataire=locataire.id_locataire) }}">Baux et versions</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('locataires.locataire_dossier_legal', id_locataire=locataire.id_locataire) }}">Dossier légal et documents</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('flux.flux_liste', locataire=locataire.id_locataire) }}">Flux</a>
+  </div>
+</section>
+{% if fiche_mode == 'lecture' %}
+<details class="fiche-section"><summary>Contacts, co-titulaire et garanties</summary>
+  <dl><dt>Contact</dt><dd>{{ locataire.email_contact or 'Email non renseigné' }} · {{ locataire.telephone or 'Téléphone non renseigné' }}</dd>
+  <dt>Co-titulaire</dt><dd>{{ locataire.co_titulaire_nom or 'Non renseigné' }} · {{ locataire.co_titulaire_email or '—' }} · {{ locataire.co_titulaire_telephone or '—' }}</dd>
+  <dt>Garant</dt><dd>{{ locataire.garant_nom or 'Non renseigné' }}</dd>
+  <dt>Dépôt de garantie</dt><dd>{{ locataire.depot_garantie|montant_fr }}</dd></dl>
+</details>
+<details class="fiche-section"><summary>Parcours et historique du dossier</summary>
+  <div class="d-flex flex-wrap gap-2">
+    {% if locataire.id_bien_affecte %}<a href="{{ nav_url('locataires.locataires_liste', id_bien=locataire.id_bien_affecte) }}">Tous les dossiers de ce bien</a>{% endif %}
+    {% if locataire.statut_locataire == 'Sorti' %}<a href="{{ nav_url('locataires.locataire_sortie_bilan', id_locataire=locataire.id_locataire) }}">Bilan de sortie et solde</a>
+    {% else %}<a href="{{ nav_url('locataires.locataire_sortie', id_locataire=locataire.id_locataire) }}">Sortie et bilan</a>{% endif %}
+    <a href="{{ url_for('locataires.locataire_exporter_dossier', id_locataire=locataire.id_locataire) }}">Exporter le dossier</a>
+  </div>
+</details>
+{% endif %}

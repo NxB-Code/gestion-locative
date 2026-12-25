@@ -1,0 +1,152 @@
+.layout-unifiee .baux-historique {
+  --baux-accent: var(--un-accent);
+  --baux-paper: var(--un-paper);
+  --baux-ink: var(--un-ink);
+  --baux-muted: var(--un-muted);
+  --baux-line: var(--un-line);
+  --baux-soft: var(--un-soft);
+  overflow: hidden;
+}
+
+.layout-unifiee .baux-historique > .card-header {
+  background: var(--baux-soft) !important;
+  color: var(--baux-ink) !important;
+  border-color: var(--baux-line);
+}
+
+.layout-unifiee .baux-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.layout-unifiee .baux-table {
+  min-width: 980px;
+  color: var(--baux-ink);
+}
+
+.layout-unifiee .baux-table > thead > tr > th {
+  background: var(--baux-soft);
+  color: var(--baux-ink);
+  border-color: var(--baux-line);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.layout-unifiee .baux-table > tbody > tr > td {
+  background: var(--baux-paper);
+  color: var(--baux-ink);
+  border-color: var(--baux-line);
+  vertical-align: middle;
+}
+
+.layout-unifiee .baux-table > tbody > tr[data-statut="brouillon"] > td:first-child {
+  box-shadow: inset 3px 0 var(--gl-alerte);
+}
+
+.layout-unifiee .baux-table > tbody > tr[data-statut="signé"] > td:first-child,
+.layout-unifiee .baux-table > tbody > tr[data-statut="importé"] > td:first-child {
+  box-shadow: inset 3px 0 var(--baux-accent);
+}
+
+.layout-unifiee .baux-type,
+.layout-unifiee .baux-statut {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--baux-soft);
+  color: var(--baux-ink);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.layout-unifiee .baux-statut-signe,
+.layout-unifiee .baux-statut-importe {
+  color: var(--baux-accent);
+}
+
+.layout-unifiee .baux-statut-brouillon {
+  color: var(--gl-alerte);
+}
+
+.layout-unifiee .baux-statut-expire {
+  color: var(--gl-negatif);
+}
+
+.layout-unifiee .baux-fichier {
+  min-width: 165px;
+}
+
+.layout-unifiee .baux-fichier input[type="file"] {
+  max-width: 190px;
+  font-size: 12px;
+}
+
+.layout-unifiee .baux-actions {
+  min-width: 250px;
+  white-space: normal;
+}
+
+.layout-unifiee .baux-actions > a,
+.layout-unifiee .baux-actions > button,
+.layout-unifiee .baux-actions > form {
+  margin: 2px 3px 2px 0;
+}
+
+html[data-bs-theme="light"] .layout-unifiee .baux-historique .btn-outline-secondary,
+html[data-bs-theme="light"] .layout-unifiee .baux-historique .btn-outline-warning {
+  --bs-btn-color: var(--baux-ink);
+  --bs-btn-border-color: var(--baux-line);
+  --bs-btn-hover-color: var(--un-on-accent);
+  --bs-btn-hover-bg: var(--baux-accent);
+  --bs-btn-hover-border-color: var(--baux-accent);
+  --bs-btn-active-color: var(--un-on-accent);
+  --bs-btn-active-bg: var(--baux-accent);
+  --bs-btn-active-border-color: var(--baux-accent);
+}
+
+@media (max-width: 760px) {
+  .layout-unifiee .baux-table {
+    min-width: 0;
+  }
+
+  .layout-unifiee .baux-table > thead {
+    display: none;
+  }
+
+  .layout-unifiee .baux-table > tbody,
+  .layout-unifiee .baux-table > tbody > tr,
+  .layout-unifiee .baux-table > tbody > tr > td {
+    display: block;
+    width: 100%;
+  }
+
+  .layout-unifiee .baux-table > tbody > tr {
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--baux-line);
+    background: var(--baux-paper);
+  }
+
+  .layout-unifiee .baux-table > tbody > tr > td {
+    display: grid;
+    grid-template-columns: minmax(92px, .7fr) minmax(0, 1.4fr);
+    gap: 10px;
+    padding: 6px 0;
+    border: 0;
+  }
+
+  .layout-unifiee .baux-table > tbody > tr > td::before {
+    content: attr(data-label);
+    color: var(--baux-muted);
+    font-size: 12px;
+  }
+
+  .layout-unifiee .baux-table > tbody > tr[data-statut] > td:first-child {
+    box-shadow: none;
+  }
+
+  .layout-unifiee .baux-fichier,
+  .layout-unifiee .baux-actions {
+    min-width: 0;
+  }
+}

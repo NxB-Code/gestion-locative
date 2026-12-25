@@ -1,0 +1,322 @@
+{% extends 'base.html' %}
+{% block title %}Checklist documents — {{ bien['id_bien'] }}{% endblock %}
+{% block page_title %}Checklist documents obligatoires — {{ bien['id_bien'] }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('biens_liste') }}">Biens</a></li>
+<li class="breadcrumb-item"><a href="{{ url_for('biens_modifier', id_bien=bien['id_bien']) }}">{{ bien['id_bien'] }}</a></li>
+<li class="breadcrumb-item active">Checklist documents</li>
+{% endblock %}
+
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+<style>
+  .ck-card { border-radius: 8px; border: 1px solid #dee2e6; padding: 1rem 1.25rem;
+             background: #fff; margin-bottom: 1rem; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .ck-pill { display: inline-block; padding: .15rem .5rem; border-radius: 999px;
+             font-size: .78rem; font-weight: 600; }
+  .ck-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+            padding: .55rem .25rem; border-bottom: 1px solid #f1f3f5; gap: .75rem; }
+  .ck-row:last-child { border-bottom: none; }
+  .ck-row-label { font-weight: 500; flex: 1 1 18rem; min-width: 0; }
+  .ck-row-meta  { font-size: .82rem; color: #6c757d; overflow-wrap: anywhere; }
+  .ck-score-big { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+  .ck-score-card { padding: 1.25rem; border-radius: 8px; color: #fff; }
+  .ck-score-vert   { background: linear-gradient(135deg, #28a745, #20c997); }
+  .ck-score-orange { background: linear-gradient(135deg, #fd7e14, #ffc107); color: #212529; }
+  .ck-score-rouge  { background: linear-gradient(135deg, #dc3545, #c82333); }
+  .ck-section-title { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 .5rem;
+                      color: #495057; display: flex; align-items: center; gap: .4rem; }
+  .ck-empty { color: #6c757d; font-style: italic; padding: .8rem;
+              border: 1px dashed #dee2e6; border-radius: 6px; }
+  @media (max-width: 576px) {
+    .ck-row { align-items: flex-start; }
+    .ck-row-label { flex-basis: 100%; }
+    .ck-row-label > span:not(.ck-pill) { display: block; margin-left: 0 !important; margin-top: .25rem; }
+    .ck-row > .ck-row-meta { width: 100%; text-align: left !important; }
+  }
+</style>
+
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ url_for('biens_modifier', id_bien=bien['id_bien']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la fiche bien
+  </a>{% endif %}
+  <a href="{{ url_for('biens.bien_checklist_documents', id_bien=bien['id_bien'], export='csv') }}"
+     class="btn btn-outline-primary btn-sm" title="Exporter cette checklist au format CSV">
+    <i class="bi bi-download me-1"></i>Exporter CSV
+  </a>
+</div>
+
+
+<div class="row g-3 mb-2">
+  <div class="col-md-4">
+    {% set score = checklist.score_global %}
+    {% set classe_score = 'ck-score-vert' if score.niveau == 'vert' else ('ck-score-orange' if score.niveau == 'orange' else 'ck-score-rouge') %}
+    <div class="ck-score-card {{ classe_score }}">
+      <div class="text-uppercase small fw-semibold mb-2 opacity-75">
+        Preuves presentes
+      </div>
+      <div class="d-flex align-items-end gap-2">
+        <span class="ck-score-big">{{ score.pourcentage }}%</span>
+        <span class="opacity-75 mb-1">{{ checklist.score_preuve.present }} / {{ checklist.score_preuve.evaluables }} presente{{ 's' if checklist.score_preuve.present > 1 else '' }}</span>
+      </div>
+      <div class="small mt-2">
+        {% if score.nb_critiques > 0 %}
+          <span class="ck-pill bg-light text-danger me-1">
+            <i class="bi bi-exclamation-octagon-fill"></i> {{ score.nb_critiques }} critique{{ 's' if score.nb_critiques > 1 else '' }}
+          </span>
+        {% endif %}
+        {% if score.nb_alertes > 0 %}
+          <span class="ck-pill bg-light text-warning">
+            <i class="bi bi-exclamation-triangle-fill"></i> {{ checklist.score_preuve.incertain }} incertain{{ 's' if checklist.score_preuve.incertain > 1 else '' }}
+          </span>
+        {% endif %}
+        {% if checklist.score_preuve.non_evaluable > 0 %}
+          <span class="ck-pill bg-light text-secondary">
+            <i class="bi bi-slash-circle"></i> {{ checklist.score_preuve.non_evaluable }} non evaluable{{ 's' if checklist.score_preuve.non_evaluable > 1 else '' }}
+          </span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-8">
+    <div class="ck-card h-100">
+      <div class="row">
+        <div class="col-sm-6">
+          <div class="text-muted small">Bien</div>
+          <div class="fw-semibold">{{ bien['adresse_complete'] or bien['id_bien'] }}</div>
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small">Usage</div>
+          <div class="fw-semibold">{{ checklist.usage_bien_libelle }}</div>
+        </div>
+        <div class="col-sm-3">
+          <div class="text-muted small">Évalué le</div>
+          <div class="fw-semibold">{{ checklist.date_evaluation }}</div>
+        </div>
+      </div>
+      {% if bien['annee_construction'] %}
+      <div class="mt-2 small text-muted">
+        Année de construction : {{ bien['annee_construction'] }}
+        {% if bien['regime_location'] %} · Régime : {{ bien['regime_location'] }}{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+
+{% if checklist.aucune_obligation %}
+<div class="alert alert-info d-flex align-items-center gap-2">
+  <i class="bi bi-info-circle-fill"></i>
+  <div>{{ checklist.message_aucune_obligation }}</div>
+</div>
+{% else %}
+
+
+<div class="ck-card">
+  <div class="ck-section-title">
+    <i class="bi bi-card-checklist"></i> Obligations applicables
+    <span class="ck-pill bg-secondary text-white">{{ checklist.obligations_actives|length }}</span>
+  </div>
+  <div class="small text-muted mb-2">
+    Les documents incertains ne valident pas le dossier : ils restent a qualifier avant usage comme preuve.
+  </div>
+  <div class="d-flex gap-2 flex-wrap mb-3 small">
+    <span class="badge bg-success">Present</span>
+    <span class="badge bg-danger">Manquant</span>
+    <span class="badge bg-warning text-dark">Incertain</span>
+    <span class="badge bg-secondary">Non evaluable</span>
+  </div>
+
+  {% if checklist.obligations_actives %}
+    {% for o in checklist.obligations_actives %}
+    <div class="ck-row">
+      <div class="ck-row-label">
+        <span class="ck-pill bg-{{ o.classe_preuve }}{% if o.classe_preuve == 'warning' %} text-dark{% else %} text-white{% endif %}"
+              data-statut-preuve="{{ o.statut_preuve }}">
+          {{ o.libelle_statut_preuve }}
+        </span>
+        <span class="ms-2">{{ o.label }}</span>
+        {% if o.raison_preuve %}
+          <div class="ck-row-meta ms-2">{{ o.raison_preuve }}</div>
+        {% endif %}
+        {% for evoc in o.documents_nom_evocateur or [] %}
+          <div class="text-warning">{{ evoc.nom_affiche or evoc.nom_fichier or evoc.id_document }} : le nom évoque un DPE collectif ; le type du document fait foi, vérifiez qu'il s'agit du DPE du logement.</div>
+        {% endfor %}
+        {% if o.documents_exclus %}
+          {% for exclu in o.documents_exclus %}
+            <div class="text-warning">{{ exclu.nom_affiche or exclu.nom_fichier or exclu.id_document }} : type DPE collectif ou de copropriété ; portée individuelle non confirmée.</div>
+          {% endfor %}
+        {% endif %}
+      </div>
+      <div class="ck-row-meta text-end">
+        {% if o.document_principal %}
+          {% set doc = o.document_principal %}
+          <div>
+            <i class="bi bi-paperclip"></i>
+            <a href="{{ url_for('documents_modifier', id_document=doc.id_document, retour=request.path) }}"
+               class="text-decoration-none">
+              {{ doc.nom_affiche or doc.nom_fichier or doc.id_document }}
+            </a>
+          </div>
+          {% if o.type_technique == 'diagnostic_dpe' %}
+            <div>DPE individuel retenu : {{ o.raison_preuve }}</div>
+          {% elif doc.date_expiration %}
+            <div>
+              Expire : {{ doc.date_expiration }}
+              {% if o.jours_restants is not none %}
+                {% if o.jours_restants > 0 %}
+                  ({{ o.jours_restants }} j restants)
+                {% else %}
+                  (dépassé de {{ -o.jours_restants }} j)
+                {% endif %}
+              {% endif %}
+            </div>
+          {% elif doc.date_emission %}
+            <div>Émis : {{ doc.date_emission }}</div>
+          {% else %}
+            <div class="text-warning"><i class="bi bi-question-circle"></i> Date ou texte à qualifier</div>
+          {% endif %}
+          {% if o.statut_preuve == 'incertain' %}
+            <a class="btn btn-sm btn-outline-warning mt-1"
+               href="{{ url_for('documents_modifier', id_document=doc.id_document, retour=request.path) }}">
+              <i class="bi bi-check2-circle me-1"></i>Qualifier
+            </a>
+          {% endif %}
+          {% if o.type_technique == 'diagnostic_dpe' and o.evaluations_documents|length > 1 %}
+            {% for autre in o.evaluations_documents if autre.doc.id_document != doc.id_document %}
+              <div class="mt-1 text-muted">Autre pièce : {{ autre.doc.nom_affiche or autre.doc.nom_fichier or autre.doc.id_document }} — {{ autre.raison }}</div>
+            {% endfor %}
+          {% endif %}
+        {% else %}
+          <span class="text-danger fw-semibold">
+            <i class="bi bi-x-circle-fill"></i> Aucun document trouvé
+          </span>
+          <div class="mt-1">
+            <a class="btn btn-sm btn-outline-primary"
+               href="{{ url_for('documents_ajouter', type_entite='bien', id_entite=bien['id_bien'], type_document=o['type_technique'], retour=request.path) }}">
+              <i class="bi bi-plus-circle me-1"></i>Ajouter
+            </a>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="ck-empty">Aucune obligation applicable n'a pu être déterminée pour ce bien.</div>
+  {% endif %}
+</div>
+
+
+{% if checklist.non_applicables %}
+<div class="ck-card">
+  <div class="ck-section-title text-muted">
+    <i class="bi bi-slash-circle"></i> Obligations non applicables à ce bien
+    <span class="ck-pill bg-light text-secondary border">{{ checklist.non_applicables|length }}</span>
+  </div>
+  {% for na in checklist.non_applicables %}
+  <div class="ck-row">
+    <div class="ck-row-label text-muted">
+      <span class="ck-pill bg-secondary text-white"
+            data-statut-preuve="{{ na.statut_preuve or 'non_evaluable' }}">
+        {{ na.libelle_statut_preuve or 'Non evaluable' }}
+      </span>
+      <span class="ms-2">{{ na.label }}</span>
+    </div>
+    <div class="ck-row-meta">{{ na.raison_non_applicable }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+
+{% if checklist.dpe_copropriete_lien_possible %}
+<div class="ck-card border-warning">
+  <div class="ck-section-title text-warning-emphasis">
+    <i class="bi bi-link-45deg"></i> DPE copropriété — Lien possible à vérifier
+  </div>
+  <div class="small text-muted mb-2">
+    Un DPE collectif d'immeuble (DPE copropriété) ne couvre <strong>pas</strong> juridiquement
+    l'obligation de DPE individuel pour la mise en location. Les documents ci-dessous
+    sont liés à ce bien mais ne valident pas l'obligation DPE — vérifiez leur portée
+    avant de vous en prévaloir.
+  </div>
+  {% for d in checklist.dpe_copropriete_lien_possible %}
+  <div class="ck-row">
+    <div class="ck-row-label">
+      <i class="bi bi-file-earmark-text"></i>
+      <a href="{{ url_for('documents_modifier', id_document=d.id_document, retour=request.path) }}"
+         class="text-decoration-none">
+        {{ d.nom_affiche or d.nom_fichier or d.id_document }}
+      </a>
+    </div>
+    <div class="ck-row-meta">
+      {% if d.date_expiration %}Expire : {{ d.date_expiration }}{% elif d.date_emission %}Émis : {{ d.date_emission }}{% else %}Date inconnue{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% endif %} 
+
+
+{% if checklist.documents_a_rapprocher %}
+<div class="ck-card">
+  <div class="ck-section-title">
+    <i class="bi bi-link"></i> Documents à rapprocher
+    <span class="ck-pill bg-info text-dark">{{ checklist.documents_a_rapprocher|length }}</span>
+  </div>
+  <div class="small text-muted mb-2">
+    Ces documents correspondent à un type d'obligation documentaire mais ne sont rattachés
+    à aucun bien. Vérifiez s'ils concernent un bien de votre patrimoine pour les associer.
+  </div>
+  <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Document</th>
+          <th>Type</th>
+          <th>Émission</th>
+          <th>Expiration</th>
+          <th>Rattachement actuel</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in checklist.documents_a_rapprocher %}
+        <tr>
+          <td>
+            <i class="bi bi-file-earmark"></i>
+            <a href="{{ url_for('documents_modifier', id_document=d.id_document, retour=request.path) }}"
+               class="text-decoration-none">
+              {{ d.nom_affiche or d.nom_fichier or d.id_document }}
+            </a>
+          </td>
+          <td><code>{{ d.type_document }}</code></td>
+          <td>{{ d.date_emission or '—' }}</td>
+          <td>{{ d.date_expiration or '—' }}</td>
+          <td>
+            {% if d.type_entite and d.id_entite %}
+              <span class="text-muted">{{ d.type_entite }} : {{ d.id_entite }}</span>
+            {% else %}
+              <span class="text-warning">Non rattache</span>
+            {% endif %}
+          </td>
+          <td>
+            <a class="btn btn-sm btn-outline-info"
+               href="{{ url_for('documents_modifier', id_document=d.id_document, retour=request.path) }}">
+              <i class="bi bi-link-45deg me-1"></i>Qualifier
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

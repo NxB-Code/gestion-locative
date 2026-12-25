@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}À faire - Gestion Locative{% endblock %}
+{% block page_title %}À faire{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">À faire</li>
+{% endblock %}
+{% block content %}
+
+
+
+
+
+
+
+
+{% set badge_priorite = {
+  'P0': 'ui-status-red',
+  'P1': 'ui-status-yellow',
+  'P2': 'ui-status-gray',
+} %}
+{% set badge_statut = {
+  'a_traiter': 'ui-status-red',
+  'a_saisir': 'ui-status-red',
+  'a_verifier': 'ui-status-yellow',
+  'information': 'ui-status-gray',
+} %}
+{% set badge_confiance = {
+  'haute': 'bg-success',
+  'moyenne': 'ui-status-yellow',
+  'faible': 'ui-status-red',
+  'controle': 'ui-status-gray',
+} %}
+
+<style>
+  /* Lot T-5 — badge score de sante (compact, grade + score, sans detail). */
+  .score-sante-badge {
+    display:inline-flex;
+    align-items:center;
+    gap:.4rem;
+    padding:.2rem .6rem;
+    border:2px solid;
+    border-radius:999px;
+    background:var(--gl-surface);
+    font-size:.82rem;
+    line-height:1.2;
+    cursor:help;
+  }
+  .score-sante-grade { font-weight:700; font-size:1rem; }
+  .score-sante-valeur { color:var(--gl-text-muted, #6b7280); }
+  /* Lot T-5 — repli par bloc temporel (constat AV-28) : les taches au-dela
+     du seuil restent dans le DOM, seul l'affichage se replie (element details). */
+  .ui-bloc-repli { margin-top:.75rem; }
+  .ui-bloc-repli > summary {
+    cursor:pointer;
+    list-style:none;
+    display:inline-flex;
+    align-items:center;
+    gap:.4rem;
+    padding:.5rem .85rem;
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    color:var(--gl-link);
+    font-size:.88rem;
+    font-weight:600;
+  }
+  .ui-bloc-repli > summary::-webkit-details-marker { display:none; }
+  .ui-bloc-repli > summary::before {
+    content:'\25B6';
+    font-size:.7em;
+    transition:transform .15s ease;
+  }
+  .ui-bloc-repli[open] > summary::before { transform:rotate(90deg); }
+  .ui-bloc-repli[open] > summary { margin-bottom:.5rem; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h4 class="mb-1"><i class="bi bi-list-check me-1"></i>À faire</h4>
+    <span class="usage-tier-badge usage-tier-current mb-1">
+      <i class="bi bi-check2-circle"></i>Usage courant
+    </span>
+    <div class="text-muted small">
+      {{ regroupements.total }} tâche{{ 's' if regroupements.total != 1 }} affichée{{ 's' if regroupements.total != 1 }}
+      — source unique (alertes, baux, échéances, échéancier documentaire fusionnés)
+    </div>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    
+    {% if score_sante %}
+      {% set grade_colors = {'A': '#22c55e', 'B': '#84cc16', 'C': '#eab308', 'D': '#f97316', 'E': '#ef4444'} %}
+      {% set grade_color = grade_colors.get(score_sante.grade, '#6b7280') %}
+      <span class="score-sante-badge" data-testid="a-faire-score-sante"
+            style="border-color:{{ grade_color }}; color:{{ grade_color }};"
+            title="Score de santé du patrimoine — synthèse des anomalies détectées">
+        <span class="score-sante-grade">{{ score_sante.grade }}</span>
+        <span class="score-sante-valeur">{{ score_sante.score }}/100</span>
+      </span>
+    {% endif %}
+    <span class="badge ui-status-red">Aujourd'hui / en retard {{ regroupements.nb_aujourdhui }}</span>
+    <span class="badge ui-status-yellow">Cette semaine {{ regroupements.nb_semaine }}</span>
+    <span class="badge ui-status-gray">Plus tard {{ regroupements.nb_plus_tard }}</span>
+  </div>
+</div>
+
+
+{% if mode_suivi_ui_filtre_entite %}
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <div class="ui-filter-summary" data-testid="a-faire-contexte-mode-suivi">
+      <span class="ui-filter-summary-label">Contexte</span>
+      {% set _badge = mode_suivi_badge %}
+      {% set mode_suivi_badge_mode = _badge.mode %}
+      {% set mode_suivi_badge_label = _badge.label %}
+      {% set mode_suivi_badge_source = _badge.source %}
+      {% set mode_suivi_badge_title = _badge.title %}
+      {% set mode_suivi_badge_testid = 'a-faire-mode-suivi-badge' %}
+      {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center' %}
+      {% include '_mode_suivi_badge.html' %}
+      <span class="ui-filter-pill" data-testid="a-faire-couverture-locatif-message">
+        {% if couverture_locatif_statut|default('couvert') in ('partiel', 'hors_perimetre') %}
+          {{ couverture_locatif_message }}
+          {% if couverture_locatif_statut|default('couvert') == 'partiel' %}
+            Les taches locatives sont limitees aux biens couverts.
+          {% endif %}
+        {% else %}
+          Les tâches locatives sont affichées pour le périmètre sélectionné.
+        {% endif %}
+      </span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body">
+    {% if presets %}
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="small text-muted fw-semibold">Presets</span>
+        {% for preset in presets %}
+          <a href="{{ nav_url('dashboard.a_traiter', **preset.params) }}"
+             class="btn btn-sm {{ 'btn-primary' if preset.actif else 'btn-outline-primary' }}">
+            {{ preset.label }}
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <form method="get" action="{{ url_for('dashboard.a_traiter') }}" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-12 col-lg-3">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-id-societe">Entité</label>
+        <select id="filtre-id-societe" name="id_societe" class="form-select form-select-sm"
+                title="{% for s in societes %}{% if filtres.id_societe == s.id_societe|string %}{{ s.nom_societe or s.id_societe }}{% endif %}{% endfor %}">
+          <option value="">Toutes les entités</option>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" title="{{ s.nom_societe or s.id_societe }}" {% if filtres.id_societe == s.id_societe|string %}selected{% endif %}>
+              {{ s.nom_societe or s.id_societe }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-lg-3">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-id-bien">Bien</label>
+        <select id="filtre-id-bien" name="id_bien" class="form-select form-select-sm">
+          <option value="">Tous les biens</option>
+          {% for b in biens %}
+            <option value="{{ b.id_bien }}" {% if filtres.id_bien == b.id_bien|string %}selected{% endif %}>
+              {{ b.adresse_complete or b.id_bien }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-categorie">Type</label>
+        <select id="filtre-categorie" name="categorie" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for cle, meta in categories %}
+            <option value="{{ cle }}" {% if filtres.categorie == cle %}selected{% endif %}>{{ meta.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-1">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-urgence">Urgence</label>
+        <select id="filtre-urgence" name="urgence" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for cle, label in urgences %}
+            <option value="{{ cle }}" {% if filtres.urgence == cle %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-1">
+        <label class="form-label small mb-1 fw-semibold" for="filtre-annee">Année</label>
+        <input id="filtre-annee" name="annee" type="number" min="{{ plancher_annee() }}" max="2100"
+               class="form-control form-control-sm" value="{{ filtres.annee }}">
+      </div>
+      <div class="col-12 col-lg-2 ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+          <i class="bi bi-funnel me-1"></i>Filtrer
+        </button>
+        <a href="{{ nav_url('dashboard.a_traiter') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters title="Réinitialiser">
+          <i class="bi bi-x-lg"></i>
+        </a>
+      </div>
+    </form>
+    {% set filtre_labels = namespace(entite='', bien='', categorie='', urgence='') %}
+    {% for s in societes %}
+      {% if filtres.id_societe == s.id_societe|string %}
+        {% set filtre_labels.entite = s.nom_societe or s.id_societe %}
+      {% endif %}
+    {% endfor %}
+    {% for b in biens %}
+      {% if filtres.id_bien == b.id_bien|string %}
+        {% set filtre_labels.bien = b.adresse_complete or b.id_bien %}
+      {% endif %}
+    {% endfor %}
+    {% for cle, meta in categories %}
+      {% if filtres.categorie == cle %}
+        {% set filtre_labels.categorie = meta.label %}
+      {% endif %}
+    {% endfor %}
+    {% for cle, label in urgences %}
+      {% if filtres.urgence == cle %}
+        {% set filtre_labels.urgence = label %}
+      {% endif %}
+    {% endfor %}
+    <div class="ui-filter-summary" data-testid="a-faire-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtres.id_societe or filtres.id_bien or filtres.categorie or filtres.urgence %}
+        {% if filtres.id_societe %}
+          <span class="ui-filter-pill">Entité: {{ filtre_labels.entite or filtres.id_societe }}</span>
+        {% endif %}
+        {% if filtres.id_bien %}
+          <span class="ui-filter-pill">Bien: {{ filtre_labels.bien or filtres.id_bien }}</span>
+        {% endif %}
+        {% if filtres.categorie %}
+          <span class="ui-filter-pill">Type: {{ filtre_labels.categorie or filtres.categorie }}</span>
+        {% endif %}
+        {% if filtres.urgence %}
+          <span class="ui-filter-pill">Urgence: {{ filtre_labels.urgence or filtres.urgence }}</span>
+        {% endif %}
+        <a href="{{ nav_url('dashboard.a_traiter') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Tous les dossiers</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% macro table_taches(taches) %}
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th style="width:88px;">Priorité</th>
+            <th>Tâche</th>
+            <th style="width:128px;">Échéance</th>
+            <th style="width:154px;">Confiance</th>
+            <th style="width:190px;">Entité / bien</th>
+            <th style="width:150px;">Type</th>
+            <th style="width:70px;"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for tache in taches %}
+            <tr data-priorite="{{ tache.priorite }}"
+                data-categorie="{{ tache.categorie }}"
+                data-urgence="{{ tache.urgence }}"
+                data-id-societe="{{ tache.id_societe }}"
+                data-id-bien="{{ tache.id_bien }}">
+              <td>
+                <span class="badge {{ badge_priorite.get(tache.priorite, 'bg-secondary') }}">
+                  {{ tache.priorite }}
+                </span>
+              </td>
+              <td>
+                <div class="fw-semibold">{{ tache.message }}</div>
+                <div class="mt-1">
+                  {% if tache.mode_gestion_label %}
+                    <span class="badge bg-light text-dark border" title="{{ tache.mode_gestion_detail }}">
+                      {{ tache.mode_gestion_label }}
+                    </span>
+                  {% endif %}
+                  <span class="badge bg-light text-dark border">{{ tache.mode_action_label or 'Action' }}</span>
+                  {% if tache.annee %}
+                    <span class="badge bg-light text-dark border">{{ tache.annee }}</span>
+                  {% endif %}
+                </div>
+                {% if tache.detail %}
+                  <div class="text-muted small">{{ tache.detail }}</div>
+                {% endif %}
+                <div class="text-muted small">{{ tache.type_label }}</div>
+              </td>
+              <td>
+                {% if tache.date_echeance %}
+                  {% set echeance = tache.date_echeance[:10] %}
+                  <span class="badge bg-light text-dark border ui-date">
+                    {% if echeance|length == 10 and '-' in echeance %}
+                      {{ echeance[8:10] }}/{{ echeance[5:7] }}/{{ echeance[0:4] }}
+                    {% else %}
+                      {{ echeance }}
+                    {% endif %}
+                  </span>
+                {% else %}
+                  <span class="text-muted small">Sans date</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge {{ badge_confiance.get(tache.confiance, 'bg-secondary') }}">
+                  {{ tache.confiance_label or 'Confiance moyenne' }}
+                </span>
+                {% if tache.confiance_detail %}
+                  <div class="text-muted small mt-1">{{ tache.confiance_detail }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <div class="small">{{ tache.entite or '-' }}</div>
+              </td>
+              <td>
+                <span class="badge bg-light text-dark border">
+                  <i class="{{ tache.categorie_icone }} me-1"></i>{{ tache.categorie_label }}
+                </span>
+              </td>
+              <td class="text-end">
+                <div class="row-actions">
+                {% if tache.lien_action %}
+                  <a href="{{ tache.lien_action }}" class="btn btn-outline-primary btn-action" title="Ouvrir" aria-label="Ouvrir">
+                    <i class="bi bi-arrow-right"></i>
+                  </a>
+                {% elif tache.endpoint %}
+                  {% set _params = tache.params or {} %}
+                  <a href="{{ nav_url(tache.endpoint, **_params) }}" class="btn btn-outline-primary btn-action" title="Ouvrir" aria-label="Ouvrir">
+                    <i class="bi bi-arrow-right"></i>
+                  </a>
+                {% else %}
+                  <span class="text-muted small">-</span>
+                {% endif %}
+                
+                {% if tache.action_desactiver_url and not envoi_desactive_motif %}
+                  
+                  <form method="post" action="{{ tache.action_desactiver_url }}" class="ux-formulaire d-inline"
+                        onsubmit="return confirm('Désactiver DEFINITIVEMENT les alertes de bail pour ce locataire (emails ET alertes affichées dans ce logiciel) ? Cette désactivation ne concerne pas seulement l\'échéance actuelle : elle s\'appliquera aussi aux futurs renouvellements tant qu\'elle ne sera pas réactivée manuellement.')">
+{% include '_navigation_champs.html' %}
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-danger btn-action" title="Désactiver les alertes de ce bail (portée permanente)" aria-label="Désactiver les alertes">
+                      <i class="bi bi-bell-slash"></i>
+                    </button>
+                  </form>
+                {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+
+{% set SEUIL_REPLI_TACHES = 30 %}
+{% macro bloc_taches(taches, seuil=SEUIL_REPLI_TACHES) %}
+  {% if taches|length > seuil %}
+    {{ table_taches(taches[:seuil]) }}
+    <details class="ui-bloc-repli">
+      <summary>Afficher les {{ taches|length - seuil }} tâches suivantes</summary>
+      {{ table_taches(taches[seuil:]) }}
+    </details>
+  {% else %}
+    {{ table_taches(taches) }}
+  {% endif %}
+{% endmacro %}
+
+{% if regroupements.total %}
+
+  
+  <div class="d-flex align-items-center gap-2 mt-4 mb-2" data-testid="bloc-aujourdhui">
+    <h5 class="mb-0"><i class="bi bi-exclamation-octagon-fill text-danger me-1"></i>Aujourd'hui / en retard</h5>
+    <span class="badge ui-status-red">{{ blocs.aujourdhui|length }}</span>
+  </div>
+  {% if blocs.aujourdhui %}
+    {{ bloc_taches(blocs.aujourdhui) }}
+  {% else %}
+    <div class="card"><div class="card-body text-muted small py-3">Rien d'urgent ni de retard pour les filtres sélectionnés.</div></div>
+  {% endif %}
+
+  
+  <div class="d-flex align-items-center gap-2 mt-4 mb-2" data-testid="bloc-semaine">
+    <h5 class="mb-0"><i class="bi bi-calendar-week text-warning me-1"></i>Cette semaine</h5>
+    <span class="badge ui-status-yellow">{{ blocs.semaine|length }}</span>
+  </div>
+  {% if blocs.semaine %}
+    {{ bloc_taches(blocs.semaine) }}
+  {% else %}
+    <div class="card"><div class="card-body text-muted small py-3">Aucune échéance à préparer cette semaine pour les filtres sélectionnés.</div></div>
+  {% endif %}
+
+  
+  <div class="d-flex align-items-center gap-2 mt-4 mb-2" data-testid="bloc-plus-tard">
+    <h5 class="mb-0"><i class="bi bi-calendar3 text-muted me-1"></i>Plus tard</h5>
+    <span class="badge ui-status-gray">{{ blocs.plus_tard|length }}</span>
+  </div>
+  {% if blocs.plus_tard %}
+    {{ bloc_taches(blocs.plus_tard) }}
+  {% else %}
+    <div class="card"><div class="card-body text-muted small py-3">Rien à l'horizon pour les filtres sélectionnés.</div></div>
+  {% endif %}
+
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle" style="font-size:3rem; color:#22c55e;"></i>
+    <p class="mt-2 mb-0">Aucune action pour les filtres sélectionnés.</p>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

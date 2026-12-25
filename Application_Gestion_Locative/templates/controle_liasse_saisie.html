@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}Saisie du relevé{% endblock %}
+{% block page_title %}Saisie du relevé{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Saisie du relevé</li>
+{% endblock %}
+{% block content %}
+<div data-testid="controle-liasse-saisie">
+  <h2 class="h5" data-testid="controle-liasse-saisie-titre">{{ page.formulaire }}, {{ page.nature }} du {{ page.debut }} au {{ page.fin }}</h2>
+  <p class="text-muted small mb-2">{{ page.societe.nom_societe }} · <a href="{{ page.retour }}" data-testid="controle-liasse-saisie-retour">Retour au contrôle</a></p>
+
+  {% if page.echec %}
+  <p class="fw-semibold" data-testid="controle-liasse-saisie-echec">{{ page.echec }}</p>
+  {% if page.tapes %}
+  <p class="small mb-1">Ce que vous aviez tapé :</p>
+  <ul class="small" data-testid="controle-liasse-saisie-tapes">{% for t in page.tapes %}<li>{{ t }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% else %}
+  {% if page.refus %}<p class="text-danger fw-semibold" data-testid="controle-liasse-saisie-refus">{{ page.refus }}</p>
+  {% if page.issue_refus %}{% include 'controle_liasse_issue.html' %}{% endif %}{% endif %}
+  {% if page.calcul_inconnu %}
+  <p class="small" data-testid="controle-liasse-saisie-calcul-inconnu">{{ page.calcul_inconnu }}
+    {% if page.issue_calcul and page.issue_calcul.libelle %}{% if page.issue_calcul.lien %}<a href="{{ page.issue_calcul.lien }}">{{ page.issue_calcul.libelle }}</a>{% else %}{{ page.issue_calcul.libelle }}{% endif %}{% endif %}
+  </p>
+  {% endif %}
+
+  {% if page.choix_portee %}
+  <p class="mb-2" data-testid="controle-liasse-saisie-portees">{{ page.titre_portee }}
+    {% for code, libelle, lien, absent in page.choix_portee %}
+    {% if code == page.portee %}<strong class="me-2" data-testid="controle-liasse-portee-choisie">{{ libelle }}</strong>{% else %}<a href="{{ lien }}" class="me-2" data-testid="controle-liasse-portee">{{ libelle }}</a>{% endif %}{% if absent %}<span class="badge bg-secondary me-2">{{ absent_du_calcul }}</span>{% endif %}
+    {% endfor %}
+  </p>
+  {% endif %}
+
+  {% if not page.portee_absente %}
+  <p class="small text-muted" data-testid="controle-liasse-saisie-aide">{{ page.aide }}</p>
+  {% if page.note_colonne %}<p class="small text-muted" data-testid="controle-liasse-saisie-note-colonne">{{ page.note_colonne }}</p>{% endif %}
+  <form method="post" action="{{ page.action }}" data-testid="controle-liasse-saisie-formulaire">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="jeton" value="{{ page.jeton }}">
+    <input type="hidden" name="portee" value="{{ page.portee }}">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Case</th><th>Libellé</th><th class="text-end">Montant</th></tr></thead>
+        <tbody>
+          {% for l in page.grille %}
+          <tr data-testid="controle-liasse-saisie-ligne" data-code="{{ l.code }}">
+            <td>{% if l.repere %}<span class="text-muted small">{{ page.mention_repere }} :</span> {% endif %}{{ l.code_affiche }}{% if l.colonne != 'N' %} <small class="text-muted">({{ l.colonne }})</small>{% endif %}</td>
+            <td>{{ l.libelle }}
+              {% if l.rappel %}<small class="text-muted d-block">{{ l.rappel }}</small>{% endif %}
+              {% if l.reserve %}<small class="text-muted d-block">{{ l.reserve }}</small>{% endif %}
+              {% if l.mention %}<small class="text-danger d-block" data-testid="controle-liasse-saisie-mention">{{ l.mention }}</small>{% endif %}</td>
+            <td class="text-end"><input type="text" class="form-control form-control-sm text-end" inputmode="numeric" autocomplete="off" name="{{ l.nom }}" value="{{ l.valeur }}" aria-label="{{ l.libelle or l.code }}"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="h6 mt-4">Autre case lue sur la pièce</h3>
+    <p class="small text-muted" data-testid="controle-liasse-saisie-aide-libre">{{ page.aide_libre }}</p>
+    <table class="table table-sm align-middle">
+      <tbody>
+        {% for l in page.libres %}
+        <tr data-testid="controle-liasse-ligne-libre" data-code="{{ l.code }}">
+          <td>{{ l.code_affiche }}</td><td>{{ l.libelle }}{% if l.mention %}<small class="text-danger d-block" data-testid="controle-liasse-saisie-mention">{{ l.mention }}</small>{% endif %}</td>
+          <td class="text-end"><input type="text" class="form-control form-control-sm text-end" inputmode="numeric" autocomplete="off" name="{{ l.nom }}" value="{{ l.valeur }}" aria-label="{{ l.libelle or l.code }}"></td>
+        </tr>
+        {% endfor %}
+        <tr data-testid="controle-liasse-ligne-neuve">
+          <td><input type="text" class="form-control form-control-sm" name="nl_code" value="{{ page.nouvelle.code }}" placeholder="Code" aria-label="Code lu"></td>
+          <td><input type="text" class="form-control form-control-sm" name="nl_libelle" value="{{ page.nouvelle.libelle }}" placeholder="Libellé lu" aria-label="Libellé lu">
+            {% if page.mention_neuve %}<small class="text-danger d-block" data-testid="controle-liasse-neuve-mention">{{ page.mention_neuve }}</small>{% endif %}</td>
+          <td class="text-end"><input type="text" class="form-control form-control-sm text-end" inputmode="numeric" autocomplete="off" name="nl_montant" value="{{ page.nouvelle.montant }}" placeholder="Montant" aria-label="Montant lu"></td>
+        </tr>
+      </tbody>
+    </table>
+    <button type="submit" class="btn btn-primary">Enregistrer</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

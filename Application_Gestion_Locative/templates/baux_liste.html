@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Baux — {{ loc['identite_complete'] }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('locataires.locataires_liste') }}">Locataires</a></li>
+{% if loc %}<li class="breadcrumb-item"><a href="{{ nav_url('locataires.locataires_modifier', id_locataire=loc['id_locataire']) }}">{{ loc['identite_complete'] }}</a></li>{% endif %}
+<li class="breadcrumb-item active">Baux</li>
+{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/baux_historique.css') }}">
+{% macro date_fr(valeur) -%}
+  {%- set texte = (valeur or '')|string -%}
+  {%- if texte|length >= 10 and texte[4:5] == '-' and texte[7:8] == '-' -%}
+    {{- texte[8:10] ~ '/' ~ texte[5:7] ~ '/' ~ texte[0:4] -}}
+  {%- else -%}
+    {{- texte or '—' -}}
+  {%- endif -%}
+{%- endmacro %}
+
+<div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_url('locataires_liste') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Locataires
+  </a>{% endif %}
+  {% if not (carte_interne and fiche_contexte) %}<h4 class="mb-0">
+    <i class="bi bi-file-earmark-text me-2 text-primary"></i>
+    Baux — <strong>{{ loc['identite_complete'] }}</strong>
+  </h4>{% endif %}
+  {% if bail_actif %}
+    {% if bail_actif['statut'] == 'Brouillon' %}
+      <span class="badge bg-warning text-dark">Brouillon en cours (v{{ bail_actif['version'] }})</span>
+    {% elif bail_actif['statut'] == 'Signé' %}
+      <span class="badge bg-success">Bail signé actif (v{{ bail_actif['version'] }})</span>
+    {% elif bail_actif['statut'] == 'Importé' %}
+      <span class="badge bg-info text-dark">Bail importé actif (v{{ bail_actif['version'] }})</span>
+    {% endif %}
+  {% else %}
+    <span class="badge bg-secondary">Aucun bail actif</span>
+  {% endif %}
+</div>
+
+
+{% if carte_interne %}<details class="fiche-section"><summary>Créer, importer et consulter les pièces</summary>{% endif %}
+
+
+<div class="card mb-4 border-primary">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <h6 class="card-title text-primary mb-1"><i class="bi bi-magic me-1"></i>Créer un bail</h6>
+        <p class="text-muted small mb-0">
+          Un assistant vous guide pas à pas : bien, type de location, dates,
+          contrôles obligatoires, puis génération. Vous choisissez à la fin de
+          consulter un aperçu, télécharger le Word à faire signer, ou enregistrer
+          un brouillon.
+        </p>
+      </div>
+      <a href="{{ nav_url('baux.bail_assistant', id_locataire=loc['id_locataire']) }}"
+         class="btn btn-primary">
+        <i class="bi bi-magic me-1"></i>Créer un bail
+      </a>
+    </div>
+
+    {% if bail_actif and bail_actif['statut'] in ['Signé','Importé'] %}
+    <div class="alert alert-warning py-2 mb-0 mt-3">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Un bail <strong>{{ bail_actif['statut'] }}</strong> est déjà actif (version {{ bail_actif['version'] }}).
+      Créer un nouveau brouillon ne remplace pas ce bail : le bail actif reste en place
+      tant que vous n'enregistrez pas le nouveau bail signé (via l'import après signature).
+    </div>
+    {% elif bail_actif and bail_actif['statut'] == 'Brouillon' %}
+    <div class="alert alert-info py-2 mb-0 mt-3">
+      <i class="bi bi-info-circle me-1"></i>
+      Un brouillon (version {{ bail_actif['version'] }}) existe déjà. Vous pouvez le modifier ou le supprimer
+      ci-dessous, ou en créer un nouveau avec l'assistant.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if bail_actif and bail_actif['statut'] in ['Signé','Importé'] %}
+<div class="mb-4">
+  <a href="{{ nav_url('baux.bail_echeance', id_locataire=loc['id_locataire']) }}"
+     class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-calendar2-check me-1"></i>Échéance du bail (reconduction ou renouvellement)
+  </a>
+</div>
+{% endif %}
+
+
+<div class="mb-4 text-end">
+  <a href="{{ nav_url('baux.baux_importer', id_locataire=loc['id_locataire']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-upload me-1"></i>Importer un bail existant (déjà signé)
+  </a>
+</div>
+
+{% if docs_bail %}
+<div class="card mb-4 border-info">
+  <div class="card-header bg-info bg-opacity-10 py-2">
+    <strong><i class="bi bi-paperclip me-1"></i>Documents de bail rattaches</strong>
+    <span class="badge bg-info text-dark ms-2">{{ docs_bail | length }}</span>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Fichier</th>
+          <th>Categorie</th>
+          <th>Date ajout</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in docs_bail %}
+        <tr>
+          <td>
+            <i class="bi bi-file-earmark-pdf me-1 text-danger"></i>
+            {{ d.nom_affiche or d.nom_fichier or 'Document sans nom' }}
+          </td>
+          <td><span class="badge bg-secondary">{{ d.categorie or 'bail' }}</span></td>
+          <td class="text-muted small">{{ d.date_ajout or '?' }}</td>
+          <td class="text-end">
+            {% if d.chemin_fichier %}
+            <a href="{{ nav_url('locataires.telecharger_document_locataire', id_document=d.id_document) }}"
+               class="btn btn-sm btn-outline-secondary" target="_blank">
+              <i class="bi bi-box-arrow-up-right me-1"></i>Ouvrir
+            </a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if carte_interne %}</details>{% endif %}
+
+<div class="card baux-historique" data-baux-historique>
+  <div class="card-header py-2">
+    <strong><i class="bi bi-clock-history me-1"></i>Historique des baux</strong>
+  </div>
+  <div class="card-body p-0">
+    {% if baux %}
+    <div class="baux-table-wrap">
+    <table class="table mb-0 baux-table">
+      <thead>
+        <tr>
+          <th>Version</th>
+          <th>Type</th>
+          <th>Statut</th>
+          <th>Date début</th>
+          <th>Date fin</th>
+          <th>Généré le</th>
+          <th>Signé le</th>
+          <th>Notes</th>
+          <th>Fichier</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in baux %}
+        {% set is_actif = b['statut'] in ['Brouillon','Signé','Importé'] %}
+        <tr data-statut="{{ b['statut']|lower }}">
+          <td data-label="Version"><strong>v{{ b['version'] }}</strong></td>
+          <td data-label="Type">
+            {% if b['type_bail'] == 'Nouveau' %}<span class="baux-type">Nouveau</span>
+            {% elif b['type_bail'] == 'Renouvellement' %}<span class="baux-type">Renouvellement</span>
+            {% elif b['type_bail'] == 'Importé' %}<span class="baux-type">Importé</span>
+            {% else %}<span class="baux-type">{{ b['type_bail'] }}</span>
+            {% endif %}
+          </td>
+          <td data-label="Statut">
+            {% if b['statut'] == 'Brouillon' %}<span class="baux-statut baux-statut-brouillon">Brouillon</span>
+            {% elif b['statut'] == 'Signé' %}<span class="baux-statut baux-statut-signe">Signé</span>
+            {% elif b['statut'] == 'Importé' %}<span class="baux-statut baux-statut-importe">Importé</span>
+            {% elif b['statut'] == 'Remplacé' %}<span class="baux-statut">Remplacé</span>
+            {% elif b['statut'] == 'Expiré' %}<span class="baux-statut baux-statut-expire">Expiré</span>
+            {% endif %}
+          </td>
+          <td data-label="Début">{{ date_fr(b['date_debut']) }}</td>
+          <td data-label="Fin">{{ date_fr(b['date_fin']) }}</td>
+          <td data-label="Généré">{{ date_fr(b['date_generation']) }}</td>
+          <td data-label="Signé">
+            {% if b['date_signature'] %}
+              <span><i class="bi bi-check-circle me-1"></i>{{ date_fr(b['date_signature']) }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td data-label="Notes">{{ b['notes'] or '—' }}</td>
+          
+          <td data-label="Fichier" class="baux-fichier">
+            {% set _cf = b.get('chemin_fichier') or '' %}
+            {% if _cf %}
+              
+              <a href="{{ nav_url('baux.bail_voir_fichier', id_bail=b['id_bail']) }}"
+                 class="btn btn-outline-secondary btn-sm" target="_blank" title="Voir le fichier">
+                <i class="bi bi-paperclip me-1"></i>Voir le fichier
+              </a>
+            {% else %}
+              
+              {% set _doc_fallback = namespace(found=none) %}
+              {% for doc in docs_bail %}
+                {% if _doc_fallback.found is none %}
+                  {% set _doc_fallback.found = doc %}
+                {% endif %}
+              {% endfor %}
+              {% if _doc_fallback.found %}
+                <a href="{{ nav_url('locataires.telecharger_document_locataire', id_document=_doc_fallback.found['id_document']) }}"
+                   class="btn btn-outline-secondary btn-sm" target="_blank"
+                   title="Document bail (depuis documents locataire)">
+                  <i class="bi bi-paperclip me-1"></i>Voir
+                  <span class="text-muted small">(docs)</span>
+                </a>
+              {% else %}
+                
+                {% set carte_cle = 'baux_liste:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (b.id_bail if b is defined else 'nouveau') %}
+<form method="post"
+                      action="{{ url_for('baux.bail_upload_fichier', id_bail=b['id_bail']) }}"
+                      enctype="multipart/form-data"
+                      class="ux-formulaire d-flex align-items-center gap-1" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+{% include '_navigation_champs.html' %}
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="file" name="fichier_bail" class="form-control form-control-sm"
+                         accept=".pdf,.docx,.jpg,.jpeg,.png"
+                         onchange="if (this.files.length) this.form.requestSubmit()"
+                         title="Joindre un fichier à ce bail">
+                </form>
+              {% endif %}
+            {% endif %}
+          </td>
+          <td data-label="Actions" class="baux-actions">
+            
+            {% if b['genere_app'] %}
+              <a href="{{ nav_url('baux.bail_apercu', id_locataire=loc['id_locataire'], id_bail=b['id_bail']) }}"
+                 class="btn btn-outline-secondary btn-sm" target="_blank">
+                <i class="bi bi-eye me-1"></i>Aperçu
+              </a>
+              <a href="{{ nav_url('baux.bail_telecharger', id_locataire=loc['id_locataire'], id_bail=b['id_bail']) }}"
+                 class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-file-earmark-word me-1"></i>Word
+              </a>
+            {% endif %}
+            
+            {% if b['statut'] == 'Brouillon' %}
+            <a href="{{ nav_url('baux.bail_modifier', id_bail=b['id_bail']) }}"
+               class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-pencil me-1"></i>Modifier
+            </a>
+            <button type="button" class="btn btn-outline-success btn-sm"
+                    data-bs-toggle="modal" data-bs-target="#modalSigner{{ b['id_bail'] }}">
+              <i class="bi bi-pen me-1"></i>Signer
+            </button>
+            {% endif %}
+            
+            {% if b['statut'] in ['Signé','Importé'] %}
+            {% set carte_cle = 'baux_liste:2:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (b.id_bail if b is defined else 'nouveau') %}
+<form method="post" action="{{ url_for('baux.bail_archiver', id_bail=b['id_bail']) }}"
+                  class="ux-formulaire d-inline" onsubmit="return confirm('Archiver ce bail ?')" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-warning btn-sm">
+                <i class="bi bi-archive me-1"></i>Archiver
+              </button>
+            </form>
+            {% endif %}
+            
+            {% if b['statut'] in ['Brouillon','Remplacé','Expiré'] %}
+            {% set carte_cle = 'baux_liste:3:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (b.id_bail if b is defined else 'nouveau') %}
+<form method="post" action="{{ url_for('baux.bail_supprimer', id_bail=b['id_bail']) }}"
+                  class="ux-formulaire d-inline" onsubmit="return confirm('Supprimer ce bail définitivement ?')" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-trash me-1"></i>Supprimer
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+
+        
+        {% if b['statut'] == 'Brouillon' %}
+        <div class="modal fade" id="modalSigner{{ b['id_bail'] }}" tabindex="-1">
+          <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h6 class="modal-title">Marquer comme signé — v{{ b['version'] }}</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              {% set carte_cle = 'bail_signer:' ~ b.id_bail %}
+<form method="post" action="{{ url_for('baux.bail_signer', id_bail=b['id_bail']) }}" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body">
+                  <label class="form-label form-label-sm">Date de signature</label>
+                  <input type="date" name="date_signature" class="form-control form-control-sm"
+                         value="{{ today_date }}">
+                </div>
+                <div class="modal-footer py-2">
+                  <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-check-circle me-1"></i>Confirmer
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="text-muted text-center py-4">Aucun bail enregistré pour ce locataire.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

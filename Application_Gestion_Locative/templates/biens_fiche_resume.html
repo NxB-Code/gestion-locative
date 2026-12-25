@@ -1,0 +1,30 @@
+<section class="fiche-resume" aria-label="Résumé du bien">
+  <strong>{{ bien.id_bien }}</strong> · {{ bien.adresse_complete or 'Adresse à renseigner' }}
+  <p class="mb-2">{{ bien.type_lot or 'Type à renseigner' }} · {{ bien.statut_bien or 'Statut à renseigner' }} · Société {{ bien.id_societe or 'non renseignée' }}</p>
+  <p class="mb-2">{{ mode_suivi_effectif_label_bien|default('Suivi à vérifier') }} · {{ mode_suivi_source_bien|default('') }}{% if bien.reserve_pilotage %} · Suivi des loyers non encore vérifié{% endif %}</p>
+  {% if bien_anomalie_locataire_actif %}<div class="alert alert-danger" role="alert">Bien loué sans locataire actif. Vérifiez les dossiers rattachés.</div>{% endif %}
+  <div class="fiche-actions d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary btn-sm" href="{{ nav_url('locataires.locataires_liste', id_bien=bien.id_bien) }}">Dossiers et historique du bien</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('biens.bien_checklist_documents', id_bien=bien.id_bien) }}">Documents</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('biens.bien_timeline', id_bien=bien.id_bien) }}">Timeline</a>
+    {% if bien.id_societe %}<a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('emprunts.emprunts_liste', societe=bien.id_societe, bien=bien.id_bien) }}">Emprunts</a>{% endif %}
+  </div>
+</section>
+{% if fiche_mode == 'lecture' %}
+<details class="fiche-section"><summary>Caractéristiques et montants de base</summary>
+  <dl><dt>Surface</dt><dd>{{ bien.surface_m2 if bien.surface_m2 is not none else 'Non renseignée' }} m²</dd>
+  <dt>Loyer et charges de base</dt><dd>{{ bien.loyer_hc_base|montant_fr }} + {{ bien.charges_base|montant_fr }}</dd>
+  <dt>Régime de location</dt><dd>{{ bien.regime_location or 'Non renseigné' }}</dd></dl>
+  <p class="small text-muted">Les montants actuels propres à chaque dossier sont consultables depuis ses fiches.</p>
+</details>
+<details class="fiche-section"><summary>Gestion, pièces et opérations du bien</summary>
+  <p>Gestionnaire : {{ gestionnaire_actuel.nom or gestionnaire_actuel.raison_sociale or gestionnaire_actuel.id_gestionnaire if gestionnaire_actuel else 'Aucun mandat actif renseigné' }}.<br>Syndic : {{ syndic_actuel.nom or syndic_actuel.id_syndic if syndic_actuel else 'Aucun mandat actif renseigné' }}.</p>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ nav_url('biens.bien_photos', id_bien=bien.id_bien) }}">Photos</a>
+    <a href="{{ nav_url('biens.bien_entretien', id_bien=bien.id_bien) }}">Entretien</a>
+    <a href="{{ nav_url('biens.bien_reprise_direct', id_bien=bien.id_bien) }}">Reprise en direct</a>
+    <a href="{{ nav_url('biens.bien_amortissement', id_bien=bien.id_bien) }}">Amortissement</a>
+    <a href="{{ url_for('biens.bien_exporter_dossier', id_bien=bien.id_bien) }}">Exporter le dossier</a>
+  </div>
+</details>
+{% endif %}

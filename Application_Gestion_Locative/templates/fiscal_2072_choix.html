@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}Declaration 2072 - Choix de la societe{% endblock %}
+{% block page_title %}Declaration 2072 - Choix de la societe{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap no-print">
+  <div>
+    <h5 class="mb-1">Declaration 2072</h5>
+    <p class="text-muted mb-0">La declaration 2072 concerne uniquement les SCI soumises a l'IR.</p>
+  </div>
+  <a href="{{ nav_url('fiscal.fiscal_synthese', annee=annee) if annee else url_for('fiscal.fiscal_synthese') }}"
+     class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Retour a la synthese 2044
+  </a>
+</div>
+
+{% if societes_ir %}
+<div class="alert alert-info small">
+  <i class="bi bi-info-circle me-1"></i>
+  Selectionnez la SCI a l'IR pour acceder a sa declaration 2072.
+</div>
+
+<div class="card shadow-sm ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-building me-2"></i>SCI eligibles a la declaration 2072
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-2072-choix-table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Societe</th>
+          <th>Regime fiscal</th>
+          <th class="text-end">Biens rattaches</th>
+          <th class="text-end pe-3">Acces</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for societe in societes_ir %}
+        <tr>
+          <td class="ps-3">
+            <div class="fw-semibold">{{ societe.nom_societe or societe.id_societe }}</div>
+            <small class="text-muted">{{ societe.id_societe }}</small>
+          </td>
+          <td><span class="badge ui-status-gray">{{ societe.regime_fiscal }}</span></td>
+          <td class="text-end">{{ societe.nb_biens_rattaches }}</td>
+          <td class="text-end pe-3">
+            <div class="row-actions">
+              <a href="{{ nav_url('fiscal.fiscal_2072', id_societe=societe.id_societe, annee=annee) if annee else url_for('fiscal.fiscal_2072', id_societe=societe.id_societe) }}"
+                 class="btn btn-sm btn-primary">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Acceder a la 2072
+              </a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card shadow-sm border-info">
+  <div class="card-body">
+    <div class="d-flex align-items-start gap-3">
+      <i class="bi bi-info-circle-fill text-info fs-3"></i>
+      <div>
+        <h5 class="mb-2">Aucune SCI a l'IR enregistree</h5>
+        <p class="mb-2">
+          La declaration 2072 concerne uniquement les societes civiles immobilieres soumises au regime IR.
+          Aucune societe eligible n'est actuellement disponible dans votre dossier.
+        </p>
+        <p class="text-muted mb-3">
+          Vous pouvez creer une societe ou modifier son regime fiscal depuis la liste des societes.
+        </p>
+        <a href="{{ nav_url('societes.societes_liste') }}" class="btn btn-outline-primary">
+          <i class="bi bi-building-add me-1"></i>Ouvrir la liste des societes
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

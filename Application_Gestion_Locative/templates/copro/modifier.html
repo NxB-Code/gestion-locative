@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import formulaire with context %}
+{% block title %}Modifier — {{ titres[entite] }}{% endblock %}
+{% block page_title %}Modifier : {{ titres[entite]|lower }}{% endblock %}
+{% block breadcrumb_items %}<li class="breadcrumb-item"><a href="{{ url_for('copro.synthese') }}">Contrôle du syndic</a></li><li class="breadcrumb-item active">Modifier</li>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% include 'copro/_documents.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+{% set page_retour = url_for('copro.base_calcul', id_copro=retour[1]) if retour[0] == 'copro' else url_for('copro.controle', id_lot=retour[1]) %}
+<div class="mb-3"><a class="btn btn-sm btn-outline-secondary" href="{{ page_retour }}">← Retour sans enregistrer</a></div>
+<div class="sy-formulaire">
+  {{ formulaire(entite, url_for('copro.modifier_objet', entite=entite, ident=ident), valeurs, options, {}, 'Enregistrer les modifications', 'sy-modif') }}
+</div>
+{% endblock %}

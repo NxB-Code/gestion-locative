@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% block title %}Détail d'une balance{% endblock %}
+{% block page_title %}{{ 'Balance de clôture' if balance.nature == 'cloture' else "Bilan d'ouverture" }} : {{ societe }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('comptabilite_import.balances_liste', id_societe=balance.id_societe) }}" class="text-decoration-none">Balance</a></li>
+<li class="breadcrumb-item active" aria-current="page">Détail</li>
+{% endblock %}
+{% block content %}
+{% set sources = {'fec': 'FEC', 'balance_csv': 'CSV', 'saisie': 'Saisie'} %}
+<div data-testid="balance-detail">
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="fw-bold">Exercice du {{ date_fr(exercice.date_debut) }} au {{ date_fr(exercice.date_fin) }}</div>
+      <div class="text-muted small">{{ sources[balance.source] }} {{ balance.nom_fichier }} · importée le {{ date_fr(balance.importee_le[:10]) }} à {{ balance.importee_le[11:16] }} · total {{ euros(balance.total_debit_centimes) }}</div>
+      {% if versions|length > 1 %}
+      <div class="small mt-2">Versions : {% for v in versions %}{% if v.id == balance.id %}<strong>{{ sources[v.source] }} du {{ date_fr(v.importee_le[:10]) }} à {{ v.importee_le[11:16] }}</strong>{% else %}<a href="{{ url_for('comptabilite_import.balance_detail', id_balance=v.id) }}">{{ sources[v.source] }} du {{ date_fr(v.importee_le[:10]) }} à {{ v.importee_le[11:16] }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %} (la plus récente fait foi)</div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if banque is not none and balance.nature == 'cloture' %}
+  <div class="card mb-3" data-testid="detail-banque">
+    <div class="card-header fw-semibold">Banque = relevé</div>
+    <ul class="list-group list-group-flush">
+      {% for b in banque %}
+      <li class="list-group-item">
+        {{ b.compte }} : solde de la balance {{ euros(b.solde_balance) }}
+        {% if b.statut == 'egal' %}<span class="text-success ms-2">✓ égal au relevé</span>
+        {% elif b.statut == 'ecart' %}<span class="text-danger ms-2">{{ b.message }} (relevé : {{ euros(b.solde_releve) }})</span>
+        {% elif b.statut == 'sans_compte' %}<span class="text-warning ms-2">{{ b.message }} (relevé : {{ euros(b.solde_releve) }})</span>
+        {% else %}<span class="text-muted ms-2">relevé non saisi au {{ date_fr(exercice.date_fin) }} — <a href="{{ url_for('comptabilite_import.balances_liste', id_societe=balance.id_societe, releve_compte=b.compte, releve_date=exercice.date_fin, _anchor='releve') }}">le saisir</a></span>{% endif %}
+      </li>
+      {% else %}
+      <li class="list-group-item text-muted">Aucun compte 512 dans cette balance.</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if chaine %}
+  {% set statut, comparaison, details = chaine %}
+  <div class="card mb-3" data-testid="detail-chaine">
+    <div class="card-header fw-semibold">{{ "Ouverture = clôture de l'exercice précédent" if balance.nature == 'ouverture' else "Ouverture de l'exercice suivant = cette clôture" }}</div>
+    <div class="card-body">
+      {% if statut == 'a_importer' %}
+      <p class="text-muted mb-0">Il manque {{ "le bilan d'ouverture" if not details.ouverture else 'la balance de clôture N-1' }} pour comparer.</p>
+      {% elif comparaison %}
+      <p class="{{ 'text-success' if statut == 'egal' else ('text-warning' if statut in ('incertain', 'a_confirmer') else 'text-danger') }} fw-semibold" data-testid="verdict-chaine">{{ comparaison.message }}</p>
+      {% if resultat_n1 is not none and resultat_n1 != 0 %}
+      <p class="small mb-2" data-testid="resultat-n1">Résultat de l'exercice précédent : <strong>{{ 'perte' if resultat_n1 > 0 else 'bénéfice' }} de {{ euros(resultat_n1|abs) }}</strong>.</p>
+      {% endif %}
+      
+      {% set apres = comparaison.ecarts_verdict if statut in ('ecart', 'incertain') else [] %}
+      {% if apres %}
+      <div class="table-responsive" data-testid="ecarts-apres-affectation">
+        <table class="table table-sm">
+          <caption class="small">Écart restant après l'affectation du résultat</caption>
+          <thead><tr><th>Compte</th><th class="text-end">Ouverture</th><th class="text-end">Attendu après affectation</th><th class="text-end">Écart</th></tr></thead>
+          <tbody>
+            {% for e in apres %}
+            <tr><td>{{ e.compte }}{% if e.compte_aux %} ({{ e.compte_aux }}){% endif %}</td><td class="text-end">{{ euros(e.ouverture) }}</td><td class="text-end">{{ euros(e.attendu) }}</td><td class="text-end text-danger">{{ euros(e.ecart) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if comparaison.ecarts_bruts %}
+      {% set brut_explique = statut == 'egal' or apres|length > 0 %}
+      {% if brut_explique %}<details class="mb-3" data-testid="detail-du-calcul"><summary class="small text-muted">détail du calcul</summary>{% endif %}
+      <div class="table-responsive">
+        <table class="table table-sm{% if brut_explique %} text-muted{% endif %}">
+          <caption class="small">Écart brut compte par compte (comptes de bilan, classes 1 à 5, et compte 88){% if brut_explique %}, avant affectation du résultat{% endif %}</caption>
+          <thead><tr><th>Compte</th><th class="text-end">Ouverture</th><th class="text-end">Clôture N-1</th><th class="text-end">Écart</th></tr></thead>
+          <tbody>
+            {% for e in comparaison.ecarts_bruts %}
+            <tr><td>{{ e.compte }}{% if e.compte_aux %} ({{ e.compte_aux }}){% endif %}</td><td class="text-end">{{ euros(e.ouverture) }}</td><td class="text-end">{{ euros(e.attendu) }}</td><td class="text-end{% if not brut_explique %} text-danger{% endif %}">{{ euros(e.ecart) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if brut_explique %}</details>{% endif %}
+      {% endif %}
+      {% if comparaison.verdict != 'egal' or affectation_demandee %}
+      <form method="get" action="{{ url_for('comptabilite_import.balance_detail', id_balance=balance.id) }}" class="row g-2 align-items-end border-top pt-3" data-testid="formulaire-affectation">
+        <div class="col-12 small text-muted">Le logiciel a déjà essayé de loger tout le résultat sur un seul compte. S'il a été partagé, saisissez ici l'affectation décidée {{ "par l'exploitant" if personne_physique else 'par les associés' }} (comptes {{ texte_destinations }}).</div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="aff-nature">Résultat</label>
+          <select class="form-select form-select-sm" name="aff_nature" id="aff-nature">
+            <option value="perte"{% if affectation.aff_nature == 'perte' %} selected{% endif %}>perte</option>
+            <option value="benefice"{% if affectation.aff_nature == 'benefice' %} selected{% endif %}>bénéfice</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="aff-montant">Montant (€)</label>
+          <input class="form-control form-control-sm text-end" name="aff_montant" id="aff-montant" value="{{ affectation.aff_montant or '' }}" inputmode="decimal">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="aff-compte">Affecté au compte</label>
+          <input class="form-control form-control-sm" name="aff_compte" id="aff-compte" value="{{ affectation['aff_compte'] if 'aff_compte' in affectation else ('101000' if personne_physique else '119000') }}" inputmode="numeric">
+        </div>
+        <div class="col-md-3"><button type="submit" class="btn btn-sm btn-outline-primary">Vérifier</button></div>
+        <div class="col-12 small text-muted">Résultat partagé entre plusieurs comptes (réserve légale, dividendes et report, par exemple) : indiquez chaque autre part ici (jusqu'à {{ nb_affectations - 1 }}).</div>
+        {% for rang in range(2, nb_affectations + 1) %}
+        <div class="col-md-3 offset-md-3">
+          <label class="form-label small mb-1" for="aff-montant{{ rang }}">Autre part {{ rang - 1 }} (€)</label>
+          <input class="form-control form-control-sm text-end" name="aff_montant{{ rang }}" id="aff-montant{{ rang }}" value="{{ affectation['aff_montant' ~ rang] or '' }}" inputmode="decimal">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="aff-compte{{ rang }}">Au compte</label>
+          <input class="form-control form-control-sm" name="aff_compte{{ rang }}" id="aff-compte{{ rang }}" value="{{ affectation['aff_compte' ~ rang] or '' }}" inputmode="numeric">
+        </div>
+        {% endfor %}
+      </form>
+      {% endif %}
+      {% if message_affectation %}<div class="alert alert-warning mt-3 mb-0" role="alert">{{ message_affectation }}</div>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+  {% elif message_affectation %}
+  <div class="alert alert-warning" role="alert">{{ message_affectation }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header fw-semibold">Lignes de la balance ({{ lignes|length }})</div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Compte</th><th>Libellé</th><th class="text-end">Débit</th><th class="text-end">Crédit</th></tr></thead>
+        <tbody>
+          {% for l in lignes %}
+          <tr><td>{{ l.compte }}{% if l.compte_aux %} <span class="text-muted">({{ l.compte_aux }})</span>{% endif %}</td><td>{{ l.libelle }}</td>
+              <td class="text-end">{{ euros(l.debit) if l.debit else '' }}</td><td class="text-end">{{ euros(l.credit) if l.credit else '' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

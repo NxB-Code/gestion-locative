@@ -1,0 +1,14 @@
+<div class="alert alert-warning" role="alert" data-carte-confirmation data-confirmation-dg data-dg-apres="{{ confirmation_dg.apres }}">
+  <h2 class="h6">Confirmer le changement du dépôt de garantie</h2>
+  <p>Dossier {{ confirmation_dg.id_locataire }} : dépôt enregistré
+    <strong>{{ confirmation_dg.avant|montant_fr if confirmation_dg.avant is not none else 'Non renseigné' }}</strong>
+    → dépôt proposé <strong>{{ confirmation_dg.apres|montant_fr }}</strong>.
+    Calcul appliqué : loyer contractuel {{ confirmation_dg.loyer_contractuel|montant_fr }} × {{ confirmation_dg.mois }} mois retenu(s).</p>
+  <p>Aucune donnée de cette soumission n'a encore été enregistrée. Pour garder le dépôt actuel, corrigez les valeurs proposées ou quittez sans enregistrer.</p>
+  <p data-dg-obsolete hidden>La proposition a changé. Enregistrez pour faire vérifier le nouveau montant ; l'accord précédent ne sera pas utilisé.</p>
+  <input type="hidden" name="confirmation_dg_jeton" value="{{ confirmation_dg.jeton }}">
+  <div class="form-check">
+    <input class="form-check-input" type="checkbox" id="confirmerChangementDG" name="confirmer_changement_dg" value="1" required>
+    <label class="form-check-label" for="confirmerChangementDG">J'accepte ce changement de dépôt et souhaite enregistrer la fiche.</label>
+  </div>
+</div>

@@ -1,0 +1,226 @@
+{% extends 'base.html' %}
+{% block title %}Documents sans date — A verifier{% endblock %}
+{% block page_title %}Documents sans date — A verifier{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('documents_liste', vue_fiche='lecture') }}">Documents</a></li>
+<li class="breadcrumb-item active">Sans date</li>
+{% endblock %}
+{% block content %}
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>{{ pg.total }} document(s) sans année connue — actions possibles</summary>{% endif %}
+<div class="alert alert-warning d-flex align-items-start gap-2 mb-4">
+  <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+  <div>
+    <strong>{{ pg.total }} document(s) sans annee connue</strong><br>
+    Ces documents sont actifs mais n'ont pas d'annee renseignee.
+    Pour chacun, vous pouvez :
+    <ol class="mb-0 mt-1">
+      <li><strong>Definir l'annee</strong> (recommande) — le document pourra ensuite etre archive si &lt; 2024.</li>
+      <li><strong>Archiver maintenant</strong> — double confirmation requise car la date est inconnue.</li>
+    </ol>
+  </div>
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if docs %}
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Type</th>
+          <th>Nom du fichier</th>
+          <th>Bien / Entite</th>
+          <th>Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for d in docs %}
+        <tr>
+          <td>
+            <span class="badge bg-light text-dark border small">{{ d['type_document'] }}</span>
+          </td>
+          <td class="small">
+            {{ (d['nom_affiche'] or d['nom_fichier'] or '—')[:50] }}
+          </td>
+          <td class="small text-muted">{{ d['libelle_bien'] or d['id_entite'] or '—' }}</td>
+          <td>
+            <span class="badge bg-secondary">{{ d['statut'] or '—' }}</span>
+          </td>
+          <td class="d-flex gap-1 flex-wrap">
+            
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modalDefinirAnnee"
+                    data-doc-id="{{ d['id_document'] }}"
+                    data-doc-nom="{{ d['nom_affiche'] or d['nom_fichier'] or d['id_document'] }}"
+                    title="Definir l'annee du document">
+              <i class="bi bi-calendar-plus me-1"></i>Definir l'annee
+            </button>
+            
+            <button type="button"
+                    class="btn btn-sm btn-outline-warning"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modalArchiverSansDate"
+                    data-doc-id="{{ d['id_document'] }}"
+                    data-doc-nom="{{ d['nom_affiche'] or d['nom_fichier'] or d['id_document'] }}"
+                    title="Archiver ce document (date inconnue — double confirmation)">
+              <i class="bi bi-archive me-1"></i>Archiver
+            </button>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% with endpoint='documents.documents_sans_date', args={} %}
+    {% include '_pagination.html' %}
+  {% endwith %}
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle display-4 d-block mb-2 text-success"></i>
+    Aucun document sans date. Bien joue !
+  </div>
+</div>
+{% endif %}
+
+{% if docs %}
+
+<div class="modal fade" id="modalDefinirAnnee" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Definir l'annee du document</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" id="formDefinirAnnee"
+            action="{{ url_for('documents.documents_definir_annee', id_document=docs[0]['id_document']) }}"
+            data-carte-formulaire="document:definir_annee:{{ docs[0]['id_document'] }}" data-carte-etat-saisie="propre">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="retour" value="{{ request.url }}">
+        <div class="modal-body">
+          <p class="text-muted small" id="definirAnneeDocNom"></p>
+          <div class="mb-3">
+            <label class="form-label" for="inputAnnee">Annee du document</label>
+            <input type="number" class="form-control" id="inputAnnee" name="annee"
+                   min="1990" max="2099" required placeholder="ex. 2023">
+            <div class="form-text">
+              Si l'annee est &lt; 2024, le document sera propose a l'archivage
+              sur la page <a href="{{ url_for('documents.documents_archivage', vue_fiche='lecture') }}">Archivage</a>.
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check me-1"></i>Enregistrer l'annee
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal fade" id="modalArchiverSansDate" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content border-warning">
+      <div class="modal-header bg-warning text-dark">
+        <h5 class="modal-title"><i class="bi bi-exclamation-triangle me-2"></i>Archiver sans date</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p>Vous allez archiver le document <strong id="archiverSansDateDocNom"></strong> dont la date est inconnue.</p>
+        <p class="text-warning fw-semibold">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          Attention : ce document n'a pas de date renseignee. Il pourrait s'agir d'un document important.
+          Verifiez avant d'archiver.
+        </p>
+        <p class="text-muted small">L'archivage est reversible (bouton "Desararchiver" sur la liste des archives).</p>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="confirmArchiverSansDate" {% if carte_interne %}name="confirmation_sans_date" form="formArchiverSansDate" required{% endif %}>
+          <label class="form-check-label" for="confirmArchiverSansDate">
+            Je confirme que je veux archiver ce document meme sans date connue.
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+        <form method="post" id="formArchiverSansDate" class="d-inline"
+              action="{{ url_for('documents.documents_archiver_prudent', id_document=docs[0]['id_document']) }}"
+              data-carte-formulaire="document:archiver_prudent:{{ docs[0]['id_document'] }}" data-carte-etat-saisie="propre">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="retour" value="{{ request.url }}">
+          <button type="submit" class="btn btn-warning" id="btnArchiverSansDate" disabled>
+            <i class="bi bi-archive me-1"></i>Archiver quand meme
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const carteInterne = {{ carte_interne|default(false)|tojson }};
+  function conserverCible(formulaire, cle, saisie, event) {
+    if (!carteInterne || formulaire.dataset.carteFormulaire === cle) return true;
+    if (saisie || ['refus', 'confirmation', 'a_verifier'].includes(formulaire.dataset.carteEtatSaisie)) {
+      event.preventDefault();
+      alert('La saisie du document précédent est conservée. Revenez à ce document ou quittez cette page avant de choisir une autre cible.');
+      return false;
+    }
+    return true;
+  }
+  // Modal definir annee
+  const modalDefinirAnnee = document.getElementById('modalDefinirAnnee');
+  if (modalDefinirAnnee) {
+    modalDefinirAnnee.addEventListener('show.bs.modal', function (e) {
+      const btn = e.relatedTarget;
+      const docId = btn.dataset.docId;
+      const docNom = btn.dataset.docNom;
+      const formulaire = document.getElementById('formDefinirAnnee');
+      const inputAnnee = document.getElementById('inputAnnee');
+      const cle = 'document:definir_annee:' + docId;
+      if (!conserverCible(formulaire, cle, inputAnnee.value !== '', e)) return;
+      document.getElementById('definirAnneeDocNom').textContent = docNom;
+      if (!carteInterne) inputAnnee.value = '';
+      formulaire.action = '/documents/' + encodeURIComponent(docId) + '/definir_annee';
+      formulaire.dataset.carteFormulaire = cle;
+    });
+  }
+
+  // Modal archiver sans date (double confirmation)
+  const confirmationSansDate = document.getElementById('confirmArchiverSansDate');
+  confirmationSansDate.addEventListener('change', function () {
+    const formulaire = document.getElementById('formArchiverSansDate');
+    document.getElementById('btnArchiverSansDate').disabled = !confirmationSansDate.checked || formulaire.dataset.carteEtatSaisie === 'a_verifier';
+  });
+  const modalArchiverSansDate = document.getElementById('modalArchiverSansDate');
+  if (modalArchiverSansDate) {
+    modalArchiverSansDate.addEventListener('show.bs.modal', function (e) {
+      const btn = e.relatedTarget;
+      const docId = btn.dataset.docId;
+      const docNom = btn.dataset.docNom;
+      const formulaire = document.getElementById('formArchiverSansDate');
+      const cb = document.getElementById('confirmArchiverSansDate');
+      const btnArchiver = document.getElementById('btnArchiverSansDate');
+      const cle = 'document:archiver_prudent:' + docId;
+      if (!conserverCible(formulaire, cle, cb.checked, e)) return;
+      document.getElementById('archiverSansDateDocNom').textContent = docNom;
+      formulaire.action = '/documents/' + encodeURIComponent(docId) + '/archiver_prudent';
+      formulaire.dataset.carteFormulaire = cle;
+      if (!carteInterne) cb.checked = false;
+      btnArchiver.disabled = !cb.checked || formulaire.dataset.carteEtatSaisie === 'a_verifier';
+    });
+  }
+})();
+</script>
+{% endif %}
+
+{% endblock %}

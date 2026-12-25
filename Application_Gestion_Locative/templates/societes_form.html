@@ -1,0 +1,738 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} une société{% endblock %}
+{% block page_title %}{{ action }} une société{% endblock %}
+{% block content %}
+
+
+{% set alerte_bloc = "Un autre bloc de cette page porte des réponses non enregistrées : elles seront perdues." %}
+{% set autre_bloc = alerte_bloc ~ " Continuer quand même ?" %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% include '_bandeau_a_faire.html' %}
+{% if not (carte_interne and fiche_contexte) %}{% include '_vous_etes_ici.html' %}{% endif %}
+{% if societe and action == 'Modifier' and (carte_interne or fiche_mode == 'lecture') %}
+{% if fiche_societe_persistant %}{% with societe=fiche_societe_persistant %}{% include 'societes_fiche_resume.html' %}{% endwith %}{% endif %}
+{% endif %}
+{% set associes = associes or [] %}
+{% set alertes_coherence = alertes_coherence or [] %}
+{% set liens_societe = liens_societe or [] %}
+{% set mode_suivi_impacts = mode_suivi_impacts|default([], true) %}
+{% set mode_suivi_biens_societe = mode_suivi_biens_societe|default({'total': 0, 'herites': 0, 'surcharges': 0}, true) %}
+{% set mode_suivi_options = mode_suivi_options|default([
+  {'value': 'suivi_complet', 'label': 'Suivi complet bailleur', 'description': 'Loyers, paiements, documents et alertes restent suivis ici.'},
+  {'value': 'suivi_locatif_limite', 'label': 'Suivi locatif allégé', 'description': 'Gardez les informations locatives utiles sans piloter tous les flux.'},
+  {'value': 'suivi_bancaire', 'label': 'Suivi bancaire', 'description': 'Priorité aux encaissements et aux rapprochements bancaires.'},
+  {'value': 'suivi_patrimonial_veille', 'label': 'Suivi patrimonial / veille', 'description': 'Fiche, documents et rappels essentiels, sans suivi locatif poussé.'}
+], true) %}
+{% set mode_suivi_defaut_actuel = (societe.get('mode_suivi_defaut') if societe else mode_suivi_defaut_app|default('suivi_complet')) or mode_suivi_defaut_app|default('suivi_complet') %}
+<style>
+  .societe-associes-card {
+    max-width: 1100px;
+  }
+
+  .societe-associes-table {
+    min-width: 980px;
+    table-layout: fixed;
+  }
+
+  .societe-associes-table .col-nom {
+    width: 28%;
+    min-width: 300px;
+  }
+
+  .societe-associes-table .col-qualite {
+    width: 18%;
+    min-width: 170px;
+  }
+
+  .societe-associes-table .col-parts {
+    width: 11%;
+    min-width: 105px;
+  }
+
+  .societe-associes-table .col-pourcentage {
+    width: 8%;
+    min-width: 70px;
+  }
+
+  .societe-associes-table .col-statut {
+    width: 14%;
+    min-width: 140px;
+  }
+
+  .societe-associes-table .col-contact {
+    width: 15%;
+    min-width: 170px;
+  }
+
+  .societe-associes-table .col-actions {
+    width: 6%;
+    min-width: 80px;
+  }
+
+  .mode-suivi-preview {
+    border: 1px solid var(--gl-border);
+    border-radius: 8px;
+    background: var(--gl-surface-2);
+    color: var(--gl-text);
+  }
+
+  .mode-suivi-preview ul {
+    margin-bottom: 0;
+  }
+</style>
+{% if fiche_mode == 'lecture' %}<details class="fiche-section" data-fiche-edition><summary>Modifier la société · accès complet</summary>{% endif %}
+<div class="card" style="max-width:900px">
+  <div class="card-body">
+    {% if societe and liens_societe %}
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        {% for lien in liens_societe %}
+          <a class="btn btn-outline-secondary btn-sm" href="{{ lien.url }}">{{ lien.libelle }}</a>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if mode_suivi_badge_societe %}
+      {% set _badge = mode_suivi_badge_societe %}
+      {% set mode_suivi_badge_mode = _badge.mode %}
+      {% set mode_suivi_badge_label = _badge.label %}
+      {% set mode_suivi_badge_source = _badge.source %}
+      {% set mode_suivi_badge_title = _badge.title %}
+      {% set mode_suivi_badge_testid = 'societe-fiche-mode-suivi-badge' %}
+      {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center mb-3' %}
+      <div>{% include '_mode_suivi_badge.html' %}</div>
+    {% endif %}
+    {% if societe and alertes_coherence %}
+      <div class="alert alert-warning py-2">
+        <div class="fw-semibold mb-1">Alertes de coherence</div>
+        <ul class="mb-0 ps-3">
+          {% for alerte in alertes_coherence %}
+            <li>{{ alerte }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% set carte_cle = 'societes_form:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" class="ux-formulaire" data-nav-voisin="{{ autre_bloc }}" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      {% include '_retour_carte.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label for="id_societe" class="form-label fw-semibold">ID Société *</label>
+          <input id="id_societe" type="text" name="id_societe" class="form-control" required
+                 value="{{ societe['id_societe'] if societe and societe['id_societe'] is not none else '' }}"
+                 {% if action == 'Modifier' %}readonly{% endif %} placeholder="ex: Tilleuls">
+        </div>
+        <div class="col-md-8">
+          <label for="nom_societe" class="form-label fw-semibold">Nom complet *</label>
+          <input id="nom_societe" type="text" name="nom_societe" class="form-control" required
+                 value="{{ societe['nom_societe'] if societe and societe['nom_societe'] is not none else '' }}"
+                 placeholder="ex: SCI LES TILLEULS">
+        </div>
+      </div>
+      {% if carte_interne %}<details class="fiche-section"{% if request.method == 'POST' %} open{% endif %}><summary>Informations administratives, fiscales et mode de suivi</summary>{% endif %}
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold" for="ui-forme_juridique">Forme juridique</label>
+          <select id="ui-forme_juridique" name="forme_juridique" class="form-select">
+            {{ options_choix(choix['forme_juridique']) }}
+          </select>
+        </div>
+        <div class="col-md-4" id="bloc-siren">
+          <label for="siren" class="form-label fw-semibold">SIREN</label>
+          <input id="siren" type="text" name="siren" class="form-control"
+                 value="{{ societe['siren'] if societe and societe['siren'] is not none else '' }}">
+        </div>
+        <div class="col-md-4" id="bloc-siret">
+          <label for="siret" class="form-label fw-semibold">SIRET</label>
+          <input id="siret" type="text" name="siret" class="form-control"
+                 value="{{ societe['siret'] if societe and societe['siret'] is not none else '' }}">
+        </div>
+        <div class="col-12">
+          <label for="adresse_siege" class="form-label fw-semibold">Adresse du siège</label>
+          <input id="adresse_siege" type="text" name="adresse_siege" class="form-control"
+                 value="{{ societe['adresse_siege'] if societe and societe['adresse_siege'] is not none else '' }}">
+        </div>
+        <div class="col-md-6" id="bloc-rcs">
+          <label for="rcs" class="form-label fw-semibold">RCS</label>
+          <input id="rcs" type="text" name="rcs" class="form-control"
+                 value="{{ societe['rcs'] if societe and societe['rcs'] is not none else '' }}" placeholder="RCS Nantes">
+        </div>
+        <div class="col-md-6" id="bloc-capital">
+          <label for="capital_social" class="form-label fw-semibold">Capital social (€)</label>
+          <input id="capital_social" type="number" name="capital_social" class="form-control" step="0.01" min="0"
+                 value="{{ request.form.get('capital_social', '') if request.method == 'POST' and 'capital_social' in request.form else ('%.2f'|format(societe['capital_social']|cents_to_euros) if societe and societe['capital_social'] else '') }}">
+        </div>
+        <div class="col-md-6" id="bloc-tva">
+          <label for="num_tva" class="form-label fw-semibold">Numéro de TVA</label>
+          <input id="num_tva" type="text" name="num_tva" class="form-control"
+                 value="{{ societe['num_tva'] if societe and societe['num_tva'] is not none else '' }}">
+        </div>
+        <div class="col-md-6">
+          <label for="email_gestion" class="form-label fw-semibold">Email de gestion</label>
+          <input id="email_gestion" type="email" name="email_gestion" class="form-control"
+                 value="{{ societe['email_gestion'] if societe and societe['email_gestion'] is not none else '' }}">
+        </div>
+        <div class="col-md-6">
+          <label for="representant_legal" class="form-label fw-semibold">Représentant légal</label>
+          <input id="representant_legal" type="text" name="representant_legal" class="form-control"
+                 value="{{ societe['representant_legal'] if societe and societe['representant_legal'] is not none else '' }}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="ui-regime_fiscal">Régime fiscal</label>
+          <select id="ui-regime_fiscal" name="regime_fiscal" class="form-select">
+            {{ options_choix(choix['regime_fiscal']) }}
+          </select>
+        </div>
+        {% if calendrier_options is defined %}
+        
+        {% set calendrier_choisi = request.form.get(calendrier_champ, '') if request.method == 'POST' and calendrier_champ in request.form else calendrier_actuel %}
+        <div class="col-md-6">
+          <fieldset id="{{ calendrier_champ }}">
+            <legend class="form-label fw-semibold fs-6 mb-1">Calendrier à appliquer à cette société</legend>
+            {% for valeur, libelle in calendrier_options %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="{{ calendrier_champ }}" id="{{ calendrier_champ }}_{{ valeur or 'a_renseigner' }}"
+                     value="{{ valeur }}" {% if calendrier_choisi == valeur %}checked{% endif %}>
+              <label class="form-check-label" for="{{ calendrier_champ }}_{{ valeur or 'a_renseigner' }}">{{ libelle }}</label>
+            </div>
+            {% endfor %}
+            <div class="form-text" id="calendrier_aide">Choisissez le calendrier qui correspond à cette fiche ; chacun ne sert qu'à une société. Avec « Aucun », son calendrier et l'échéance de sa DAS2 ne sont pas affichés.</div>
+            {% if calendrier_discordant %}
+            <div class="form-text text-warning" id="calendrier_discordance">{{ calendrier_discordance_texte }}</div>
+            {% endif %}
+          </fieldset>
+        </div>
+        {% endif %}
+        <div class="col-md-6">
+          <label for="mode_suivi_defaut" class="form-label fw-semibold">Suivi par défaut de l'entité</label>
+          <select id="mode_suivi_defaut" name="mode_suivi_defaut" class="form-select">
+            {% for option in mode_suivi_options %}
+              <option value="{{ option.value }}" {% if mode_suivi_defaut_actuel == option.value %}selected{% endif %}>
+                {{ option.label }}
+              </option>
+            {% endfor %}
+          </select>
+          <div class="mode-suivi-preview p-3 mt-2 small" id="mode-suivi-preview-societe" role="status" aria-live="polite" aria-atomic="true">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="badge bg-primary-subtle text-primary border">Aperçu avant enregistrement</span>
+              <strong id="mode-suivi-societe-label"></strong>
+            </div>
+            <div class="text-muted mb-2" id="mode-suivi-societe-resume"></div>
+            <div class="row g-2">
+              <div class="col-md-6">
+                <div class="fw-semibold">Ce qui restera suivi</div>
+                <ul class="ps-3" id="mode-suivi-societe-suivi"></ul>
+              </div>
+              <div class="col-md-6">
+                <div class="fw-semibold">Ce qui sera masqué ou allégé</div>
+                <ul class="ps-3" id="mode-suivi-societe-allege"></ul>
+              </div>
+            </div>
+            <div class="border-top mt-2 pt-2">
+              <div id="mode-suivi-societe-locatif"></div>
+              <div id="mode-suivi-societe-banque"></div>
+              <div class="text-muted mt-1" id="mode-suivi-societe-biens"></div>
+            </div>
+          </div>
+          <div class="form-text">
+            Appliqué aux biens hérités de l'entité. La gestion directe ou déléguée reste réglée dans chaque bien.
+          </div>
+        </div>
+        <div class="col-12">
+          <label for="objet_social" class="form-label fw-semibold">Objet social</label>
+          <textarea id="objet_social" name="objet_social" class="form-control" rows="2">{{ societe['objet_social'] if societe and societe['objet_social'] is not none else '' }}</textarea>
+        </div>
+        <div class="col-md-4">
+          <label for="date_creation" class="form-label fw-semibold">Date de création</label>
+          <input id="date_creation" type="{{ type_du_champ_date(societe['date_creation'] if societe else '') }}" name="date_creation" class="form-control"
+                 value="{{ societe['date_creation'] if societe and societe['date_creation'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label for="duree_societe" class="form-label fw-semibold">Durée société (ans)</label>
+          <input id="duree_societe" type="number" name="duree_societe" class="form-control" min="0" step="1"
+                 value="{{ societe['duree_societe'] if societe and societe['duree_societe'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label for="date_cloture_exercice" class="form-label fw-semibold">Clôture exercice</label>
+          <input id="date_cloture_exercice" type="text" name="date_cloture_exercice" class="form-control"
+                 value="{{ societe['date_cloture_exercice'] if societe and societe['date_cloture_exercice'] is not none else '' }}"
+                 pattern="\d{2}/\d{2}" maxlength="5" placeholder="ex : 31/12">
+          <div class="form-text">Format unique attendu : JJ/MM (ex : 31/12 pour une clôture au 31 décembre). Laissez vide si inconnu.</div>
+        </div>
+        <div class="col-md-4">
+          <label for="greffe" class="form-label fw-semibold">Greffe</label>
+          <input id="greffe" type="text" name="greffe" class="form-control"
+                 value="{{ societe['greffe'] if societe and societe['greffe'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label for="code_ape" class="form-label fw-semibold">Code APE</label>
+          <input id="code_ape" type="text" name="code_ape" class="form-control"
+                 value="{{ societe['code_ape'] if societe and societe['code_ape'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label for="regime_fiscal_2026" class="form-label fw-semibold">Regime fiscal 2026</label>
+          <input id="regime_fiscal_2026" type="text" name="regime_fiscal_2026" class="form-control"
+                 value="{{ societe['regime_fiscal_2026'] if societe and societe['regime_fiscal_2026'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label for="nb_parts_total" class="form-label fw-semibold">Nombre total de parts</label>
+          <input id="nb_parts_total" type="number" name="nb_parts_total" class="form-control" min="0" step="1"
+                 value="{{ societe['nb_parts_total'] if societe and societe['nb_parts_total'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label for="valeur_nominale_part" class="form-label fw-semibold">Valeur nominale part (EUR)</label>
+          <input id="valeur_nominale_part" type="number" name="valeur_nominale_part" class="form-control" step="0.01" min="0"
+                 value="{{ request.form.get('valeur_nominale_part', '') if request.method == 'POST' and 'valeur_nominale_part' in request.form else ('%.2f'|format(societe['valeur_nominale_part']|cents_to_euros) if societe and societe['valeur_nominale_part'] else '') }}">
+        </div>
+        <div class="col-md-4 d-flex align-items-end">
+          <div class="form-check mb-2">
+            <input type="hidden" name="assujetti_tva_affiche" value="1">
+            <input type="checkbox" name="assujetti_tva" value="1" class="form-check-input" id="assujetti_tva"
+                   {% if societe and societe['assujetti_tva'] %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="assujetti_tva">Assujetti TVA</label>
+          </div>
+        </div>
+        {% if periodicite_tva_options is defined %}
+        
+        {% set periodicite_choisie = request.form.get('periodicite_tva', '') if request.method == 'POST' and 'periodicite_tva' in request.form else periodicite_tva_actuelle %}
+        
+        <div class="col-md-4">
+          <fieldset id="periodicite_tva">
+            <legend class="form-label fw-semibold fs-6 mb-1">Périodicité de la TVA</legend>
+            {% for valeur, libelle in periodicite_tva_options %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="periodicite_tva" id="periodicite_tva_{{ valeur or 'a_renseigner' }}"
+                     value="{{ valeur }}" {% if periodicite_choisie == valeur %}checked{% endif %}>
+              <label class="form-check-label" for="periodicite_tva_{{ valeur or 'a_renseigner' }}">{{ libelle }}</label>
+            </div>
+            {% endfor %}
+            {% if periodicite_tva_proposee and not periodicite_tva_actuelle %}
+            <div class="form-text" id="periodicite_tva_proposition">Proposition : {{ periodicite_tva_proposee }} (d'après le référentiel). À choisir, puis enregistrer.</div>
+            {% endif %}
+          </fieldset>
+        </div>
+        {% endif %}
+        {% if capital_libere_visible is defined and capital_libere_visible %}
+        
+        {% set capital_choisi = request.form.get('capital_libere', '') if request.method == 'POST' and 'capital_libere' in request.form else capital_libere_actuel %}
+        <div class="col-md-4">
+          <fieldset id="capital_libere">
+            <legend class="form-label fw-semibold fs-6 mb-1">{{ capital_libere_libelle }}</legend>
+            {% for valeur, libelle in capital_libere_options %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="capital_libere" id="capital_libere_{{ valeur or 'a_renseigner' }}"
+                     value="{{ valeur }}" {% if capital_choisi == valeur %}checked{% endif %}>
+              <label class="form-check-label" for="capital_libere_{{ valeur or 'a_renseigner' }}">{{ libelle }}</label>
+            </div>
+            {% endfor %}
+            <div class="form-text" id="capital_libere_aide">{{ capital_libere_aide }}</div>
+            {% if not capital_libere_actuel %}
+            <div class="form-text text-warning" id="capital_libere_sans_reponse">Aucune réponse enregistrée : le taux réduit ne s'applique pas.</div>
+            {% endif %}
+          </fieldset>
+        </div>
+        {% endif %}
+        {% if exigibilite_tva_visible is defined and exigibilite_tva_visible %}
+        
+        {% set exigibilite_choisie = request.form.get('exigibilite_tva', '') if request.method == 'POST' and 'exigibilite_tva' in request.form else exigibilite_tva_actuelle %}
+        <div class="col-md-4">
+          <fieldset id="exigibilite_tva">
+            <legend class="form-label fw-semibold fs-6 mb-1">Exigibilité de la TVA (loyers)</legend>
+            {% for valeur, libelle in exigibilite_tva_options %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="exigibilite_tva" id="exigibilite_tva_{{ valeur or 'a_renseigner' }}"
+                     value="{{ valeur }}" {% if exigibilite_choisie == valeur %}checked{% endif %}>
+              <label class="form-check-label" for="exigibilite_tva_{{ valeur or 'a_renseigner' }}">{{ libelle }}</label>
+            </div>
+            {% endfor %}
+            <div class="form-text" id="exigibilite_tva_aide">Sans option écrite déposée au service des impôts, la TVA des loyers est due à l'encaissement (CGI art. 269, 2, c ; à compter du 01/01/2027 : art. L. 214-6 du code des impositions sur les biens et services). Rien n'est choisi à votre place.</div>
+            {% if exigibilite_tva_memoire %}
+            <div class="form-text" id="exigibilite_tva_memoire">Réglage gardé pour mémoire : le logiciel ne calcule pas encore la TVA des loyers de cette société.</div>
+            {% endif %}
+          </fieldset>
+        </div>
+        {% endif %}
+        {% if avis_facture_visible is defined and avis_facture_visible %}
+        
+        {% set avis_facture_choisi = request.form.get('avis_facture', '') if request.method == 'POST' and 'avis_facture' in request.form else avis_facture_actuelle %}
+        <div class="col-md-4">
+          <fieldset id="avis_facture">
+            <legend class="form-label fw-semibold fs-6 mb-1">{{ avis_facture_legende }}</legend>
+            {% for valeur, libelle in avis_facture_options %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="avis_facture" id="avis_facture_{{ valeur }}"
+                     value="{{ valeur }}" {% if avis_facture_choisi == valeur %}checked{% endif %}>
+              <label class="form-check-label" for="avis_facture_{{ valeur }}">{{ libelle }}</label>
+            </div>
+            {% endfor %}
+            <div class="form-text" id="avis_facture_aide">{{ avis_facture_aide }}</div>
+          </fieldset>
+        </div>
+        {% endif %}
+      </div>
+      {% if carte_interne %}</details>{% endif %}
+      <hr>
+      <div class="d-flex gap-2 ux-form-actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ 'Enregistrer la société' if action == 'Modifier' else action }}</button>
+        <a href="{{ nav_retour_url or (g.retour_carte.url if g.retour_carte else url_for('societes_liste')) }}" class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% if societe %}
+<div class="card mt-3 societe-associes-card" id="associes">
+  <div class="card-body">
+    <h2 class="h5 mb-3">Associes</h2>
+    {% if associes %}
+      <div class="table-responsive ui-table-scroll mb-3">
+        <table class="table table-sm align-middle societe-associes-table">
+          <thead>
+            <tr>
+              <th class="col-nom">Nom</th>
+              <th class="col-qualite">Qualite</th>
+              <th class="col-parts">Parts</th>
+              <th class="col-pourcentage">%</th>
+              <th class="col-statut">Statut</th>
+              <th class="col-contact">Contact</th>
+              <th class="col-actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in associes %}
+              {% set form_id = 'associe-' ~ a['id_associe'] %}
+              <tr>
+                <td class="col-nom">
+                  {% set carte_cle = 'societes_form:2:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form id="{{ form_id }}" method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_associe_enregistrer', id_societe=societe['id_societe']) }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}"></form>
+                  <input form="{{ form_id }}" type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input form="{{ form_id }}" type="hidden" name="id_associe" value="{{ a['id_associe'] }}">
+                  <input form="{{ form_id }}" class="form-control form-control-sm" name="nom_complet" value="{{ a['nom_complet'] or '' }}" required>
+                </td>
+                <td class="col-qualite"><input form="{{ form_id }}" class="form-control form-control-sm" name="qualite" value="{{ a['qualite'] or '' }}"></td>
+                <td class="col-parts"><input form="{{ form_id }}" class="form-control form-control-sm" type="number" min="0" step="1" name="nb_parts" value="{{ a['nb_parts'] or 0 }}"></td>
+                <td class="col-pourcentage">{{ '%.2f'|format(a['pourcentage'] or 0) }}</td>
+                <td class="col-statut">
+                  <select form="{{ form_id }}" class="form-select form-select-sm" name="statut">
+                    {% for statut in ['Actif', 'Sorti'] %}
+                      <option value="{{ statut }}" {% if (a['statut'] or 'Actif') == statut %}selected{% endif %}>{{ statut }}</option>
+                    {% endfor %}
+                  </select>
+                  <label class="form-label small mb-0 mt-1" for="entree-{{ a['id_associe'] }}">Entrée</label>
+                  <input form="{{ form_id }}" id="entree-{{ a['id_associe'] }}" class="form-control form-control-sm" type="{{ type_du_champ_date(a['date_entree']) }}" name="date_entree" value="{{ a['date_entree'] or '' }}">
+                  <label class="form-label small mb-0 mt-1" for="sortie-{{ a['id_associe'] }}">Sortie</label>
+                  <input form="{{ form_id }}" id="sortie-{{ a['id_associe'] }}" class="form-control form-control-sm" type="{{ type_du_champ_date(a['date_sortie']) }}" name="date_sortie" value="{{ a['date_sortie'] or '' }}">
+                </td>
+                <td class="col-contact">
+                  <input form="{{ form_id }}" class="form-control form-control-sm mb-1" type="email" name="email" value="{{ a['email'] or '' }}" placeholder="Email">
+                  <input form="{{ form_id }}" class="form-control form-control-sm" name="telephone" value="{{ a['telephone'] or '' }}" placeholder="Telephone">
+                  <input form="{{ form_id }}" type="hidden" name="adresse" value="{{ a['adresse'] or '' }}">
+                  <input form="{{ form_id }}" type="hidden" name="numero_fiscal" value="{{ a['numero_fiscal'] or '' }}">
+                  <input form="{{ form_id }}" type="hidden" name="notes" value="{{ a['notes'] or '' }}">
+                </td>
+                <td class="text-nowrap col-actions">
+                  <button form="{{ form_id }}" class="btn btn-outline-primary btn-action" title="Enregistrer"><i class="bi bi-check2"></i></button>
+                  {% set carte_cle = 'societes_form:3:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_associe_supprimer', id_societe=societe['id_societe'], id_associe=a['id_associe']) }}" class="d-inline" data-nav-alerte="{{ alerte_bloc }}" onsubmit="return confirm((this.dataset.navPerte || '') + 'Supprimer définitivement cet associé ? Cette action est irréversible.')" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-outline-danger btn-action" title="Supprimer définitivement"><i class="bi bi-trash"></i></button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted mb-3">Aucun associe enregistre.</p>
+    {% endif %}
+    {% set carte_cle = 'societes_form:4:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_associe_enregistrer', id_societe=societe['id_societe']) }}" class="row g-2" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-md-4">
+        <input class="form-control form-control-sm" name="nom_complet" placeholder="Nom complet" required>
+      </div>
+      <div class="col-md-3">
+        <select class="form-select form-select-sm" name="qualite">
+          <option value="Associe">Associe</option>
+          <option value="G&#233;rant associ&#233;">Gerant associe</option>
+          <option value="G&#233;rant non associ&#233;">Gerant non associe</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <input class="form-control form-control-sm" type="number" min="0" step="1" name="nb_parts" placeholder="Parts">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-0" for="nouvel-associe-entree">Entrée</label>
+        <input id="nouvel-associe-entree" class="form-control form-control-sm" type="date" name="date_entree">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-0" for="nouvel-associe-sortie">Sortie</label>
+        <input id="nouvel-associe-sortie" class="form-control form-control-sm" type="date" name="date_sortie">
+      </div>
+      <div class="col-md-3 align-self-end">
+        <button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-plus-lg me-1"></i>Ajouter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% if (societe['regime_fiscal'] or '') in ('LMNP', 'LMP') %}
+<div class="card mt-3 societe-associes-card">
+  <div class="card-body">
+    <h2 class="h5 mb-1">Amortissements différés (art. 39 C)</h2>
+    <p class="text-muted small mb-3">
+      Stock de report des amortissements plafonnés (CGI art. 39 C, II) constaté
+      au 31/12 d'une année de référence. Le re-déroulé jusqu'à l'année courante
+      est recalculé automatiquement (pas d'état figé) à partir de ce stock initial.
+    </p>
+    {% set carte_cle = 'societes_form:5:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_reliquat_39c_enregistrer', id_societe=societe['id_societe']) }}" class="row g-2 align-items-end" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-md-3">
+        <label for="reliquat_39c_montant" class="form-label fw-semibold">Montant (EUR)</label>
+        <input id="reliquat_39c_montant" class="form-control form-control-sm" type="number" step="0.01" min="0"
+               name="reliquat_39c_montant"
+               value="{{ '%.2f'|format(reliquat_39c['montant_centimes']|cents_to_euros) if reliquat_39c else '' }}">
+      </div>
+      <div class="col-md-3">
+        <label for="reliquat_39c_annee_reference" class="form-label fw-semibold">Année de référence</label>
+        <input id="reliquat_39c_annee_reference" class="form-control form-control-sm" type="number" min="1990" max="2100" step="1"
+               name="reliquat_39c_annee_reference"
+               value="{{ reliquat_39c['annee_reference'] if reliquat_39c and reliquat_39c['annee_reference'] is not none else '' }}">
+        <div class="form-text">État du stock au 31/12 de cette année (antérieure à l'année courante).</div>
+      </div>
+      <div class="col-md-4">
+        <label for="reliquat_39c_note" class="form-label fw-semibold">Note</label>
+        <input id="reliquat_39c_note" class="form-control form-control-sm" type="text"
+               name="reliquat_39c_note" value="{{ reliquat_39c['note'] if reliquat_39c and reliquat_39c['note'] is not none else '' }}">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-check2 me-1"></i>Enregistrer le stock</button>
+      </div>
+    </form>
+    {% if reliquat_39c %}
+    {% set carte_cle = 'societes_form:6:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_reliquat_39c_enregistrer', id_societe=societe['id_societe']) }}" class="mt-2"
+          data-nav-alerte="{{ alerte_bloc }}" onsubmit="return confirm((this.dataset.navPerte || '') + 'Supprimer le stock de report art. 39 C enregistré pour cette société ?')" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="supprimer" value="1">
+      <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash me-1"></i>Supprimer le stock saisi</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+
+{% if (societe['regime_fiscal'] or '') == 'IS' %}
+<div class="card mt-3 societe-associes-card" data-testid="societe-deficits-is">
+  <div class="card-body">
+    <h2 class="h5 mb-2"><i class="bi bi-arrow-return-right me-1"></i>Déficits reportables (IS)</h2>
+    {% if deficits_is %}
+    <p class="small mb-3" data-testid="deficits-is-etat">
+      <i class="bi bi-check-circle text-success me-1"></i>Saisi : {{ deficits_is_resume }}
+    </p>
+    {% else %}
+    <p class="small mb-3 text-warning-emphasis" data-testid="deficits-is-etat">
+      <i class="bi bi-exclamation-triangle me-1"></i>Stock d'ouverture non renseigné : l'impôt estimé reste provisoire.
+    </p>
+    {% endif %}
+    {% set carte_cle = 'societes_form:7:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_deficits_is_enregistrer', id_societe=societe['id_societe']) }}" class="row g-2 align-items-end" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-md-3">
+        <label for="deficits_is_montant" class="form-label fw-semibold">Déficits restant à reporter à la clôture</label>
+        <input id="deficits_is_montant" class="form-control form-control-sm" type="number" step="0.01" min="0"
+               name="deficits_is_montant"
+               value="{{ '%.2f'|format(deficits_is['montant_centimes']|cents_to_euros) if deficits_is else '' }}">
+        <div class="form-text">d'après la 2058-B de cet exercice (0,00 si aucun)</div>
+      </div>
+      <div class="col-md-3">
+        <label for="deficits_is_exercice" class="form-label fw-semibold">Exercice</label>
+        <select id="deficits_is_exercice" class="form-select form-select-sm" name="deficits_is_exercice">
+          {% for e in exercices_clos_is %}
+          <option value="{{ e.exercice }}" {{ 'selected' if deficits_is and deficits_is['exercice_reference'] == e.exercice else '' }}>{{ e.libelle }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label for="deficits_is_note" class="form-label fw-semibold">Note</label>
+        <input id="deficits_is_note" class="form-control form-control-sm" type="text"
+               name="deficits_is_note" value="{{ deficits_is['note'] if deficits_is and deficits_is['note'] is not none else '' }}">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-check2 me-1"></i>Enregistrer les déficits</button>
+      </div>
+    </form>
+    {% if deficits_is %}
+    {% set carte_cle = 'societes_form:8:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (a.id_associe if a is defined else 'nouveau') %}
+<form method="post" data-nav-voisin="{{ autre_bloc }}" action="{{ url_for('societes.societes_deficits_is_enregistrer', id_societe=societe['id_societe']) }}" class="mt-2"
+          data-nav-alerte="{{ alerte_bloc }}" onsubmit="return confirm((this.dataset.navPerte || '') + 'Supprimer les déficits reportables enregistrés pour cette société ?')" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else 'propre' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="supprimer" value="1">
+      <button class="btn btn-outline-danger btn-sm" type="submit" data-testid="deficits-is-supprimer"><i class="bi bi-trash me-1"></i>Supprimer la saisie</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% with widget_type_entite='societe', widget_id_entite=societe['id_societe'],
+        widget_docs=documents_societe or [],
+        widget_titre='Documents société' %}
+{% include '_documents_widget.html' %}
+{% endwith %}
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var selectMode = document.querySelector('select[name="mode_suivi_defaut"]');
+  var impacts = {{ mode_suivi_impacts|tojson|safe }};
+  var compteurs = {{ mode_suivi_biens_societe|tojson|safe }};
+  var parMode = {};
+  impacts.forEach(function (impact) {
+    parMode[impact.mode] = impact;
+  });
+
+  function remplirListe(id, lignes) {
+    var liste = document.getElementById(id);
+    if (!liste) return;
+    liste.innerHTML = '';
+    (lignes || []).forEach(function (texte) {
+      var item = document.createElement('li');
+      item.textContent = texte;
+      liste.appendChild(item);
+    });
+  }
+
+  function libelleBien(nombre) {
+    return nombre > 1 ? 'biens' : 'bien';
+  }
+
+  function actualiserPreviewModeSociete() {
+    if (!selectMode) return;
+    var impact = parMode[selectMode.value] || impacts[0];
+    if (!impact) return;
+
+    var label = document.getElementById('mode-suivi-societe-label');
+    var resume = document.getElementById('mode-suivi-societe-resume');
+    var locatif = document.getElementById('mode-suivi-societe-locatif');
+    var banque = document.getElementById('mode-suivi-societe-banque');
+    var biens = document.getElementById('mode-suivi-societe-biens');
+
+    if (label) label.textContent = impact.label;
+    if (resume) resume.textContent = impact.resume;
+    remplirListe('mode-suivi-societe-suivi', impact.suivi);
+    remplirListe('mode-suivi-societe-allege', impact.allege);
+    if (locatif) locatif.textContent = impact.locatif;
+    if (banque) banque.textContent = impact.cockpit_bancaire;
+    if (biens) {
+      biens.textContent = (compteurs.herites || 0) + ' ' + libelleBien(compteurs.herites || 0)
+        + ' hérite(nt) du mode de cette entité ; '
+        + (compteurs.surcharges || 0) + ' garde(nt) une surcharge propre.';
+    }
+  }
+
+  if (selectMode) {
+    selectMode.addEventListener('change', actualiserPreviewModeSociete);
+    actualiserPreviewModeSociete();
+  }
+});
+
+/* P1_12 — Affichage conditionnel selon forme_juridique */
+document.addEventListener('DOMContentLoaded', function () {
+  var selForme  = document.querySelector('select[name="forme_juridique"]');
+  var selRegime = document.querySelector('select[name="regime_fiscal"]');
+  if (!selForme || !selRegime) return;
+
+  /* Matrice de masquage par forme juridique */
+  var regles = {
+    'Nom propre':  { masquer: ['bloc-rcs','bloc-capital'], regime_interdit: ['IS'] },
+    'Indivision':  { masquer: ['bloc-rcs','bloc-capital'], regime_interdit: ['IS'] }
+    /* Toutes les autres formes : rien a masquer, aucun regime interdit */
+  };
+
+  /* Liste de tous les blocs conditionnels */
+  var tousLesBlocs = ['bloc-rcs','bloc-capital'];
+
+  /* CA-3a-bis-1 (relecture, M1) : `geste` vaut true quand le bailleur change la forme juridique. AU CHARGEMENT
+     (geste faux) le regime fiscal EN BASE reste selectionne, actif et envoye tel quel, meme s'il est interdit pour la
+     forme ; un avertissement visible dit « a verifier ». Le choix n'est vide que sur un geste, avec avertissement. */
+  function avertirRegime(texte) {
+    var ancien = selRegime.parentNode.querySelector('.avis-regime-fiscal');
+    if (ancien) ancien.remove();
+    if (!texte) return;
+    var w = document.createElement('small');
+    w.className = 'text-warning d-block mb-1 avis-regime-fiscal';
+    w.textContent = texte;
+    selRegime.parentNode.insertBefore(w, selRegime.nextSibling);
+  }
+
+  function appliquerMasquage(geste) {
+    var forme = selForme.value;
+    var regle = regles[forme] || { masquer: [], regime_interdit: [] };
+    var blocsAMasquer = regle.masquer || [];
+    var regimesInterdits = regle.regime_interdit || [];
+
+    /* Masquer / afficher les blocs */
+    tousLesBlocs.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var doitMasquer = blocsAMasquer.indexOf(id) !== -1;
+
+      /* Retirer un avertissement precedent s'il existe */
+      var ancienWarning = el.querySelector('.warning-masquage');
+      if (ancienWarning) ancienWarning.remove();
+
+      /* Le script ne vide JAMAIS un champ : un bloc rempli reste affiché, avec un avertissement ; un bloc vide se masque. */
+      var input = el.querySelector('input, select, textarea');
+      var rempli = !!(input && (input.value || '').trim());
+      if (doitMasquer && rempli) {
+        var warn = document.createElement('small');
+        warn.className = 'text-warning warning-masquage d-block mb-1';
+        warn.textContent = 'Pas attendu pour cette forme : à vérifier.';
+        el.insertBefore(warn, el.firstChild);
+      }
+      el.style.display = doitMasquer && !rempli ? 'none' : '';
+    });
+
+    /* Filtrer les options du regime fiscal */
+    var options = selRegime.querySelectorAll('option');
+    var selectionActuelle = selRegime.value;
+    var selectionInterdite = false;
+    options.forEach(function (opt) {
+      if (regimesInterdits.indexOf(opt.value) !== -1 && opt.value !== '') {
+        if (opt.value === selectionActuelle) selectionInterdite = true;
+        if (geste !== true && opt.value === selectionActuelle) {
+          opt.style.display = '';      /* valeur en base : reste active, donc envoyee telle quelle */
+          opt.disabled = false;
+        } else {
+          opt.style.display = 'none';
+          opt.disabled = true;
+        }
+      } else {
+        opt.style.display = '';
+        opt.disabled = false;
+      }
+    });
+    if (selectionInterdite && geste === true) {
+      var retire = selectionActuelle;
+      selRegime.value = '';
+      avertirRegime('Le régime fiscal « ' + retire + ' » n\'est pas prévu pour la forme « ' + forme + ' » : il a été vidé, à renseigner.');
+    } else if (selectionInterdite) {
+      avertirRegime('Le régime fiscal actuel « ' + selectionActuelle + ' » n\'est pas prévu pour la forme « ' + forme + ' » : il est conservé tel quel, à vérifier.');
+    } else {
+      avertirRegime('');
+    }
+  }
+
+  selForme.addEventListener('change', function () { appliquerMasquage(true); });
+  /* Appliquer au chargement (mode edition) : AUCUN choix n'est modifie (geste faux) */
+  appliquerMasquage(false);
+});
+</script>
+{% if fiche_mode == 'lecture' %}</details>{% endif %}
+{% endblock %}

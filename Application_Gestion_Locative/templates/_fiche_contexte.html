@@ -1,0 +1,8 @@
+{% if carte_interne and fiche_contexte %}
+{% set retour_carte_contexte = fiche_contexte.retour_url and fiche_contexte.retour_url.split('?')[0].split('#')[0] == url_for('parametres.cartographie_patrimoine') %}
+<header class="fiche-contexte" data-fiche-contexte{% if retour_carte_contexte %} data-fiche-retour-carte="1"{% elif fiche_contexte.retour_url %} data-fiche-retour="1"{% endif %}>
+  {% if fiche_contexte.chemin %}<p class="fiche-chemin">{% for element in fiche_contexte.chemin %}{{ element }}{% if not loop.last %}<span aria-hidden="true"> › </span>{% endif %}{% endfor %}</p>{% endif %}
+  <div class="fiche-entete"><h1>{{ fiche_contexte.titre }}</h1>{% if fiche_contexte.periode %}<span class="fiche-periode">{{ fiche_contexte.periode }}</span>{% endif %}</div>
+  {% if fiche_contexte.retour_url and not retour_carte_contexte %}<a class="fiche-retour" href="{{ fiche_contexte.retour_url }}">← {{ fiche_contexte.retour_libelle|default('Retour', true) }}</a>{% endif %}
+</header>
+{% endif %}

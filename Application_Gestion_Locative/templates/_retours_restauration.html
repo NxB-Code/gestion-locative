@@ -1,0 +1,66 @@
+
+{% macro jj(d) %}{{ (d or '')[8:10] }}/{{ (d or '')[5:7] }}/{{ (d or '')[:4] }}{% endmacro %}
+{% macro euros(v) %}{{ ('%.2f' % ((v or 0) / 100))|replace('.', ',') }} €{% endmacro %}
+
+{% macro liste_retours(retours, passe=false, testid='t2-liste', ecart=false, coupe=false) %}
+{% set ns = namespace(ids=[], noms={}) %}
+{% for cle in ['exercices', 'depots', 'ecritures'] %}
+  {% for x in retours.get(cle, []) %}
+    {% if x.id_societe not in ns.ids %}{% set ns.ids = ns.ids + [x.id_societe] %}{% set _ = ns.noms.update({x.id_societe: x.nom_societe}) %}{% endif %}
+  {% endfor %}
+{% endfor %}
+<div data-testid="{{ testid }}">
+{% for id in ns.ids %}
+  {% set exs = retours.get('exercices', [])|selectattr('id_societe', 'equalto', id)|list %}
+  {% set deps = retours.get('depots', [])|selectattr('id_societe', 'equalto', id)|list %}
+  {% set ecrs = retours.get('ecritures', [])|selectattr('id_societe', 'equalto', id)|list %}
+  <div class="mb-3" data-testid="{{ testid }}-entite" data-id-societe="{{ id }}">
+    <p class="mb-1"><strong>{{ ns.noms[id] }}</strong></p>
+    {% if exs %}
+    {% if not coupe %}<p class="mb-1"><strong>{{ 'Exercices revenus en arrière' if passe else 'Exercices qui reviendraient en arrière' }}</strong></p>{% endif %}
+    <ul data-testid="{{ testid }}-exercices">
+      {% for e in exs %}
+      <li>Exercice du {{ jj(e.date_debut) }} au {{ jj(e.date_fin) }} :
+        {% if passe %}{{ 'avant le constat, ' if ecart else 'avant la restauration, ' }}{% else %}aujourd'hui {% endif %}
+        {%- if e.etat_reference == 'verrouille' %} saisie verrouillée le {{ jj(e.date_reference) }}
+        {%- elif e.etat_reference == 'arrete' %} comptes arrêtés le {{ jj(e.date_reference) }}
+        {%- else %} clos{% endif %}.
+        {% if passe %}
+          {%- if e.etat_cible == 'absent' %}{{ ' Il est absent de vos données.' if ecart else ' Il est absent de la sauvegarde restaurée.' }}
+          {%- elif e.etat_cible == 'verrouille' and coupe %} Il est « saisie verrouillée » dans vos données.
+          {%- elif e.etat_cible == 'verrouille' %} Il est redevenu « saisie verrouillée ».
+          {%- elif coupe %} Il est ouvert dans vos données.
+          {%- else %} Il est redevenu ouvert.{% endif %}
+        {% else %}
+          Dans la sauvegarde :
+          {%- if e.etat_cible == 'verrouille' %} saisie verrouillée{% elif e.etat_cible == 'absent' %} absent{% else %} ouvert{% endif %}.
+        {% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if deps %}
+    <p class="mb-1"><strong>{{ 'Déclarations déposées qui ont disparu' if passe else 'Déclarations déposées qui disparaîtraient' }}</strong></p>
+    <ul data-testid="{{ testid }}-depots">
+      {% for d in deps %}{% for p in d.perdus %}
+      <li>{{ d.nature }} du {{ jj(d.periode_debut) }} au {{ jj(d.periode_fin) }}, déposée le {{ jj(p.date_depot) }}{% if p.rectificative %} (rectificative){% endif %}{% if passe %} : a disparu{% endif %}.
+        {%- if d.reste %} Une autre déclaration de cette période reste enregistrée.{% endif %}</li>
+      {% endfor %}{% endfor %}
+    </ul>
+    {% endif %}
+    {% if ecrs %}
+    <p class="mb-1"><strong>{{ 'Écritures validées qui ont été perdues' if passe else 'Écritures validées qui seraient perdues' }}</strong></p>
+    <ul data-testid="{{ testid }}-ecritures">
+      {% for x in ecrs %}
+      <li>Exercice du {{ jj(x.date_debut) }} au {{ jj(x.date_fin) }} :
+        {% if x.ecritures|length == 1 %}1 écriture{% if passe %} validée a été perdue{% endif %}{% else %}{{ x.ecritures|length }} écritures{% if passe %} validées ont été perdues{% endif %}{% endif %}.
+        <ul class="list-unstyled ms-3">
+          {% for e in x.ecritures %}<li>N° {{ e.numero }} du {{ jj(e.date) }}, journal {{ e.journal }} : {{ euros(e.total) }}.</li>{% endfor %}
+        </ul>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}

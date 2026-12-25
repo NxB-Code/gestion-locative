@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Modèles email{% endblock %}
+{% block content %}
+{% if envoi_desactive_motif %}
+<div class="alert alert-warning small" data-testid="envoi-courriels-desactive">
+  <i class="bi bi-slash-circle me-1"></i>Le logiciel n'envoie aucun courriel. Ces textes sont à recopier dans votre messagerie.
+</div>
+{% endif %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  {% if not (carte_interne and fiche_contexte) %}<h2 class="mb-0">📧 Modèles email personnalisables</h2>{% endif %}
+</div>
+
+<div class="alert alert-info py-2 small mb-4">
+  <i class="bi bi-info-circle me-1"></i>
+  Les modèles utilisent la syntaxe <strong>Jinja2</strong> :
+  <code>{{ '{{' }} variable {{ '}}' }}</code> pour les variables,
+  <code>{{ '{%' }} if condition {{ '%}' }}</code> pour les conditions.
+  Les variables disponibles sont indiquées pour chaque modèle.
+</div>
+
+{% if categories %}
+{% for categorie in categories %}
+{% set modeles_cat = modeles | selectattr('categorie', 'equalto', categorie) | list %}
+{% if modeles_cat %}
+<h5 class="text-muted border-bottom pb-1 mb-3 mt-4">
+  {% if categorie == 'quittance' %}🧾 Quittances
+  {% elif categorie == 'relance' %}⚠️ Relances & mises en demeure
+  {% elif categorie == 'bail' %}📄 Baux
+  {% else %}📁 {{ categorie | capitalize }}
+  {% endif %}
+</h5>
+<div class="row g-3 mb-2">
+  {% for m in modeles_cat %}
+  <div class="col-md-6 col-lg-4">
+    <div class="card h-100 {% if not m.actif %}opacity-50{% endif %}">
+      <div class="card-body">
+        <h6 class="card-title mb-1">
+          <i class="bi bi-envelope me-1 text-primary"></i>{{ m.nom }}
+        </h6>
+        <p class="card-text small text-muted mb-2">
+          <strong>Sujet :</strong> {{ m.sujet | truncate(60) }}
+        </p>
+        {% if m.variables %}
+        <div class="mb-2">
+          {% for v in m.variables.split(',') %}
+          <span class="badge bg-light text-dark border font-monospace me-1" style="font-size:.7rem">
+            {{ '{{' }} {{ v.strip() }} {{ '}}' }}
+          </span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="card-footer bg-transparent row-actions justify-content-start">
+        <a href="{{ url_for('modeles_email_modifier', id_modele=m.id_modele) }}"
+           class="btn btn-sm btn-outline-primary">
+          <i class="bi bi-pencil me-1"></i>Modifier
+        </a>
+        <form method="POST"
+              action="{{ url_for('modeles_email_reinitialiser', id_modele=m.id_modele) }}"
+              class="d-inline"
+              onsubmit="return confirm('Réinitialiser ce modèle aux valeurs par défaut ?')" data-carte-formulaire="modele-reinitialiser:{{ m.id_modele }}" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm btn-outline-secondary"
+                  title="Réinitialiser aux valeurs par défaut">
+            <i class="bi bi-arrow-counterclockwise"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endfor %}
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-envelope-x fs-2"></i>
+  <p class="mt-2">Aucun modèle email configuré.</p>
+</div>
+{% endif %}
+{% endblock %}

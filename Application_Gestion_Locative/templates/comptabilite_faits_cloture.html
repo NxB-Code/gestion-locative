@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+{% block title %}Faits de clôture{% endblock %}
+{% block page_title %}Faits de clôture{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Faits de clôture</li>
+{% endblock %}
+{% block content %}
+
+<div data-testid="faits-cloture" style="max-width:1000px">
+  <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Société" data-testid="faits-choix-societe">
+    {% for s in societes %}
+    <a class="btn btn-sm {{ 'btn-primary' if s.id_societe == id_societe else 'btn-outline-secondary' }}"
+       href="{{ url_for('comptabilite_import.faits_cloture', id_societe=s.id_societe) }}"{% if s.id_societe == id_societe %} aria-current="page"{% endif %}>{{ s.nom_societe }}</a>
+    {% endfor %}
+  </div>
+
+  {% if erreur %}
+  <div class="alert alert-danger" role="alert" data-testid="faits-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}
+    {% if lien_issue %}<a class="alert-link ms-2" href="{{ lien_issue[0] }}" data-testid="faits-issue">{{ lien_issue[1] }}</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if not id_societe %}
+  <div class="alert alert-info" role="status" data-testid="faits-aucune-societe">Choisissez une société.</div>
+  {% else %}
+  <p class="text-muted small mb-3">Ces faits alimentent la <a href="{{ url_for('comptabilite_import.cloture_liste', id_societe=id_societe) }}">liste de clôture</a> : un avis de CFE (placé dans l'exercice de sa mise en recouvrement), l'ouverture d'un litige, un jugement ou l'avis écrit de l'avocat, la fin d'un litige. Dossier : initiales seulement (par exemple P.F.).</p>
+
+  
+  <form method="post" action="{{ url_for('comptabilite_import.faits_cloture') }}" class="card card-body mb-4" data-testid="formulaire-fait">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id_societe" value="{{ id_societe }}">
+    <input type="hidden" name="geste" value="fait">
+    <input type="hidden" name="remplace_id" value="{{ champs.remplace_id }}">
+    {% if champs.remplace_id %}<div class="alert alert-info py-2" data-testid="fait-correction">Correction du fait n° {{ champs.remplace_id }} : le nouveau fait fera foi, l'ancien restera dans l'historique.</div>{% endif %}
+    <div class="row g-2 mb-2">
+      <div class="col-md-4"><label class="form-label" for="fait-nature">Nature du fait</label>
+        <select class="form-select" id="fait-nature" name="nature" required>
+          <option value=""{% if not champs.nature %} selected{% endif %}>Choisissez…</option>
+          {% for cle, libelle in natures %}<option value="{{ cle }}"{% if champs.nature == cle %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-3"><label class="form-label" for="fait-dossier">Dossier <span class="text-muted small">(litiges : initiales)</span></label>
+        <input class="form-control" type="text" id="fait-dossier" name="dossier" value="{{ champs.dossier }}" maxlength="20" autocomplete="off"></div>
+      <div class="col-md-3"><label class="form-label" for="fait-date">Date du fait <span class="text-muted small">(avis de CFE : établissement)</span></label>
+        <input class="form-control" type="date" id="fait-date" name="date_fait" value="{{ champs.date_fait }}" required></div>
+      <div class="col-md-2"><label class="form-label" for="fait-montant">Montant (€) <span class="text-muted small">(facultatif)</span></label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="fait-montant" name="montant" value="{{ champs.montant }}" autocomplete="off"></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-2"><label class="form-label" for="fait-annee">Année <span class="text-muted small">(avis de CFE)</span></label>
+        <input class="form-control" type="text" inputmode="numeric" id="fait-annee" name="annee" value="{{ champs.annee }}" maxlength="4" autocomplete="off"></div>
+      <div class="col-md-4"><label class="form-label" for="fait-recouvrement">Mise en recouvrement <span class="text-muted small">(avis de CFE)</span></label>
+        <input class="form-control" type="date" id="fait-recouvrement" name="date_mise_en_recouvrement" value="{{ champs.date_mise_en_recouvrement }}"></div>
+      <div class="col-md-6"><label class="form-label" for="fait-source">Pièce</label>
+        <input class="form-control" type="text" id="fait-source" name="source" value="{{ champs.source }}" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div><button type="submit" class="btn btn-success">{{ "Enregistrer la correction" if champs.remplace_id else "Enregistrer le fait" }}</button></div>
+  </form>
+
+  
+  <h2 class="h5">Faits saisis</h2>
+  {% if not historique %}
+  <div class="alert alert-info" role="status" data-testid="faits-aucun-fait">Aucun fait saisi : la liste de clôture garde la CFE et les litiges « à renseigner ».</div>
+  {% else %}
+  {% set ids_vivants = vivants|map(attribute='id')|list %}
+  <div class="card mb-4">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="liste-faits">
+        <thead><tr><th>Nature</th><th>Dossier</th><th>Date</th><th>Année</th><th class="text-end">Montant</th><th>Mise en recouvrement</th><th>Pièce</th><th></th></tr></thead>
+        <tbody>
+          {% for f in historique %}
+          <tr data-testid="ligne-fait" data-id="{{ f.id }}" data-en-vigueur="{{ '1' if f.id in ids_vivants else '0' }}" data-nature="{{ f.nature }}" data-ligne="{{ 'annulation' if f.annule_id else 'fait' }}" id="ligne-fait-{{ f.id }}"{% if f.id not in ids_vivants %} class="text-muted"{% endif %}>
+            <td>{{ libelles_nature[f.nature] }}</td>
+            <td>{{ f.dossier or '—' }}</td>
+            <td>{{ date_fr(f.date_fait) }}</td>
+            <td>{{ f.annee if f.annee is not none else '—' }}</td>
+            <td class="text-end">{% if f.montant_centimes is not none %}{{ euros(f.montant_centimes) }}{% else %}—{% endif %}</td>
+            <td>{% if f.date_mise_en_recouvrement %}{{ date_fr(f.date_mise_en_recouvrement) }}{% else %}—{% endif %}</td>
+            <td>{{ f.source }}</td>
+            <td class="text-end">
+              {% if f.id in ids_vivants %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('comptabilite_import.faits_cloture', id_societe=id_societe, corrige=f.id) }}">Corriger</a>
+              <form method="post" action="{{ url_for('comptabilite_import.faits_cloture') }}" class="d-flex flex-wrap gap-1 justify-content-end mt-1" data-testid="formulaire-annulation-fait">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="id_societe" value="{{ id_societe }}">
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="id_ligne" value="{{ f.id }}">
+                <input class="form-control form-control-sm w-auto" type="text" name="motif" maxlength="200" value="{{ annulation.motif if annulation.id == f.id|string else '' }}" placeholder="Motif de l'annulation" aria-label="Motif de l'annulation" autocomplete="off">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Annuler ce fait</button>
+              </form>
+              {% elif f.annule_id %}<span class="small" data-testid="fait-annulation">annulation du fait n° {{ f.annule_id }} : {{ f.motif_annulation }}</span>
+              {% elif f.id in ids_annules %}<span class="small">annulé</span>
+              {% else %}<span class="small">corrigé</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

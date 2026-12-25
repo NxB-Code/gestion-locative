@@ -1,0 +1,3 @@
+{% if g.retour_carte %}
+{% for nom, valeur in g.retour_carte.params.items() %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+{% endif %}

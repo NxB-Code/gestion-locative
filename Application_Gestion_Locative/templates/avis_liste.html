@@ -1,0 +1,213 @@
+{% extends 'base.html' %}
+{% block title %}Avis d'échéance{% endblock %}
+{% block page_title %}Avis d'échéance{% endblock %}
+{% block content %}
+{% if carte_interne and filtres_dossiers %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('locatif.avis_liste') }}">Voir tous les dossiers</a></p>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Modes de suivi éligibles</summary>{% endif %}
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <div class="ui-filter-summary" data-testid="avis-filtres-actifs">
+      <span class="ui-filter-summary-label">Contexte</span>
+      <span class="ui-filter-pill" data-testid="avis-modes-locatifs-badge">
+        <i class="bi bi-sliders2 me-1"></i>Modes locatifs uniquement
+      </span>
+      <span class="ui-filter-pill">
+        {{ (modes_suivi_locatifs_labels or [])|join(' + ') }}
+      </span>
+    </div>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+{% if locataires %}
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Choisir un dossier et une période</summary>{% endif %}
+<div class="card ui-filter-card">
+  <div class="card-header">
+    <i class="bi bi-envelope me-2"></i>
+    Sélectionnez un locataire et un mois pour générer l'avis d'échéance
+  </div>
+  <div class="card-body">
+    <form method="get" id="formAvis" class="row g-2 align-items-end ui-filter-form">
+{% for nom, valeur in (filtres_dossiers|default({})).items() %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+      <div class="col-md-5">
+        <label class="form-label fw-semibold">Locataire</label>
+        <select name="loc" class="form-select" id="selLoc" required>
+          <option value="">— Choisir —</option>
+          {% for l in locataires %}
+            <option value="{{ l['id_locataire'] }}"{% if request.args.get('loc') == l['id_locataire'] %} selected{% endif %}>
+              {{ l['identite_complete'] }} — {{ l['id_bien_affecte'] }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Mois</label>
+        <input type="month" name="mois" class="form-control" id="selMois"
+               value="{{ mois or today_mois }}">
+        <button type="submit" class="btn btn-link btn-sm p-0" formnovalidate>Afficher ce mois</button>
+      </div>
+      <div class="col-md-3">
+        <button type="button" class="btn btn-primary w-100" onclick="ouvrirAvis()">
+          <i class="bi bi-eye me-1"></i>Aperçu de l'avis
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+{% else %}
+<div class="alert alert-light border d-flex align-items-start gap-2">
+  <i class="bi bi-info-circle text-primary mt-1"></i>
+  <div>
+    <div class="fw-semibold">Aucun avis d'echeance a generer</div>
+    <div class="small text-muted">Les modes bancaire et patrimonial ne demandent pas de generation d'avis locatif.</div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card mt-3 ui-table-card">
+  {% set noms_mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'] %}
+  <div class="card-header"><i class="bi bi-people me-2"></i>Avis de {{ noms_mois[(mois[5:7]|int) - 1] }} {{ mois[:4] }} — locataires eligibles</div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="avis-table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Loyer HC</th>
+          <th>Charges</th>
+          <th>TVA</th>
+          <th>Sous-total</th>
+          <th>Situation</th>
+          <th>Total à régler</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in locataires %}
+        {% set avis = l.get('avis_montants') %}
+        {% if not avis %}
+          {% set fallback_loyer = l['loyer_hc_indexe'] or l['loyer_hc_bail'] or 0 %}
+          {% set fallback_charges = l['charges_actuelles'] or l['charges_bail'] or 0 %}
+          {% set fallback_report = l['solde_report'] or 0 %}
+          {% set fallback_report_abs = -fallback_report if fallback_report < 0 else fallback_report %}
+          {% set fallback_total = fallback_loyer + fallback_charges + fallback_report %}
+          {% set avis = {
+            'loyer': fallback_loyer,
+            'charges': fallback_charges,
+            'total_brut': fallback_loyer + fallback_charges,
+            'report': fallback_report,
+            'report_abs': fallback_report_abs,
+            'report_type': 'credit' if fallback_report < 0 else ('arriere' if fallback_report > 0 else 'none'),
+            'total': fallback_total if fallback_total > 0 else 0
+          } %}
+        {% endif %}
+        
+        {% set propose = l.get('avis_propose') or ('les_deux' if l['periodicite_quittance'] == 'Trimestrielle' else 'mois') %}
+        {% set trimestre_avis = ((mois[5:7]|int) - 1) // 3 + 1 %}
+        {% set nom_trimestre = trimestre_avis ~ 'T' ~ mois[2:4] %}
+        {% if avis.get('avant_reprise') %}
+        
+        <tr class="table-secondary" data-avant-reprise="{{ avis['avant_reprise'] }}">
+          <td class="fw-semibold">{{ l['identite_complete'] }}</td>
+          <td>{{ l['id_bien_affecte'] }}</td>
+          <td colspan="6" class="small"><i class="bi bi-skip-backward me-1"></i>{{ avis['message'] }}</td>
+          <td><a href="{{ url_for('locataires.locataires_modifier', id_locataire=l['id_locataire'], _anchor='accordion-documents-niveau3') }}"
+                 class="btn btn-outline-secondary btn-sm">Document de la direction</a></td>
+        </tr>
+        {% elif avis.get('refus') %}
+        
+        <tr class="table-secondary" data-avis-bloque="1">
+          <td class="fw-semibold">{{ l['identite_complete'] }}</td>
+          <td>{{ l['id_bien_affecte'] }}</td>
+          <td colspan="6" class="small"><i class="bi bi-slash-circle me-1"></i>{{ avis['refus'] }}{% set lien_refus = avis['refus'].lien %}{% if lien_refus and lien_refus[0] %} <a href="{{ lien_refus[0] }}">{{ lien_refus[1] }}</a>{% endif %}</td>
+          <td>{% if propose == 'trimestre' %}<a href="{{ nav_url('avis_trimestre_apercu', id_locataire=l['id_locataire'], annee=mois[:4], trimestre=trimestre_avis) }}"
+                 class="btn btn-outline-secondary btn-sm" target="_blank">{{ 'Avis du ' ~ nom_trimestre }}</a>{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="fw-semibold">{{ l['identite_complete'] }}
+            {% if propose != 'mois' %}<div class="small text-muted fw-normal" data-periode-ligne="{{ propose }}">Montants {% if propose == 'trimestre' %}du trimestre {{ nom_trimestre }}{% else %}de {{ noms_mois[(mois[5:7]|int) - 1] }} {{ mois[:4] }}, pas du trimestre{% endif %}</div>{% endif %}</td>
+          <td>{{ l['id_bien_affecte'] }}</td>
+          <td class="ui-amount" data-val="{{ avis['loyer'] }}">{{ avis['loyer']|montant_fr }}</td>
+          <td class="ui-amount" data-val="{{ avis['charges'] }}">{{ avis['charges']|montant_fr }}</td>
+          <td class="ui-amount" data-val="{{ avis.get('tva_centimes') or 0 }}">{% if avis.get('tva_centimes') is not none %}{{ avis['tva_centimes']|montant_fr }}{% else %}—{% endif %}</td>
+          <td class="fw-semibold ui-amount" data-val="{{ avis['total_brut'] }}">{{ avis['total_brut']|montant_fr }}
+            {% if avis.get('remise') %}<div class="small text-muted fw-normal">remise de {{ avis['remise']|montant_fr }} déduite</div>{% endif %}</td>
+          <td>
+            {% if avis['report_type'] == 'credit' %}
+              <span class="badge ui-status-yellow">
+                Trop-perçu déduit : -{{ avis['report_abs']|montant_fr }}
+              </span>
+            {% elif avis['report_type'] == 'arriere' %}
+              <span class="badge ui-status-yellow">
+                Arriéré ajouté : +{{ avis['report_abs']|montant_fr }}
+              </span>
+            {% else %}
+              <span class="badge ui-status-green">Aucun report</span>
+            {% endif %}
+          </td>
+          <td class="fw-bold text-primary ui-amount" data-val="{{ avis['total'] }}">{{ avis['total']|montant_fr }}{% if avis.get('frais') and avis['frais']['restant'] %}<div class="small text-muted fw-normal" data-testid="dont-frais-avances">dont frais avancés : {{ avis['frais']['restant']|montant_fr }}</div>{% endif %}</td>
+          <td>
+            <div class="row-actions justify-content-start">
+            {% if propose != 'trimestre' %}
+            <a href="{{ nav_url('avis_apercu', id_locataire=l['id_locataire'], mois=mois) }}"
+               class="btn btn-outline-primary btn-sm js-avis-link"
+               data-loc="{{ l['id_locataire'] }}" target="_blank">
+              <i class="bi bi-printer me-1"></i>Avis du mois
+            </a>
+            {% endif %}
+            {% if propose in ('trimestre', 'les_deux') %}
+            
+            <a href="{{ nav_url('avis_trimestre_apercu', id_locataire=l['id_locataire'], annee=mois[:4], trimestre=trimestre_avis) }}"
+               class="btn btn-outline-primary btn-sm" target="_blank">
+              <i class="bi bi-printer me-1"></i>{{ 'Avis du ' ~ nom_trimestre }}
+            </a>
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">
+          <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+          Aucun locataire eligible pour un avis d'echeance
+          <div class="small mt-1">Les locataires actifs en mode locatif apparaitront ici.</div>
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const selMois = document.getElementById('selMois');
+
+function majLiensAvis() {
+    if (!selMois) return;
+    const mois = selMois.value;
+    document.querySelectorAll('.js-avis-link').forEach((link) => {
+        link.href = '/avis/' + encodeURIComponent(link.dataset.loc) + '?mois=' + encodeURIComponent(mois);
+    });
+}
+
+function ouvrirAvis() {
+    if (!selMois) return;
+    const loc  = document.getElementById('selLoc').value;
+    const mois = selMois.value;
+    if (!loc) { alert('Choisissez un locataire'); return; }
+    window.open('/avis/' + loc + '?mois=' + mois, '_blank');
+}
+
+if (selMois) {
+    selMois.addEventListener('change', majLiensAvis);
+    majLiensAvis();
+    // Le mois choisi recharge la page (montants compris), dès que son année a quatre chiffres et vaut 2000 au moins.
+    selMois.addEventListener('change', () => { if (/^[2-9]\d{3}-\d{2}$/.test(selMois.value)) selMois.form.submit(); });
+}
+</script>
+{% endblock %}

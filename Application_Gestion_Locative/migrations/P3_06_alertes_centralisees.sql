@@ -1,0 +1,6 @@
+-- Migration : P3_06_alertes_centralisees
+-- Date : 2026-04-02
+-- Description : Pas de modification de schéma BDD nécessaire.
+--               Cette mission ajoute uniquement de la logique applicative
+--               (fonctions Python, routes, templates).
+-- Aucune table, colonne ou index à créer.

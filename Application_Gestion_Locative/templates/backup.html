@@ -1,0 +1,516 @@
+{% extends 'base.html' %}
+{% block title %}Sauvegardes{% endblock %}
+{% block page_title %}Sauvegardes et récupération{% endblock %}
+{% block content %}
+{% from '_sections_globales.html' import section_globale with context %}
+{% from '_retours_restauration.html' import liste_retours, jj, euros %}
+
+<section class="card mb-4" aria-labelledby="recuperation-complete-titre">
+  <div class="card-header"><h2 class="h5 mb-0" id="recuperation-complete-titre">Récupération complète sur un autre poste ou dossier</h2></div>
+  <div class="card-body">
+    <p>Conservez ensemble la base, les pièces et la configuration nécessaire. Les autres actions dans cette application attendront la fin de la copie.
+      Fermez les autres instances du logiciel et les pièces ouvertes. Si un fichier change pendant la copie, la sauvegarde est refusée.</p>
+    <p>Le fichier ZIP contient aussi votre configuration privée : gardez-le dans un emplacement personnel protégé, hors de ce disque si vous voulez résister à sa perte.</p>
+    <form method="post" action="{{ url_for('parametres.backup_complet_creer') }}" class="mb-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" name="fermeture_autres_instances" value="oui" id="autres-instances-fermees" required>
+        <label class="form-check-label" for="autres-instances-fermees">J’ai fermé les autres instances du logiciel et les pièces ouvertes.</label>
+      </div>
+      <button type="submit" class="btn btn-primary">Créer et télécharger l’ensemble complet</button>
+    </form>
+    <h3 class="h6">Restaurer dans un nouveau dossier</h3>
+    <p><strong>Un ensemble ne se rouvre qu’avec la version du logiciel qui l’a fait.</strong> Gardez avec lui, sur le disque externe, le dossier de la clé USB et chaque fichier « MiseAJour » reçu ; refaites un ensemble après chaque mise à jour. La base et les pièces actuelles restent conservées.
+      Choisissez un dossier qui n’existe pas encore, dans un emplacement existant.</p>
+    <p>Au premier avis émis, le logiciel vous demandera si vous avez remis une facture depuis cet ensemble.</p>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('parametres.backup_complet_restaurer') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="form-label" for="ensemble-complet">Ensemble de sauvegarde ZIP</label>
+      <input class="form-control mb-2" type="file" accept=".zip" name="ensemble" id="ensemble-complet">
+      <label class="form-label" for="chemin-ensemble-complet">Ou chemin du fichier ZIP déjà sur ce poste</label>
+      <input class="form-control mb-2" type="text" name="chemin_ensemble" id="chemin-ensemble-complet" aria-describedby="aide-chemin-ensemble" value="{{ session.get('recovery_form', {}).get('chemin_ensemble', '') }}">
+      <p class="form-text" id="aide-chemin-ensemble">Utilisez un seul des deux champs. Pour un ensemble de plus de 16 Mio, copiez son chemin depuis l’Explorateur Windows dans ce champ ; il sera lu directement sur ce poste.</p>
+      <label class="form-label" for="nouveau-dossier-complet">Chemin complet du nouveau dossier</label>
+      <input class="form-control mb-2" type="text" name="nouveau_dossier" id="nouveau-dossier-complet" aria-describedby="aide-nouveau-dossier" value="{{ session.get('recovery_form', {}).get('nouveau_dossier', '') or dossier_propose or '' }}" required>
+      <p class="form-text" id="aide-nouveau-dossier">Dans votre dossier Documents. Il ne doit pas exister encore.</p>
+      <button type="submit" class="btn btn-outline-primary">Vérifier et restaurer l’ensemble</button>
+    </form>
+  </div>
+</section>
+
+
+<div id="backupOverlay"
+     style="display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+            background:rgba(15,20,40,.65); z-index:9999;
+            align-items:center; justify-content:center;">
+  <div class="bg-white rounded-3 p-4 text-center shadow-lg" style="min-width:300px; max-width:360px">
+    <div class="spinner-border text-primary mb-3" role="status" style="width:3.2rem;height:3.2rem"></div>
+    <h5 class="mb-1 fw-bold">Sauvegarde en cours…</h5>
+    <p class="text-muted small mb-0">
+      La copie de la base de données est en cours.<br>
+      <strong>Ne modifiez pas de données</strong> pendant cette opération.
+    </p>
+  </div>
+</div>
+
+
+{% if marqueur_attente %}
+  <div class="alert alert-warning d-flex align-items-start gap-2 mb-4">
+    <i class="bi bi-hourglass-split fs-5 mt-1"></i>
+    <div class="flex-grow-1">
+      <strong>Une restauration est prête à être appliquée.</strong><br>
+      Sauvegarde choisie : <code>{{ marqueur_attente.get('nom_origine', '?') }}</code>,
+      préparée le {{ preparee_le }}.<br>
+      <strong>Fermez la fenêtre noire du logiciel (pas seulement cette page), puis relancez-le.</strong>
+      La restauration sera alors appliquée : tout ce qui a été saisi depuis {% if restauration_attendue and restauration_attendue.depuis %}le {{ restauration_attendue.depuis }}{% else %}cette sauvegarde{% endif %} sera retiré, y compris ce que vous saisissez maintenant. Une copie de sécurité de la base actuelle sera faite automatiquement
+      avant tout remplacement.
+      <div class="mt-2">
+        <form method="post" action="{{ url_for('parametres.backup_restaurer_annuler') }}" class="d-inline" data-carte-formulaire="backup-annuler" data-carte-etat-saisie="propre">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-x-circle me-1"></i>Annuler cette restauration
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{% if marqueur_echec %}
+  <div class="alert alert-danger d-flex align-items-start gap-2 mb-4">
+    <i class="bi bi-exclamation-octagon-fill fs-5 mt-1"></i>
+    <div class="flex-grow-1">
+      <strong>La dernière tentative de restauration a échoué.</strong><br>
+      Motif : {{ marqueur_echec.get('motif', 'Cause inconnue.') }}<br>
+      <strong>Votre base de données actuelle n'a PAS été modifiée</strong> — aucune donnée n'a
+      été perdue.
+      <div class="mt-2">
+        <form method="post" action="{{ url_for('parametres.backup_restaurer_effacer_erreur') }}" class="d-inline" data-carte-formulaire="backup-effacer-erreur" data-carte-etat-saisie="propre">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-check2 me-1"></i>Fermer ce message
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+
+{% macro formulaire_carnet_neuf() %}
+<form method="post" action="{{ url_for('parametres.backup_carnet_repartir') }}" class="row g-2 align-items-end mt-1" data-testid="carnet-neuf-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="col-md-6"><label class="form-label small mb-0" for="carnet-neuf-motif">Motif</label><input type="text" class="form-control form-control-sm" name="motif" id="carnet-neuf-motif" data-testid="carnet-neuf-motif" autocomplete="off"></div>
+  <div class="col-md-2"><label class="form-label small mb-0" for="carnet-neuf-initiales">Initiales</label><input type="text" class="form-control form-control-sm" name="initiales" id="carnet-neuf-initiales" maxlength="12" autocomplete="off"></div>
+  <div class="col-md-4"><button type="submit" class="btn btn-sm btn-outline-secondary" data-testid="carnet-neuf-bouton">Repartir d'un carnet neuf</button></div>
+</form>
+{% endmacro %}
+{% if carnet_securite and carnet_securite.genre in ('chaine', 'illisible') %}
+<div class="alert alert-warning mb-4" data-testid="tj1-carnet-altere">
+  <p class="mb-2"><strong>Le carnet de sécurité a été modifié, coupé ou abîmé</strong> {% if carnet_securite.genre == 'illisible' %}(le logiciel n'arrive pas à l'ouvrir){% else %}(vers sa ligne {{ carnet_securite.rang }}){% endif %}. Ce carnet est la liste, tenue à part de vos données, de vos exercices clos, de vos déclarations déposées et de vos écritures validées. Le logiciel continue de fonctionner et vous pouvez restaurer une sauvegarde, mais cette liste n'est plus sûre.</p>
+  <p class="mb-0">Vous pouvez repartir d'un carnet neuf : l'ancien est gardé sous un autre nom.</p>
+  {{ formulaire_carnet_neuf() }}
+</div>
+{% elif carnet_securite and carnet_securite.genre == 'coupe' %}
+<div class="alert alert-warning mb-4" data-testid="tj1bis-carnet-coupe">
+  <p class="mb-2"><strong>Le carnet de sécurité et vos données ne vont plus ensemble.</strong> Soit le carnet a été coupé ou remplacé, soit vos données ont été recopiées d'ailleurs (un autre ordinateur, une copie d'avant un carnet neuf). Le logiciel continue de fonctionner, mais il ne peut plus dire avec certitude ce qui a été perdu.</p>
+  {% if carnet_securite.liste %}
+  <p class="mb-1">Le carnet connaît ceci, que vos données ne contiennent pas :</p>
+  {{ liste_retours(carnet_securite.liste, true, 'tj1bis-liste', true, true) }}
+  {% elif carnet_securite.liste is not none %}
+  <p class="mb-2">Tout ce que le carnet connaît se trouve dans vos données.</p>
+  {% endif %}
+  <p class="mb-0">Si vos données sont les bonnes, vous pouvez repartir d'un carnet neuf : l'ancien est gardé sous un autre nom. Sinon, restaurez une sauvegarde.</p>
+  {{ formulaire_carnet_neuf() }}
+</div>
+{% endif %}
+{% if carnet_securite and carnet_securite.pas_a_jour %}
+<div class="alert alert-warning mb-4" data-testid="tj2-carnet-pas-a-jour">
+  <strong>Le carnet de sécurité n'est pas à jour</strong> : le logiciel n'a pas pu y écrire ({{ carnet_securite.raison }}). Ce que vous avez enregistré est bien enregistré. Le carnet sera complété au prochain démarrage.
+</div>
+{% endif %}
+{% if carnet_securite and carnet_securite.complete %}
+<div class="alert alert-info mb-4" data-testid="tj2-carnet-complete">
+  Au démarrage, le logiciel a complété le carnet de sécurité : {{ carnet_securite.complete }} ligne(s) y manquaient. Rien n'est perdu.
+</div>
+{% endif %}
+
+{% if derniere_restauration %}
+  {% set retours_restauration = derniere_restauration.get('retours') or {} %}
+  {% if derniere_restauration.get('bascule') == 'incertaine' %}
+  
+  <div class="alert alert-warning gap-2 mb-4" data-testid="t6ter-restauration-interrompue">
+    <strong>Restauration interrompue.</strong> La restauration depuis « {{ derniere_restauration.get('nom_origine', '?') }} », commencée le {{ jj((derniere_restauration.get('horodatage_debut') or derniere_restauration.get('horodatage', ''))[:10]) }}, a été interrompue, et sa reprise a été refusée. Le logiciel ne sait pas si vos données avaient déjà été remplacées. Il a comparé vos données d'avant (« {{ derniere_restauration.get('copie_securite', '') }} ») à vos données d'aujourd'hui :
+    {% if retours_restauration %}{{ liste_retours(retours_restauration, true, 't6ter-liste') }}{% else %}rien n'est revenu en arrière.{% endif %}
+  </div>
+  {% else %}
+  <div class="alert alert-info d-flex align-items-center gap-2 mb-4">
+    <i class="bi bi-check-circle-fill fs-5"></i>
+    <div>
+      <strong>Dernière restauration effectuée avec succès</strong> depuis
+      <code>{{ derniere_restauration.get('nom_origine', '?') }}</code>
+      le {{ derniere_restauration.get('horodatage', '')[:16].replace('T', ' à ') }}.
+      L'ancienne base a été conservée en copie de sécurité
+      (<code>{{ derniere_restauration.get('copie_securite', '') }}</code>).
+    </div>
+  </div>
+  {% endif %}
+  {% if derniere_restauration.get('motif') or retours_restauration or derniere_restauration.get('copie_illisible') or derniere_restauration.get('comparaison') == 'impossible' or derniere_restauration.get('bascule') == 'incertaine' or exercices_a_verifier %}
+  
+  <div class="card mb-4" data-testid="t6-restauration">
+    <div class="card-body">
+      {% if derniere_restauration.get('motif') %}
+      <p data-testid="t6-motif">Motif : « {{ derniere_restauration.get('motif') }} »{% if derniere_restauration.get('initiales') %} ({{ derniere_restauration.get('initiales') }}){% endif %}.</p>
+      {% endif %}
+      {% if derniere_restauration.get('bascule') != 'incertaine' %}
+        {% if derniere_restauration.get('copie_illisible') and derniere_restauration.get('comparaison') == 'impossible' %}
+        <p data-testid="t6-copie-illisible-sans-liste">Le logiciel n'a pas pu comparer : il n'a pas pu relire la copie de vos données d'avant, « {{ derniere_restauration.get('copie_securite', '') }} ». Des exercices clos, des déclarations déposées ou des écritures validées ont pu être perdus. Aucun exercice nouveau n'a pu être marqué « à vérifier ».</p>
+        {% else %}
+          {% if derniere_restauration.get('copie_illisible') %}
+          <p data-testid="t6-copie-illisible-avec-liste">Liste établie avant la restauration : le logiciel n'a pas pu relire la copie de vos données d'avant, « {{ derniere_restauration.get('copie_securite', '') }} ».</p>
+          {% endif %}
+          {% if retours_restauration %}{{ liste_retours(retours_restauration, true, 't6-liste') }}{% endif %}
+        {% endif %}
+      {% endif %}
+      {% if derniere_restauration.get('copie_securite') %}
+      <div data-testid="t6-premier-recours">
+        {% if copie_securite_retrouvee %}
+        <div><strong>Premier recours : annuler cette restauration.</strong> Le logiciel a gardé vos données d'avant dans « {{ derniere_restauration.get('copie_securite') }} ».
+          <form method="post" action="{{ url_for('parametres.backup_restaurer_preparer') }}" class="d-inline" target="_top" data-testid="t6-annuler-form"
+                onsubmit="return confirm('Annuler cette restauration ? Le logiciel vous montrera d\'abord ce qui serait perdu.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="nom_fichier" value="{{ copie_securite_retrouvee['nom'] }}">
+            <input type="hidden" name="emplacement" value="{{ copie_securite_retrouvee['emplacement'] }}">
+            <button type="submit" class="btn btn-sm btn-outline-warning" data-testid="t6-annuler-restauration"><i class="bi bi-arrow-counterclockwise me-1"></i>Annuler cette restauration</button>
+          </form>
+          Ce que vous avez saisi depuis la restauration sera alors perdu. Avant, le logiciel vous montrera les exercices clos, les déclarations déposées et les écritures validées concernés ; il ne vous montrera pas le reste (loyers, paiements, autres saisies).</div>
+        {% else %}
+        <p data-testid="t6-copie-introuvable">La copie de vos données d'avant, « {{ derniere_restauration.get('copie_securite') }} », n'est plus dans la liste des sauvegardes : l'annulation n'est plus possible depuis cet écran.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+{% endif %}
+
+
+{% set factures = derniere_restauration.get('factures') if derniere_restauration else none %}
+{% if factures %}
+<div class="alert alert-warning mb-4" data-testid="factures-restauration">
+  {% if factures.get('illisible') %}
+  <p class="mb-0">Les factures d'avant la restauration n'ont pas pu être reprises. L'émission est arrêtée jusqu'à votre confirmation sur l'avis.</p>
+  {% endif %}
+  {% for societe, liste in factures.get('gardees', [])|groupby('societe') %}
+  <p class="mb-1">{{ societe }}. Factures gardées : {% for f in liste %}{{ f.numero }} ({{ f.date }}){% if not loop.last %}, {% endif %}{% endfor %}. Leur numéro ne resservira pas.{% for f in liste if not f.fiche %} {{ f.numero }} : Sa copie PDF n'a pas été retrouvée.{% endfor %}</p>
+  {% endfor %}
+  {% for s in factures.get('refusees', []) %}
+  <p class="mb-1">{{ s.societe }} : factures {{ s.numeros|join(', ') }} non reprises, car {{ s.raison }}.</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if ecart_demarrage %}
+
+<div class="alert alert-warning mb-4" data-testid="te-ecart-demarrage">
+  <p class="mb-2"><strong>Le {{ jj(ecart_demarrage.date) }}, au démarrage, le logiciel a constaté que vos données ne contiennent plus certains éléments que son carnet de sécurité connaît.</strong> Cela arrive quand le fichier des données a été remplacé en dehors du logiciel, par exemple par une copie plus ancienne.</p>
+  <p class="mb-1">Ce qui manque :</p>
+  {{ liste_retours(ecart_demarrage.retours, true, 'te-liste', true) }}
+  <p class="mb-0">Les exercices concernés sont marqués « à vérifier — restauration » ci-dessous.</p>
+</div>
+{% endif %}
+
+{% if exercices_a_verifier or situation_exercices_illisible %}
+<section class="card mb-4" aria-labelledby="exercices-a-verifier-titre" data-testid="t6-exercices-a-verifier">
+  <div class="card-header"><h2 class="h5 mb-0" id="exercices-a-verifier-titre">Exercices à vérifier</h2></div>
+  <div class="card-body">
+    {% if situation_exercices_illisible %}
+    <p class="mb-0" data-testid="t6-situation-illisible">Le logiciel n'a pas pu lire la situation des exercices : elle ne peut pas être affichée ici.</p>
+    {% endif %}
+    {% for ex in exercices_a_verifier %}
+    <div class="border-bottom pb-3 mb-3" data-testid="t6-exercice" data-id-societe="{{ ex['id_societe'] }}" data-date-debut="{{ ex['date_debut'] }}" data-date-fin="{{ ex['date_fin'] }}">
+      <p class="mb-1"><strong>{{ ex['nom_societe'] }}</strong>, exercice du {{ jj(ex['date_debut']) }} au {{ jj(ex['date_fin']) }} — {{ ex['raisons_texte']|join(' ; ') }}.</p>
+      {% if not ex['existe'] %}
+      <p class="mb-1" data-testid="t6-exercice-absent">Cet exercice n'existe plus dans vos données. Si vous le recréez aux mêmes dates, il sera à vérifier.</p>
+      {% endif %}
+      {% if not ex['avec_registre'] %}
+      <p class="mb-1" data-testid="t6-sans-registre">Le logiciel ne bloque rien pour cet exercice : clôturez-le de nouveau, ou écrivez pourquoi vous le reprenez.</p>
+      {% endif %}
+      {% if ex['ecritures'] %}
+      <ul class="list-unstyled ms-3 mb-2" data-testid="t6-exercice-ecritures">
+        {% for e in ex['ecritures'] %}<li>N° {{ e['numero'] }} du {{ jj(e['date']) }}, journal {{ e['journal'] }} : {{ euros(e['total']) }}.</li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if ex['existe'] and not ex['verrouille'] %}
+      <p class="mb-2"><a class="btn btn-sm btn-outline-primary" data-testid="t6-reverrouiller"
+         href="{% if ex['avec_registre'] %}{{ url_for('comptabilite.exercice_cloture', id_societe=ex['id_societe'], id_exercice=ex['id_exercice']) }}{% else %}{{ url_for('comptabilite.socle_comptes_exercices', id_societe=ex['id_societe']) }}{% endif %}">Verrouiller de nouveau</a></p>
+      {% endif %}
+      {% if ex['comptes_arretes_perdus'] %}
+      <p class="mb-2" data-testid="t6-arreter">Ses comptes ne sont plus arrêtés. <a class="btn btn-sm btn-outline-primary" href="{{ url_for('comptabilite.exercice_cloture', id_societe=ex['id_societe'], id_exercice=ex['id_exercice']) }}">Arrêter de nouveau les comptes</a></p>
+      {% endif %}
+      <form method="post" action="{{ url_for('parametres.backup_restauration_confirmer_reouverture') }}" class="row g-2 align-items-end" data-testid="t6-reouverture-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="id_societe" value="{{ ex['id_societe'] }}">
+        <input type="hidden" name="date_debut" value="{{ ex['date_debut'] }}">
+        <input type="hidden" name="date_fin" value="{{ ex['date_fin'] }}">
+        <div class="col-12"><span>Ou écrivez pourquoi vous reprenez cet exercice :</span></div>
+        <div class="col-md-6"><label class="form-label small mb-0">Motif</label><input type="text" class="form-control form-control-sm" name="motif" data-testid="t6-reouverture-motif" autocomplete="off"></div>
+        <div class="col-md-2"><label class="form-label small mb-0">Initiales</label><input type="text" class="form-control form-control-sm" name="initiales" maxlength="12" autocomplete="off"></div>
+        <div class="col-md-4"><button type="submit" class="btn btn-sm btn-outline-secondary" data-testid="t6-reouverture-bouton">{% if ex['second_libelle'] %}J'ai vérifié cet exercice{% else %}Confirmer la réouverture{% endif %}</button></div>
+      </form>
+      {% if ex['ecritures'] %}
+      {% if ex['verrouille'] and ex['verrou_ne_se_leve_plus'] %}
+      <p class="mt-2 mb-0" data-testid="t6bis-verrou-definitif">Des écritures validées de cet exercice ont été perdues, et son verrou ne se lève plus. {{ ex['phrase_issue'] }} Écrivez ci-dessus pourquoi, d'après la liste. Le logiciel ne les recrée pas.</p>
+      {% else %}
+      <p class="mt-2 mb-0" data-testid="t6-ressaisir">S'il manque des écritures : confirmez la réouverture, ressaisissez-les dans cet exercice d'après la liste, puis verrouillez-le de nouveau. Le logiciel ne les recrée pas.</p>
+      {% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+
+{% if derniere_dt %}
+  {% if sauvegarde_du_jour %}
+    <div class="alert alert-success d-flex align-items-center gap-2 mb-4">
+      <i class="bi bi-check-circle-fill fs-5"></i>
+      <div>
+        <strong>Sauvegarde automatique à jour.</strong>
+        Dernière sauvegarde aujourd'hui ({{ derniere_dt.strftime('%d/%m/%Y à %H:%M') }}) : une copie par jour d'utilisation,
+        à la première page ouverte.
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning d-flex align-items-center gap-2 mb-4">
+      <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+      <div>
+        <strong>Sauvegarde automatique déclenchée au prochain chargement de page.</strong>
+        Dernière sauvegarde : {{ derniere_dt.strftime('%d/%m/%Y à %H:%M') }} : une copie par jour d'utilisation,
+        à la première page ouverte.
+      </div>
+    </div>
+  {% endif %}
+{% elif derniere_sauvegarde_corrompue %}
+  
+  <div class="alert alert-danger d-flex align-items-center gap-2 mb-4">
+    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+    <div>
+      <strong>Donnée indisponible — la date de la dernière sauvegarde automatique est illisible (erreur technique).</strong>
+      Cela ne signifie PAS qu'aucune sauvegarde n'existe : consultez la liste ci-dessous,
+      qui reste fiable. Consultez le journal (Paramètres &gt; Traçabilité) pour le détail technique.
+    </div>
+  </div>
+{% else %}
+  <div class="alert alert-info d-flex align-items-center gap-2 mb-4">
+    <i class="bi bi-info-circle-fill fs-5"></i>
+    <div>
+      Aucune sauvegarde automatique enregistrée.
+      La première sera créée automatiquement au prochain chargement de page.
+    </div>
+  </div>
+{% endif %}
+
+{% if alerte_volume %}
+  <div class="alert alert-light border d-flex align-items-center gap-2 mb-4">
+    <i class="bi bi-info-circle text-secondary fs-5"></i>
+    <div style="font-size:.9rem">
+      Vous avez <strong>{{ sauvegardes|length }} sauvegardes</strong> enregistrées.
+      Rien n'est supprimé automatiquement : toutes vos sauvegardes sont conservées.
+      Si vous le souhaitez, vous pouvez en supprimer manuellement certaines (bouton
+      <strong>Supprimer</strong> sur chaque ligne du tableau ci-dessous).
+    </div>
+  </div>
+{% endif %}
+
+{% call section_globale('Fonctionnement et précautions des sauvegardes') %}
+
+<div class="alert alert-light border mb-4">
+  <div class="d-flex align-items-start gap-2">
+    <i class="bi bi-shield-check text-primary fs-5 mt-1"></i>
+    <div style="font-size:.9rem">
+      <strong>Comment fonctionnent les sauvegardes ?</strong><br>
+      Chaque sauvegarde est une copie rapide de vos fiches et de vos montants, <strong>sans les documents</strong>.
+      Elle est enregistrée avec la date et l'heure dans le nom du fichier,
+      à l'emplacement que vous avez choisi ci-dessous (ou à l'emplacement suggéré par défaut).
+      Pour tout garder, documents compris, créez l'ensemble complet en haut de cette page.<br><br>
+      <strong><i class="bi bi-robot me-1"></i>Automatique :</strong>
+      <strong>une copie par jour d'utilisation, à la première page ouverte</strong>. La date de la dernière copie est
+      relue même après un redémarrage de l'application.<br><br>
+      <strong><i class="bi bi-archive-fill me-1"></i>Conservation :</strong>
+      <strong>toutes vos sauvegardes sont conservées</strong>, sans limite de durée.
+      Rien n'est jamais supprimé automatiquement. Vous pouvez supprimer une sauvegarde
+      manuellement si vous le souhaitez (bouton « Supprimer », avec confirmation).<br><br>
+      <strong><i class="bi bi-database-check me-1"></i>Sécurité pendant la sauvegarde :</strong>
+      l'API <code>sqlite3.backup()</code> prend un instantané cohérent de la base,
+      ce qui signifie que vos données ne risquent pas d'être corrompues même si vous continuez à utiliser l'application.
+      Pour une sauvegarde manuelle, un indicateur s'affiche pendant l'opération par précaution.<br><br>
+      <strong><i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer une ancienne sauvegarde :</strong>
+      cliquez sur « Restaurer » sur la ligne voulue. Le fichier est d'abord vérifié
+      (rien n'est modifié à cette étape). Il vous sera ensuite demandé de
+      <strong>fermer la fenêtre noire du logiciel (pas seulement cette page), puis de le relancer</strong> : c'est à ce moment précis que la
+      restauration est appliquée, après avoir mis de côté une copie de sécurité de la
+      base actuelle.
+    </div>
+  </div>
+</div>
+
+
+{% endcall %}
+{% call section_globale('Créer une sauvegarde ou changer sa destination') %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-body text-center py-4">
+        <i class="bi bi-cloud-download fs-1 text-primary mb-2 d-block"></i>
+        <h5 class="mb-1">Sauvegarder maintenant</h5>
+        <p class="text-muted small mb-3">
+          Copie rapide des fiches et des montants, <strong>sans les documents</strong>.
+          Pour tout garder : « Créer et télécharger l’ensemble complet », en haut de la page.
+        </p>
+        <form method="post" id="formSauvegarde" data-carte-formulaire="backup-creer" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="sauvegarder">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-save me-1"></i>Lancer la sauvegarde
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-body py-4">
+        <div class="text-center mb-2">
+          <i class="bi bi-folder2-open fs-1 text-secondary d-block"></i>
+          <h5 class="mb-1">Destination des sauvegardes</h5>
+        </div>
+        <p class="text-muted small mb-2">
+          Dossier actuellement utilisé :
+          <code style="font-size:.78rem">{{ destination_effective }}</code>
+          {% if not destination_configuree %}
+            <span class="text-muted">(suggestion par défaut, pas encore enregistrée)</span>
+          {% endif %}
+        </p>
+        <form method="post" class="d-flex gap-2" data-carte-formulaire="backup-destination" data-carte-etat-saisie="propre">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="definir_destination">
+          <input type="text" name="destination" class="form-control form-control-sm"
+                 placeholder="Chemin du dossier de sauvegarde"
+                 value="{{ destination_configuree or destination_effective }}">
+          <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+            <i class="bi bi-check2 me-1"></i>Enregistrer
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% endcall %}
+
+<div class="card ui-table-card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-archive me-2"></i>
+    <strong>Sauvegardes disponibles</strong>
+    <span class="badge bg-secondary ms-2">{{ sauvegardes|length }}</span>
+    {% if sauvegardes %}
+      <span class="ms-auto small text-muted">
+        <i class="bi bi-shield-check text-success me-1"></i>
+        Toutes vos sauvegardes sont conservées
+      </span>
+    {% endif %}
+  </div>
+  <div class="card-body p-0">
+    {% if sauvegardes %}
+    <div class="table-responsive ui-table-scroll" data-testid="backup-table-responsive">
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>#</th>
+          <th>Nom du fichier</th>
+          <th>Date de création</th>
+          <th style="text-align:right">Taille</th>
+          <th>Emplacement</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for s in sauvegardes %}
+        <tr>
+          <td class="text-muted">{{ loop.index }}</td>
+          <td>
+            {% if s['type'] == 'copie_securite' %}
+              <i class="bi bi-shield-lock text-warning me-1" title="Copie de sécurité créée avant une restauration"></i>
+            {% endif %}
+            <code style="font-size:.82rem">{{ s['nom'] }}</code>
+          </td>
+          <td class="ui-date">{{ s['date_str'] }}</td>
+          <td class="ui-amount">{{ s['taille_ko'] }} Ko</td>
+          <td>
+            {% if s['emplacement'] == 'legacy' %}
+              <span class="badge ui-status-gray" title="{{ s['chemin'] }}">Historique (dossier applicatif)</span>
+            {% else %}
+              <span class="badge ui-status-green" title="{{ s['chemin'] }}">Destination configurée</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="row-actions">
+            <a href="{{ url_for('parametres.backup_telecharger', nom_fichier=s['nom']) }}"
+               class="btn btn-sm btn-outline-primary" title="Télécharger">
+              <i class="bi bi-download me-1"></i>Télécharger
+            </a>
+            <form method="post" action="{{ url_for('parametres.backup_restaurer_preparer') }}" class="d-inline"
+                  onsubmit='return confirm({{ ("Préparer une restauration depuis « " ~ s['nom'] ~ " » ?\n\nTout ce qui a été saisi depuis le " ~ s['date_saisie'] ~ " sera retiré (loyers, paiements, dépenses, documents). Une copie de vos données actuelles est gardée.\n\nRien ne sera modifié tout de suite : il vous sera ensuite demandé de fermer et relancer l'application pour appliquer la restauration.")|tojson }});' target="_top" data-testid="restaurer-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="nom_fichier" value="{{ s['nom'] }}">
+              <input type="hidden" name="emplacement" value="{{ s['emplacement'] }}">
+              <button type="submit" class="btn btn-sm btn-outline-warning" title="Restaurer">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+              </button>
+            </form>
+            <form method="post" action="{{ url_for('parametres.backup_supprimer') }}" class="d-inline"
+                  onsubmit='return confirm({{ ("Supprimer définitivement la sauvegarde « " ~ s['nom'] ~ " » ?\n\nCette action est irréversible.")|tojson }});' data-carte-formulaire="backup-supprimer:{{ s['emplacement'] }}:{{ s['nom'] }}" data-carte-etat-saisie="propre">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="nom_fichier" value="{{ s['nom'] }}">
+              <input type="hidden" name="emplacement" value="{{ s['emplacement'] }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer">
+                <i class="bi bi-trash3 me-1"></i>Supprimer
+              </button>
+            </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-archive fs-2 d-block mb-2"></i>
+      Aucune sauvegarde disponible.<br>
+      <small>La première sauvegarde sera créée automatiquement à la prochaine ouverture de l'application.</small>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+<script>
+document.getElementById('formSauvegarde').addEventListener('submit', function () {
+  var overlay = document.getElementById('backupOverlay');
+  overlay.style.display = 'flex';
+  // Sécurité : si le serveur met trop de temps, on cache l'overlay après 30 s
+  setTimeout(function () { overlay.style.display = 'none'; }, 30000);
+});
+// La fin du transport ne préjuge pas du résultat : rendre le message serveur
+// immédiatement visible après un refus ou un résultat à vérifier dans le cadre.
+document.getElementById('formSauvegarde').addEventListener('carte:soumission-terminee', function () {
+  document.getElementById('backupOverlay').style.display = 'none';
+});
+</script>
+
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Confirmer la validation de l'EDL{% endblock %}
+{% block page_title %}Confirmer la validation de l'état des lieux{% endblock %}
+{% block content %}
+
+{% if not (carte_interne and fiche_contexte) %}<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="{{ nav_url('edl.edl_detail', id_edl=edl['id_edl']) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour à l'état des lieux
+  </a>
+</div>{% endif %}
+
+<form method="post" action="{{ fiche_action }}" data-carte-formulaire="edl-valider-{{ edl.id_edl }}" data-carte-etat-saisie="confirmation" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div data-carte-confirmation id="edl-confirmation-{{ edl.id_edl }}">
+<div class="card border-warning shadow-sm" style="max-width:700px">
+  <div class="card-header bg-warning bg-opacity-25">
+    <i class="bi bi-exclamation-triangle text-warning me-2"></i>
+    <strong>{{ manquants|length }} élément(s) non renseigné(s)</strong>
+  </div>
+  <div class="card-body">
+    <p class="mb-3">
+      Les éléments suivants n'ont jamais été enregistrés (état par défaut jamais confirmé).
+      Vous pouvez valider quand même si vous confirmez qu'il n'y a rien à signaler dessus,
+      ou revenir en arrière pour les compléter.
+    </p>
+    <ul class="list-group mb-3" style="max-height:320px; overflow-y:auto">
+      {% for m in manquants %}
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <span>{{ m['nom_piece'] }} — {{ m['nom_element'] }}</span>
+        <span class="badge bg-secondary">Non renseigné</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{{ nav_url('edl.edl_detail', id_edl=edl['id_edl']) }}" class="btn btn-outline-primary">
+        <i class="bi bi-pencil me-1"></i>Compléter avant de valider
+      </a>
+
+        <input type="hidden" name="force" value="1">
+        <button type="submit" class="btn btn-warning">
+          <i class="bi bi-check-circle me-1"></i>Valider quand même ({{ manquants|length }} élément(s) non vérifié(s))
+        </button>
+
+    </div>
+  </div>
+</div>
+
+</div>
+</form>
+{% endblock %}

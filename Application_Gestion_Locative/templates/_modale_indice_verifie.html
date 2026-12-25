@@ -1,0 +1,59 @@
+
+<div class="modal fade" id="modalAjouterIRL" tabindex="-1" aria-labelledby="modalAjouterIRLLabel" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('locatif.revision_indice_verifie') }}" class="ux-formulaire">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header py-2">
+          <h6 class="modal-title" id="modalAjouterIRLLabel">
+            <i class="bi bi-plus-circle me-1 text-info"></i>Ajouter un indice IRL publié par l’INSEE
+          </h6>
+          <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label form-label-sm mb-1">Territoire <span class="text-danger">*</span></label>
+            <select name="territoire" class="form-select form-select-sm" required>
+              <option value="">— choisir —</option>
+              <option value="continental">Métropole hors Corse</option>
+              <option value="corse">Corse</option>
+              <option value="article73">Collectivités de l’article 73</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label form-label-sm mb-1">Trimestre <span class="text-danger">*</span></label>
+            <select name="trimestre" class="form-select form-select-sm" required>
+              <option value="">— choisir —</option>
+              <option value="T1">T1</option><option value="T2">T2</option>
+              <option value="T3">T3</option><option value="T4">T4</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label form-label-sm mb-1">Année <span class="text-danger">*</span></label>
+            <input type="number" name="annee" class="form-control form-control-sm" min="2000" max="2100" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label form-label-sm mb-1">Valeur <span class="text-danger">*</span></label>
+            <input type="number" name="valeur" class="form-control form-control-sm" step="0.01" min="0.01" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label form-label-sm mb-1">Date de publication INSEE <span class="text-danger">*</span></label>
+            <input type="date" name="publie_le" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label form-label-sm mb-1">Lien de la publication INSEE <span class="text-danger">*</span></label>
+            <input type="url" name="source" class="form-control form-control-sm" placeholder="https://www.insee.fr/…" required>
+          </div>
+          <div class="mb-0 form-check ms-1">
+            <input type="checkbox" class="form-check-input" id="verifieModalIRL" name="verifie" value="1" required>
+            <label class="form-check-label small" for="verifieModalIRL">J’ai vérifié le territoire, le trimestre, la valeur et la publication auprès de l’INSEE.</label>
+          </div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-sm btn-info text-white"><i class="bi bi-check2 me-1"></i>Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

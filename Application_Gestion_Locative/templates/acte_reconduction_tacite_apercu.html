@@ -1,0 +1,247 @@
+{% extends 'base.html' %}
+{% block title %}Courrier d'information — reconduction tacite — {{ locataire['identite_complete'] }}{% endblock %}
+{% block page_title %}Courrier d'information — reconduction tacite{% endblock %}
+{% block content %}
+
+
+
+<div class="mb-3 d-flex flex-wrap gap-2">
+  <a href="{{ nav_url('baux.bail_echeance', id_locataire=locataire['id_locataire']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour au choix d'échéance
+  </a>
+  <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=locataire['id_locataire']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-person me-1"></i>Fiche locataire
+  </a>
+</div>
+
+
+<div class="alert alert-info py-2 small" id="bandeauContexteReconduction" style="max-width:900px">
+  <i class="bi bi-info-circle me-2"></i>
+  <strong>Courrier d'information — reconduction automatique de plein droit</strong>
+  <div class="mt-1">
+    Ce courrier est <strong>optionnel</strong>. La reconduction tacite est
+    automatique selon l'article 10 (ou 25-7 pour les baux meublés) de la loi
+    du 6 juillet 1989 ; <strong>aucun document n'est légalement requis</strong>.
+    Il sert à informer le locataire des nouvelles dates et conditions.
+  </div>
+</div>
+
+
+{% if bail_actuel %}
+<div class="card mb-4 border-primary" style="max-width:900px">
+  <div class="card-header bg-primary text-white py-2">
+    <i class="bi bi-file-text me-2"></i>
+    <strong>Bail en cours — v{{ bail_actuel['version'] }}</strong>
+    <span class="ms-3 fw-normal small">
+      {{ bail_actuel['date_debut'] or '—' }}
+      {% if bail_actuel['date_fin'] %} → {{ bail_actuel['date_fin'] }}{% endif %}
+    </span>
+  </div>
+  <div class="card-body py-2">
+    <div class="row g-2">
+      <div class="col-md-3">
+        <span class="text-muted small">Loyer HC</span><br>
+        <strong>{{ (ctx.loyer_actuel_cents or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Charges</span><br>
+        <strong>{{ (bail_actuel['charges_bail'] or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Régime</span><br>
+        <strong>{{ bail_actuel['regime_location'] or ctx.regime_location or '—' }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Statut</span><br>
+        <strong>{{ bail_actuel['statut'] or '—' }}</strong>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% with id_loc_bail=locataire['id_locataire'], retour_bail='reconduction' %}{% include '_bail_reconstitue.html' %}{% endwith %}
+
+{% if (ctx.regime_location or '')|trim %}
+
+<div class="card mb-4" style="max-width:900px">
+  <div class="card-header fw-semibold py-2" id="cartePeriodeReconduction">
+    <i class="bi bi-calendar2-check me-2"></i>Nouvelle période de reconduction
+  </div>
+  <div class="card-body py-3">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <span class="text-muted small">Échéance du bail actuel</span><br>
+        <strong>{{ ctx.date_fin_actuelle or '—' }}</strong>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted small">Date d'effet de la reconduction</span><br>
+        <strong>{{ ctx.date_effet }}</strong>
+        <div class="form-text">date_fin + 1 jour</div>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted small">Fin de la nouvelle période</span><br>
+        <strong>{{ ctx.date_fin_nouvelle_periode }}</strong>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted small">Régime du bail</span><br>
+        <strong>{{ ctx.regime_location or '—' }}</strong>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted small">Durée de reconduction</span><br>
+        <strong>{{ ctx.duree_annees }} an{{ '' if ctx.duree_annees == 1 else 's' }}</strong>
+        <div class="form-text">
+          {% if ctx.regime_location == 'Meublé' %}art. 25-7 loi 89-462
+          {% else %}art. 10 loi 89-462{% endif %}
+        </div>
+      </div>
+      <div class="col-md-4">
+        <span class="text-muted small">Loyer HC actuel</span><br>
+        <strong>{{ (ctx.loyer_actuel_cents or 0)|montant_fr }}/mois</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% if ctx.irl_ctx and ctx.irl_ctx.loyer_indexe_suggere_cents %}
+<div class="alert alert-info py-2 small" id="bandeauIrlReconduction" style="max-width:900px">
+  <div class="d-flex align-items-start">
+    <i class="bi bi-graph-up-arrow me-2 fs-5"></i>
+    <div class="flex-grow-1">
+      <strong>Indexation IRL disponible</strong>
+      <div class="mt-1">
+        IRL {{ ctx.irl_ctx.trimestre_ref_utilise }}
+        ({{ ctx.irl_ctx.irl_ref|nombre_fr }})
+        → IRL {{ ctx.irl_ctx.trimestre_cible_utilise }}
+        ({{ ctx.irl_ctx.irl_cible|nombre_fr }})
+        &nbsp;·&nbsp;
+        variation <strong>{{ ctx.irl_ctx.variation_pct|nombre_fr(signe=True) }}&nbsp;%</strong>
+      </div>
+      <div class="mt-1">
+        Loyer indexé suggéré :
+        <strong>{{ ctx.irl_ctx.loyer_indexe_suggere_cents|montant_fr }}/mois</strong>
+        (vs {{ (ctx.loyer_actuel_cents or 0)|montant_fr }}/mois actuel)
+      </div>
+    </div>
+  </div>
+</div>
+{% elif ctx.irl_ctx and ctx.irl_ctx.message %}
+<div class="alert alert-secondary py-2 small" id="bandeauIrlIndisponibleReconduction" style="max-width:900px">
+  <i class="bi bi-info-circle me-2"></i>
+  {% if ctx.irl_ctx.commercial %}{{ ctx.irl_ctx.message }} <a href="{{ ctx.irl_ctx.lien_references_commerciales }}">Références du bail commercial</a>{% else %}Indexation IRL non disponible : {{ ctx.irl_ctx.message }}{% endif %}
+</div>
+{% endif %}
+
+
+{% if ctx.encadrement_ctx %}
+<div class="alert alert-warning py-2 small" id="bandeauEncadrementReconduction" style="max-width:900px">
+  <div class="d-flex align-items-start">
+    <i class="bi bi-shield-exclamation me-2 fs-5"></i>
+    <div class="flex-grow-1">
+      <strong>Encadrement des loyers — zone tendue</strong>
+      {% if false %}
+      <span class="text-muted ms-1" data-bs-toggle="tooltip"
+            title="Encadrement des loyers actif (loi 3DS, arrêté préfectoral annuel).">
+        <i class="bi bi-question-circle"></i>
+      </span>
+      {% endif %}
+      <div class="mt-1">
+        Loyer de référence :
+        <strong>{{ (ctx.encadrement_ctx.loyer_reference_cents or 0)|montant_fr }}/mois</strong>
+        &nbsp;·&nbsp;
+        Plafond majoré :
+        <strong>{{ (ctx.encadrement_ctx.loyer_reference_majore_cents or 0)|montant_fr }}/mois</strong>
+      </div>
+      <div class="form-text">
+        Le rappel d'encadrement sera intégré au courrier généré.
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+<div class="card mb-4" style="max-width:900px">
+  <div class="card-header fw-semibold py-2">
+    <i class="bi bi-pencil me-2"></i>Options de génération du courrier
+  </div>
+  <div class="card-body">
+    <form id="formActeReconduction" method="post"
+          action="{{ url_for('baux.acte_reconduction_tacite_telecharger', id_locataire=locataire['id_locataire']) }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="row g-3">
+        <div class="col-md-12">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox"
+                   id="switchIndexationIrl" name="indexation_appliquee" value="1"
+                   {% if ctx.irl_ctx and ctx.irl_ctx.loyer_indexe_suggere_cents %}checked{% endif %}>
+            <label class="form-check-label" for="switchIndexationIrl">
+              <strong>Appliquer l'indexation IRL</strong>
+              {% if not (ctx.irl_ctx and ctx.irl_ctx.loyer_indexe_suggere_cents) %}
+                <span class="badge bg-secondary ms-2">non disponible</span>
+              {% endif %}
+            </label>
+            <div class="form-text">
+              Si décoché, le courrier mentionnera « Aucune révision IRL n'est appliquée
+              à cette échéance ».
+            </div>
+          </div>
+        </div>
+
+        {% if ctx.encadrement_ctx %}
+        <div class="col-md-12">
+          <div class="alert alert-light border py-2 small mb-0">
+            <i class="bi bi-info-circle me-1"></i>
+            Bien en zone tendue : le rappel encadrement (loyer de référence
+            <strong>{{ ctx.encadrement_ctx.loyer_reference_cents|montant_fr }}</strong>
+            / majoré
+            <strong>{{ ctx.encadrement_ctx.loyer_reference_majore_cents|montant_fr }}</strong>)
+            sera ajouté automatiquement au courrier.
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="col-md-12 mt-2">
+          <span class="text-muted small">Ville de signature</span><br>
+          <strong>{{ ctx.ville_signature or '—' }}</strong>
+          <span class="text-muted">(extraite de l'adresse du bien — modifiable manuellement
+          dans le DOCX si nécessaire)</span>
+        </div>
+      </div>
+
+      <div class="alert alert-warning mt-3 py-2 small">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Le bouton <strong>Télécharger</strong> produit un DOCX éphémère, sans persistance.
+        Le bouton <strong>Télécharger et enregistrer</strong> ajoute en plus le document
+        à la liste des documents du locataire.
+      </div>
+
+      <div class="d-flex gap-2 mt-3" id="zoneBoutonsActeReconduction">
+        <button type="submit" class="btn btn-outline-primary"
+                id="boutonTelechargerEphemere">
+          <i class="bi bi-download me-1"></i>Télécharger
+        </button>
+        <button type="submit" class="btn btn-primary"
+                id="boutonTelechargerEnregistrer"
+                formaction="{{ url_for('baux.acte_reconduction_tacite_enregistrer', id_locataire=locataire['id_locataire']) }}">
+          <i class="bi bi-save me-1"></i>Télécharger et enregistrer
+        </button>
+        <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=locataire['id_locataire']) }}"
+           class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-warning py-2 small d-flex align-items-center flex-wrap gap-2" style="max-width:900px" id="refusReconductionRegime">
+  <span><i class="bi bi-exclamation-triangle me-1"></i>Reconduction tacite non éligible : le régime du bien (location vide, meublée, commerciale…) n'est pas renseigné, or la durée de la nouvelle période et l'article de loi du courrier en dépendent. Aucun courrier n'est produit.</span>
+  <a href="{{ regime_lien[0] }}" class="btn btn-sm btn-outline-secondary">{{ regime_lien[1] }}</a>
+</div>
+{% endif %}
+
+{% endblock %}

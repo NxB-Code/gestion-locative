@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% block title %}Travaux{% endblock %}
+{% block page_title %}Suivi des travaux{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active">Travaux</li>
+{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+{% set fiche_complements %}
+
+<div class="alert alert-info d-flex align-items-start gap-2 mb-3" role="alert">
+  <i class="bi bi-info-circle mt-1"></i>
+  <div>
+    <strong>Module legacy.</strong>
+    Gardez ici un suivi rapide des chantiers. Les devis, factures, photos et preuves doivent etre archives dans
+    <a href="{{ nav_url('documents_liste', type='bien') }}" class="alert-link">Documents</a>
+    ou depuis la fiche du bien concerne.
+  </div>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="stat-card" style="background:linear-gradient(135deg,#f093fb,#f5576c)">
+      <div class="number">{{ stats.total_termine|montant_fr }}</div>
+      <div class="label"><i class="bi bi-tools me-1"></i>Total travaux terminés</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="background:linear-gradient(135deg,#667eea,#764ba2)">
+      <div class="number">{{ stats.total_deductible|montant_fr }}</div>
+      <div class="label"><i class="bi bi-receipt-cutoff me-1"></i>Déductible fiscalement</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+      <div class="number">{{ stats.en_cours }}</div>
+      <div class="label"><i class="bi bi-hourglass-split me-1"></i>Chantiers en cours</div>
+    </div>
+  </div>
+</div>
+
+{% endset %}
+{% if not carte_interne %}{{ fiche_complements }}{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" action="{{ url_for('travaux_liste') }}" class="row g-2 align-items-end">
+      
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold"><i class="bi bi-building me-1"></i>Société</label>
+        <select name="societe" id="trx_societe" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="col-md-4">
+        <label class="form-label form-label-sm mb-1 fw-semibold"><i class="bi bi-house me-1"></i>Bien</label>
+        <select name="bien" id="trx_bien" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for b in biens %}
+          <option value="{{ b['id_bien'] }}"
+                  data-societe="{{ b['id_societe'] or '' }}"
+                  {% if filtre_bien == b['id_bien'] %}selected{% endif %}>
+            {{ b['id_bien'] }} — {{ b['adresse_complete'][:40] if b['adresse_complete'] else '' }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="ux-form-actions col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+        <a href="{{ nav_url('travaux_liste') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-lg"></i></a>
+      </div>
+      <div class="col-auto ms-auto">
+        <a href="{{ nav_url('travaux_ajouter') }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter des travaux
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% with endpoint='travaux_liste', args={'bien': filtre_bien, 'societe': filtre_societe} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Bien</th>
+          <th data-col="1">Description</th>
+          <th data-col="2">Type</th>
+          <th data-col="3">Dates</th>
+          <th>Payé le</th>
+          <th data-col="4">Montant TTC</th>
+          <th data-col="5">Statut</th>
+          <th data-col="6">Fiscal</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for t in travaux %}
+        <tr{% if t['id_travaux'] in (ids_sans_paiement or []) %} class="table-warning" data-testid="travaux-sans-date-paiement" data-id-travaux="{{ t['id_travaux'] }}"{% endif %}>
+          <td><small><code>{{ t['id_bien'] }}</code><br>{{ t['adresse_complete'][:35] if t['adresse_complete'] else '—' }}</small></td>
+          <td>{{ t['description'] or '—' }}
+            {% if t['prestataire'] %}<br><small class="text-muted">{{ t['prestataire'] }}</small>{% endif %}
+          </td>
+          <td><span class="badge bg-secondary">{{ t['type_travaux'] }}</span></td>
+          <td>
+            <small>
+              {% if t['date_debut'] %}Du {{ t['date_debut'] }}{% endif %}
+              {% if t['date_fin'] %}<br>au {{ t['date_fin'] }}{% endif %}
+            </small>
+          </td>
+          <td data-testid="travaux-paye-le">
+            <small>
+              {% if t['date_paiement'] %}{{ t['date_paiement'][8:10] }}/{{ t['date_paiement'][5:7] }}/{{ t['date_paiement'][:4] }}
+              {% elif t['id_travaux'] in (ids_sans_paiement or []) %}<span class="badge bg-warning text-dark">À renseigner</span>
+              {% else %}—{% endif %}
+            </small>
+          </td>
+          <td class="fw-semibold" data-val="{{ t['montant_ttc'] }}">{{ t['montant_ttc']|montant_fr }}</td>
+          <td>
+            <span class="badge {% if t['statut']=='Terminé' %}bg-success{% elif t['statut']=='En cours' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ t['statut'] }}
+            </span>
+          </td>
+          <td>
+            {% if t['deductible'] %}
+              <span class="badge bg-info text-dark"><i class="bi bi-check-lg me-1"></i>Déductible</span>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if carte_interne %}<a href="{{ nav_url('travaux_modifier', id_travaux=t['id_travaux'], vue_fiche='lecture', **fiche_filtres) }}" class="btn btn-sm btn-outline-secondary">Consulter</a>
+            {% endif %}
+            <a href="{{ nav_url('travaux_modifier', id_travaux=t['id_travaux'], **fiche_filtres) }}" class="btn btn-outline-primary btn-action" title="Modifier">{% if t['id_travaux'] in (ids_sans_paiement or []) %}Modifier{% else %}<i class="bi bi-pencil"></i>{% endif %}</a>
+            <form method="post" action="{{ url_for('travaux_supprimer', id_travaux=t['id_travaux'], **fiche_filtres) }}" class="ux-formulaire d-inline"
+                  onsubmit="return confirm('Archiver cet élément ? Il sera déplacé dans les archives et pourra être restauré.')" data-carte-formulaire="travaux-supprimer-{{ t['id_travaux'] }}" data-carte-etat-saisie="propre">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-danger btn-action"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">
+          <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+          Aucun travaux trouve
+          {% if filtre_bien or filtre_societe or recherche %}
+          avec ce contexte. <a href="{{ nav_url('travaux_liste') }}">Effacer les filtres</a>
+          {% else %}
+          . Archivez les preuves travaux dans <a href="{{ nav_url('documents_liste', type='bien') }}">Documents</a> et renseignez la fiche bien si le suivi doit rester visible.
+          {% endif %}
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% with endpoint='travaux_liste', args={'q': recherche, 'bien': filtre_bien, 'societe': filtre_societe} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+
+
+{% if carte_interne %}<details class="fiche-section" id="travaux-complements"><summary>Indicateurs globaux et aide</summary>{{ fiche_complements }}</details>{% endif %}
+{% endblock %}{% block scripts %}
+<script>
+// Filtrage des biens selon la société sélectionnée
+(function () {
+  const selSoc  = document.getElementById('trx_societe');
+  const selBien = document.getElementById('trx_bien');
+  if (!selSoc || !selBien) return;
+  function filtrerBiens() {
+    const soc = selSoc.value;
+    Array.from(selBien.options).forEach(function (opt) {
+      if (!opt.value) return;
+      opt.hidden = soc && opt.dataset.societe !== soc;
+    });
+    const selected = selBien.options[selBien.selectedIndex];
+    if (selected && selected.value && soc && selected.dataset.societe !== soc) {
+      selBien.value = '';
+    }
+  }
+  selSoc.addEventListener('change', filtrerBiens);
+  filtrerBiens();
+})();
+</script>
+{% endblock %}

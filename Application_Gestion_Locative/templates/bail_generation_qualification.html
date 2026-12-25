@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4" style="max-width:760px">
+  <h1 class="h3">Préciser le contexte du contrat à générer</h1>
+  <p>Ces précisions servent à ce nouveau document. Vérifiez les stipulations du contrat existant avant toute utilisation.</p>
+  <div class="alert alert-warning" role="alert">{{ erreur }}</div>
+  
+  <form method="{{ 'post' if request.method == 'POST' else 'get' }}">
+    {% if request.method == 'POST' %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    {% for cle, valeur in saisie.items() %}
+      {% if cle not in ['date_conclusion', 'contexte_stationnement', 'sans_chauffage_refroidissement', 'csrf_token'] %}
+      <input type="hidden" name="{{ cle }}" value="{{ valeur }}">
+      {% endif %}
+    {% endfor %}
+    {% if stationnement %}
+    <label class="form-label" for="contexte_stationnement">Contexte du stationnement</label>
+    <select id="contexte_stationnement" name="contexte_stationnement" class="form-select mb-3" required>
+      <option value="">Sélectionner</option>
+      <option value="autonome" {% if saisie.get('contexte_stationnement') == 'autonome' %}selected{% endif %}>Loué indépendamment du logement</option>
+      <option value="annexe_habitation" {% if saisie.get('contexte_stationnement') == 'annexe_habitation' %}selected{% endif %}>Accessoire d’un logement — règles habitation</option>
+    </select>
+    
+    {% if (loc.type_lot or '')|lower not in ['cave', 'cellier'] %}
+    <div class="form-check mb-3">
+      <input class="form-check-input" id="sans_chauffage" type="checkbox" name="sans_chauffage_refroidissement" value="oui" {% if saisie.get('sans_chauffage_refroidissement') == 'oui' %}checked{% endif %}>
+      <label class="form-check-label" for="sans_chauffage">Stationnement autonome sans chauffage ni refroidissement</label>
+    </div>
+    {% endif %}
+    {% endif %}
+    {% if date_conclusion_requise %}
+    <label class="form-label" for="date_conclusion">Date de conclusion du contrat d’habitation</label>
+    <input type="date" id="date_conclusion" name="date_conclusion" class="form-control" value="{{ saisie.get('date_conclusion', '') }}">
+    <p class="form-text">Date réelle de conclusion, ou date prévue pour un nouveau contrat. Ne pas remplacer une date inconnue par la date d’entrée ou de reconduction. Non requise pour le stationnement autonome.</p>
+    {% endif %}
+    <button class="btn btn-primary mt-3" type="submit">Vérifier et générer le contrat</button>
+    <a class="btn btn-outline-secondary mt-3" href="{{ retour }}">Annuler</a>
+  </form>
+</div>
+{% endblock %}

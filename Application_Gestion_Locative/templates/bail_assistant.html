@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+{% block title %}Créer un bail — {{ loc['identite_complete'] }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('locataires.locataires_liste') }}">Locataires</a></li>
+<li class="breadcrumb-item"><a href="{{ nav_url('locataires.locataires_modifier', id_locataire=loc['id_locataire']) }}">{{ loc['identite_complete'] }}</a></li>
+<li class="breadcrumb-item"><a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}">Baux</a></li>
+<li class="breadcrumb-item active">Créer un bail</li>
+{% endblock %}
+{% block content %}
+
+
+
+
+{% set etapes_actives = ['bien-locataire'] %}
+{% if etape_regime_utile %}{% set _ = etapes_actives.append('regime') %}{% endif %}
+{% set _ = etapes_actives.append('dates') %}
+{% set _ = etapes_actives.append('controles') %}
+{% set _ = etapes_actives.append('sortie') %}
+{% set libelles_etapes = {
+     'bien-locataire': 'Bien et locataire',
+     'regime': 'Type de location',
+     'dates': 'Dates du bail',
+     'controles': 'Contrôles obligatoires',
+     'sortie': 'Générer le bail',
+   } %}
+{% set etape_courante = etape if etape in etapes_actives else 'bien-locataire' %}
+{% set index_courant = etapes_actives.index(etape_courante) %}
+
+<div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_url('baux.baux_liste', id_locataire=loc['id_locataire']) }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Retour aux baux
+  </a>{% endif %}
+  {% if not (carte_interne and fiche_contexte) %}<h4 class="mb-0">
+    <i class="bi bi-magic me-2 text-primary"></i>
+    Créer un bail — <strong>{{ loc['identite_complete'] }}</strong>
+  </h4>{% endif %}
+</div>
+
+
+<nav class="mb-4" aria-label="Progression de l'assistant" style="max-width:900px">
+  <ol class="list-unstyled d-flex flex-wrap gap-2 mb-0">
+    {% for e in etapes_actives %}
+    {% set idx = loop.index0 %}
+    <li>
+      {% if idx < index_courant %}
+        <a href="{{ nav_url('baux.bail_assistant', id_locataire=loc['id_locataire'], etape=e) }}"
+           class="badge rounded-pill bg-success text-decoration-none">
+          <i class="bi bi-check-circle me-1"></i>{{ loop.index }}. {{ libelles_etapes[e] }}
+        </a>
+      {% elif idx == index_courant %}
+        <span class="badge rounded-pill bg-primary">{{ loop.index }}. {{ libelles_etapes[e] }}</span>
+      {% else %}
+        <span class="badge rounded-pill bg-light text-dark border">{{ loop.index }}. {{ libelles_etapes[e] }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</nav>
+
+{% set etape_suivante = etapes_actives[index_courant + 1] if index_courant + 1 < etapes_actives|length else none %}
+{% set etape_precedente = etapes_actives[index_courant - 1] if index_courant > 0 else none %}
+
+<div class="card mb-4 border-primary" style="max-width:900px">
+  <div class="card-body">
+
+  
+  {% if etape_courante == 'bien-locataire' %}
+    <h5 class="card-title text-primary mb-3"><i class="bi bi-1-circle me-1"></i>Bien et locataire</h5>
+    <p class="text-muted">Vérifiez le logement et le locataire concernés par ce bail.</p>
+    <dl class="row mb-0">
+      <dt class="col-sm-4">Locataire</dt>
+      <dd class="col-sm-8">{{ loc['identite_complete'] }}</dd>
+      <dt class="col-sm-4">Logement affecté</dt>
+      <dd class="col-sm-8">
+        {% if loc.get('id_bien_affecte') %}
+          {{ loc.get('adresse_complete') or loc.get('id_bien_affecte') }}
+        {% else %}
+          <span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Aucun bien affecté</span>
+        {% endif %}
+      </dd>
+    </dl>
+    {% if not loc.get('id_bien_affecte') %}
+    <div class="alert alert-danger mt-3 mb-0 py-2">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Ce locataire n'a pas de bien affecté. Un bail ne peut pas être généré sans logement.
+      <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=loc['id_locataire']) }}" class="alert-link">Associer un bien</a>
+    </div>
+    {% endif %}
+
+  
+  {% elif etape_courante == 'regime' %}
+    <h5 class="card-title text-primary mb-3"><i class="bi bi-2-circle me-1"></i>Type de location</h5>
+    {% set ctx = diag_regime.contexte %}
+    <p class="text-muted">
+      Ces informations proviennent de la fiche du bien et du locataire. Elles
+      déterminent les mentions légales du bail. Vérifiez-les.
+    </p>
+    <dl class="row mb-0">
+      <dt class="col-sm-4">Type de lot</dt>
+      <dd class="col-sm-8">
+        {{ ctx.type_lot }}
+        {% if diag_regime.type_lot_absent %}<span class="badge bg-warning text-dark ms-1">à renseigner</span>{% endif %}
+      </dd>
+      <dt class="col-sm-4">Régime</dt>
+      <dd class="col-sm-8">
+        {% if ctx.is_parking %}Emplacement (parking / garage / box)
+        {% elif ctx.is_commercial %}Local commercial
+        {% elif ctx.meuble %}Habitation meublée
+        {% else %}Habitation nue (vide){% endif %}
+        {% if diag_regime.regime_absent %}<span class="badge bg-warning text-dark ms-1">à renseigner</span>{% endif %}
+      </dd>
+      {% if ctx.zone_tendue %}
+      <dt class="col-sm-4">Zone tendue</dt>
+      <dd class="col-sm-8">Oui — l'encadrement des loyers s'applique.</dd>
+      {% endif %}
+    </dl>
+    {% if diag_regime.incoherences %}
+    <div class="alert alert-warning mt-3 mb-0 py-2">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      <strong>À vérifier :</strong>
+      <ul class="mb-0 mt-1">
+        {% for msg in diag_regime.incoherences %}<li>{{ msg }}</li>{% endfor %}
+      </ul>
+      <div class="mt-2">
+        Pour corriger le type de lot ou le régime, modifiez la fiche du bien :
+        <a href="{{ nav_url('biens.biens_modifier', id_bien=loc['id_bien_affecte']) }}" class="alert-link">Modifier le bien</a>.
+      </div>
+    </div>
+    {% endif %}
+    {% if diag_regime.type_lot_absent or diag_regime.regime_absent %}
+    <div class="alert alert-info mt-3 mb-0 py-2">
+      <i class="bi bi-info-circle me-1"></i>
+      Certaines informations de régime ne sont pas renseignées.
+      Complétez-les sur la
+      <a href="{{ nav_url('biens.biens_modifier', id_bien=loc['id_bien_affecte']) }}" class="alert-link">fiche du bien</a>
+      pour un bail conforme.
+    </div>
+    {% endif %}
+
+  
+  {% elif etape_courante == 'dates' %}
+    <h5 class="card-title text-primary mb-3"><i class="bi bi-calendar-event me-1"></i>Dates du bail</h5>
+    <p class="text-muted">Renseignez la date prévue de conclusion du contrat pour contrôler le DPE à cette date. La date de début est distincte et obligatoire ; la date de fin est facultative.</p>
+    
+    <form id="assistant_dates" method="get" action="{{ url_for('baux.bail_assistant', id_locataire=loc['id_locataire']) }}" class="row g-3" style="max-width:620px">
+      <input type="hidden" name="etape" value="controles">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="assistant_date_conclusion">Date prévue de conclusion <span class="text-danger">*</span></label>
+        <input type="date" name="date_conclusion" id="assistant_date_conclusion" class="form-control"
+               value="{{ dates.date_conclusion }}" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="assistant_date_debut">Date de début <span class="text-danger">*</span></label>
+        <input type="date" name="date_debut" id="assistant_date_debut" class="form-control"
+               value="{{ dates.date_debut }}" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="assistant_date_fin">Date de fin prévue <span class="text-muted">(optionnel)</span></label>
+        <input type="date" name="date_fin" id="assistant_date_fin" class="form-control"
+               value="{{ dates.date_fin }}">
+      </div>
+    </form>
+
+  
+  {% elif etape_courante == 'controles' %}
+    <h5 class="card-title text-primary mb-3"><i class="bi bi-shield-check me-1"></i>Contrôles obligatoires</h5>
+    <p class="text-muted">
+      Ces contrôles réglementaires sont vérifiés avant de générer le bail.
+      Corrigez tout point bloquant ici : vous n'aurez pas d'erreur au moment
+      de générer le document.
+    </p>
+    {% if blocages %}
+    <div class="alert alert-danger mb-0">
+      <strong><i class="bi bi-exclamation-octagon me-1"></i>Point(s) bloquant(s) à corriger :</strong>
+      <ul class="mb-0 mt-2">
+        {% for b in blocages %}
+        <li class="mb-2">
+          {{ b.message }}
+          <a href="{{ b.url }}" class="alert-link">{{ b.lien_libelle }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% else %}
+    <div class="alert alert-success mb-0">
+      <i class="bi bi-check-circle me-1"></i>
+      Aucun point bloquant détecté. Vous pouvez générer le bail.
+    </div>
+    {% endif %}
+    {% for avertissement in avertissements or [] %}
+    <div class="alert alert-warning mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>{{ avertissement }}</div>
+    {% endfor %}
+
+  
+  {% elif etape_courante == 'sortie' %}
+    <h5 class="card-title text-primary mb-3"><i class="bi bi-check2-square me-1"></i>Générer le bail</h5>
+
+    {% if blocages %}
+    <div class="alert alert-danger">
+      <strong><i class="bi bi-exclamation-octagon me-1"></i>Un point bloquant reste à corriger avant de générer.</strong>
+      <ul class="mb-0 mt-2">
+        {% for b in blocages %}
+        <li>{{ b.message }} <a href="{{ b.url }}" class="alert-link">{{ b.lien_libelle }}</a></li>
+        {% endfor %}
+      </ul>
+      <div class="mt-2 small">Revenez à cette étape une fois la correction faite.</div>
+    </div>
+    {% endif %}
+
+    {% if bail_actif and bail_actif['statut'] in ['Signé','Importé'] %}
+    <div class="alert alert-warning py-2">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Un bail <strong>{{ bail_actif['statut'] }}</strong> est déjà actif (version {{ bail_actif['version'] }}).
+      Enregistrer un nouveau brouillon ne remplace pas ce bail : le bail actif reste en place
+      tant que vous n'enregistrez pas un nouveau bail signé (via l'import après signature).
+    </div>
+    {% elif bail_actif and bail_actif['statut'] == 'Brouillon' %}
+    <div class="alert alert-info py-2">
+      <i class="bi bi-info-circle me-1"></i>
+      Un brouillon (version {{ bail_actif['version'] }}) existe déjà. Vous pouvez le modifier
+      depuis la liste des baux, ou en enregistrer un nouveau ici.
+    </div>
+    {% endif %}
+
+    <p class="text-muted">Choisissez ce que vous voulez faire de ce bail :</p>
+
+    {% set carte_cle = 'bail_assistant:1:' ~ ((request.view_args or {}).values()|join(':')) %}
+<form method="post" id="form-assistant-sortie" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      
+      <input type="hidden" name="date_debut" id="sortie_date_debut" value="{{ dates.date_debut }}">
+      <input type="hidden" name="date_fin" id="sortie_date_fin" value="{{ dates.date_fin }}">
+      <input type="hidden" name="date_conclusion" id="sortie_date_conclusion" value="{{ dates.date_conclusion }}">
+
+      <div class="row g-3">
+        <div class="col-md-4">
+          <div class="ux-form-actions border rounded p-3 h-100 d-flex flex-column">
+            <h6><i class="bi bi-eye me-1 text-primary"></i>Aperçu</h6>
+            <p class="small text-muted flex-grow-1">
+              Consultez le document à l'écran sans l'enregistrer dans le dossier du locataire.
+            </p>
+            <button type="submit" formtarget="_blank"
+                    formaction="{{ url_for('baux.baux_apercu_ephemere', id_locataire=loc['id_locataire']) }}"
+                    class="btn btn-outline-primary" {{ 'disabled' if blocages }}>
+              Voir l'aperçu
+            </button>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="ux-form-actions border rounded p-3 h-100 d-flex flex-column">
+            <h6><i class="bi bi-file-earmark-word me-1 text-success"></i>Télécharger pour signature</h6>
+            <p class="small text-muted flex-grow-1">
+              Obtenez le fichier Word à faire signer, sans l'enregistrer dans le dossier du locataire.
+            </p>
+            <button type="submit"
+                    formaction="{{ url_for('baux.baux_telecharger_ephemere', id_locataire=loc['id_locataire']) }}"
+                    class="btn btn-outline-success" {{ 'disabled' if blocages }}>
+              Télécharger le Word
+            </button>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="ux-form-actions border rounded p-3 h-100 d-flex flex-column">
+            <h6><i class="bi bi-save me-1 text-primary"></i>Enregistrer comme brouillon</h6>
+            <p class="small text-muted flex-grow-1">
+              Garde une trace dans le dossier du locataire, modifiable avant signature.
+            </p>
+            <button type="submit"
+                    formaction="{{ url_for('baux.baux_enregistrer_brouillon', id_locataire=loc['id_locataire']) }}"
+                    class="btn btn-primary" {{ 'disabled' if blocages }}>
+              Enregistrer le brouillon
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+  {% endif %}
+
+  </div>
+
+  
+  <div class="card-footer bg-white d-flex justify-content-between">
+    {% if etape_precedente %}
+      <a href="{{ nav_url('baux.bail_assistant', id_locataire=loc['id_locataire'], etape=etape_precedente) }}"
+         class="btn btn-outline-secondary">
+        <i class="bi bi-chevron-left me-1"></i>Précédent
+      </a>
+    {% else %}<span></span>{% endif %}
+    {% if etape_courante == 'dates' %}
+      <button type="submit" form="assistant_dates" class="btn btn-primary" id="btn-etape-suivante">Vérifier les dates<i class="bi bi-chevron-right ms-1"></i></button>
+    {% elif etape_suivante %}
+      <a href="{{ nav_url('baux.bail_assistant', id_locataire=loc['id_locataire'], etape=etape_suivante) }}"
+         class="btn btn-primary" id="btn-etape-suivante">
+        Suivant<i class="bi bi-chevron-right ms-1"></i>
+      </a>
+    {% else %}<span></span>{% endif %}
+  </div>
+</div>
+
+
+<script>
+(function () {
+  var KEY_DEBUT = 'assistant_bail_date_debut_{{ loc["id_locataire"] }}';
+  var KEY_FIN   = 'assistant_bail_date_fin_{{ loc["id_locataire"] }}';
+
+  var champDebut = document.getElementById('assistant_date_debut');
+  var champFin   = document.getElementById('assistant_date_fin');
+  var btnSuivant = document.getElementById('btn-etape-suivante');
+
+  // Réhydrate les champs de l'étape « dates » depuis la session navigateur.
+  if (champDebut) {
+    var savedDebut = sessionStorage.getItem(KEY_DEBUT);
+    if (savedDebut) champDebut.value = savedDebut;
+  }
+  if (champFin) {
+    var savedFin = sessionStorage.getItem(KEY_FIN);
+    if (savedFin) champFin.value = savedFin;
+  }
+  // Mémorise à chaque saisie.
+  if (champDebut) champDebut.addEventListener('change', function () {
+    sessionStorage.setItem(KEY_DEBUT, champDebut.value);
+  });
+  if (champFin) champFin.addEventListener('change', function () {
+    sessionStorage.setItem(KEY_FIN, champFin.value);
+  });
+  // Sur l'étape « dates », mémorise avant de passer au suivant.
+  if (btnSuivant && champDebut) {
+    btnSuivant.addEventListener('click', function () {
+      sessionStorage.setItem(KEY_DEBUT, champDebut.value);
+      if (champFin) sessionStorage.setItem(KEY_FIN, champFin.value);
+    });
+  }
+
+  // Sur l'étape finale, injecte les dates mémorisées dans les champs cachés.
+  var hDebut = document.getElementById('sortie_date_debut');
+  var hFin   = document.getElementById('sortie_date_fin');
+  if (hDebut) {
+    var d = sessionStorage.getItem(KEY_DEBUT);
+    if (d) hDebut.value = d;
+  }
+  if (hFin) {
+    var f = sessionStorage.getItem(KEY_FIN);
+    if (f !== null && f !== undefined) hFin.value = f;
+  }
+})();
+</script>
+
+{% endblock %}

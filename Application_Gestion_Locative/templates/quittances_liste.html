@@ -1,0 +1,414 @@
+{% extends 'base.html' %}
+{% block title %}Quittances{% endblock %}
+{% block page_title %}Quittances de loyer{% endblock %}
+{% block content %}
+{% if carte_interne and dossier_quittances %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ url_for('flux.quittances_liste') }}">Voir tous les dossiers</a></p>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Modes de suivi éligibles</summary>{% endif %}
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <div class="ui-filter-summary" data-testid="quittances-filtres-actifs">
+      <span class="ui-filter-summary-label">Contexte</span>
+      <span class="ui-filter-pill" data-testid="quittances-modes-locatifs-badge">
+        <i class="bi bi-sliders2 me-1"></i>Modes locatifs uniquement
+      </span>
+      <span class="ui-filter-pill">
+        {{ (modes_suivi_locatifs_labels or [])|join(' + ') }}
+      </span>
+    </div>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Préparer un envoi du mois</summary>{% endif %}
+<div class="card mb-3 border-primary" data-testid="quittances-du-mois">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2 bg-primary bg-opacity-10">
+    <i class="bi bi-calendar-check me-2 text-primary"></i>
+    <strong>Quittances du mois</strong>
+    <span class="badge bg-primary ms-1">{{ mois_du_mois }}</span>
+    <span class="badge bg-light text-dark border">{{ quittances_du_mois|length }} document(s) prêt(s)</span>
+    <span class="ms-auto text-muted small">Locataires soldés / partiels / trop-perçu — sélection manuelle</span>
+  </div>
+  <div class="card-body p-0">
+    {% if quittances_du_mois %}
+    <form method="post" action="{{ nav_url('flux.quittances_envoyer_mois') }}" data-carte-formulaire="quittances_liste-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="mois" value="{{ mois_du_mois }}">
+      <div class="table-responsive ui-table-scroll">
+      <table class="table table-hover table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th width="40">
+              <input type="checkbox" id="selectAllQuittancesMois" class="form-check-input"
+                     title="Tout sélectionner">
+            </th>
+            <th>Locataire</th>
+            <th>Document</th>
+            <th>Total appelé</th>
+            <th>Payé</th>
+            <th>Email</th>
+            <th>Consentement</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in quittances_du_mois %}
+          <tr class="{{ '' if c.get('email_contact') else 'table-secondary' }}">
+            <td>
+              <input type="checkbox" name="ids" value="{{ c.id_transaction }}"
+                     class="form-check-input chk-item-mois"
+                     {% if not c.get('email_contact') or (c.document_paiement.doc_tva or {}).refus %}disabled{% endif %}>
+            </td>
+            <td>{{ c.identite_complete }}</td>
+            <td>
+              <span class="badge {% if c.document_paiement.code == 'quittance' %}bg-success{% elif c.document_paiement.code in ('recu_partiel', 'recu_versement') %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                {{ c.document_paiement.libelle }}
+              </span>
+              {% if (c.document_paiement.doc_tva or {}).refus %}
+              <div class="small text-danger" data-tva-refus>{{ c.document_paiement.doc_tva.refus }}{% set lien_refus = c.document_paiement.doc_tva.get('refus_lien') %}{% if lien_refus and lien_refus[0] %} <a href="{{ lien_refus[0] }}">{{ lien_refus[1] }}</a>{% endif %}</div>
+              {% endif %}
+            </td>
+            <td class="fw-semibold">{{ c.document_paiement.appele|montant_fr }}</td>
+            <td>{{ c.document_paiement.paye|montant_fr }}</td>
+            <td>
+              {% if c.get('email_contact') %}
+                <span class="small"><i class="bi bi-envelope me-1 text-success"></i>{{ c.email_contact }}</span>
+              {% else %}
+                <span class="small text-muted"><i class="bi bi-envelope-slash me-1"></i>Non renseigné</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if c.get('consentement_email') %}
+                <span class="badge bg-success">Oui</span>
+              {% else %}
+                <span class="badge bg-warning text-dark">Non</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <div class="p-3 border-top d-flex gap-2 align-items-center">
+        {% if envoi_desactive_motif %}
+        <button type="button" class="btn btn-primary btn-sm" disabled>
+          <i class="bi bi-send me-2"></i>Envoi désactivé
+        </button>
+        {% else %}
+        <button type="submit" class="btn btn-primary btn-sm"
+                onclick="return confirm('Générer et envoyer les documents sélectionnés ?')">
+          <i class="bi bi-send me-2"></i>Générer et envoyer la sélection
+        </button>
+        {% endif %}
+        <span class="text-muted small ms-2">
+          Les locataires ne sont jamais pré-cochés{% if envoi_desactive_motif %}. Le logiciel n'envoie aucun courriel : ouvrez chaque document, téléchargez-le et envoyez-le vous-même.{% else %} : sélectionnez seulement les quittances à envoyer.{% endif %}
+        </span>
+      </div>
+    </form>
+    {% else %}
+    <div class="text-center text-muted py-4">
+      <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+      Aucun encaissement soldé, partiel ou trop-perçu pour ce mois.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Quittances du trimestre</summary>{% endif %}
+<div class="card mb-3 border-primary" data-testid="quittances-du-trimestre">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2 bg-primary bg-opacity-10">
+    <i class="bi bi-calendar-check me-2 text-primary"></i>
+    <strong>Quittances du trimestre</strong>
+    <span class="badge bg-primary ms-1">{{ quittances_trimestre.nom }}</span>
+    <span class="badge bg-light text-dark border">{{ quittances_trimestre.lignes|length }} document(s) prêt(s)</span>
+    <span class="ms-auto text-muted small">Locataires qui reçoivent leur quittance chaque trimestre</span>
+  </div>
+  <div class="card-body p-0">
+    {% for i in quittances_trimestre.incomplets %}
+      <div class="alert alert-warning m-2 small" data-trimestre-incomplet="1">{{ i.identite_complete }} : aucun document pour ce trimestre, aucun loyer pour {{ i.mois }}. Générez ces loyers ; le document de chaque mois reste disponible.</div>
+    {% endfor %}
+    {% if quittances_trimestre.lignes %}
+      <div class="table-responsive ui-table-scroll">
+      <table class="table table-hover table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Locataire</th>
+            <th>Document</th>
+            <th>Total appelé</th>
+            <th>Payé</th>
+            <th>Email</th>
+            <th>Consentement</th>
+            <th>Ouvrir</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in quittances_trimestre.lignes %}
+          <tr>
+            <td>{{ c.identite_complete }}</td>
+            <td>
+              <span class="badge {% if c.document_paiement.code == 'quittance' %}bg-success{% elif c.document_paiement.code in ('recu_partiel', 'recu_versement') %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                {{ c.document_paiement.libelle }}
+              </span>
+            </td>
+            <td class="fw-semibold">{{ c.document_paiement.appele|montant_fr }}</td>
+            <td>{{ c.document_paiement.paye|montant_fr }}</td>
+            <td>{% if c.get('email_contact') %}<span class="small">{{ c.email_contact }}</span>{% else %}<span class="small text-muted">Non renseigné</span>{% endif %}</td>
+            <td>{% if c.get('consentement_email') %}<span class="badge bg-success">Oui</span>{% else %}<span class="badge bg-warning text-dark">Non</span>{% endif %}</td>
+            <td>
+              <a class="btn btn-outline-secondary btn-sm" href="/quittances/a-la-demande?id_locataire={{ c.id_locataire|urlencode }}&type_periode=trimestrielle&annee={{ quittances_trimestre.annee }}&trimestre={{ quittances_trimestre.numero }}&format_doc=apercu">Aperçu</a>
+              <a class="btn btn-outline-secondary btn-sm" href="/quittances/a-la-demande?id_locataire={{ c.id_locataire|urlencode }}&type_periode=trimestrielle&annee={{ quittances_trimestre.annee }}&trimestre={{ quittances_trimestre.numero }}&format_doc=pdf">PDF</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    {% else %}
+    <div class="text-center text-muted py-4">
+      <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+      Aucune quittance ni aucun reçu à éditer pour ce trimestre.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+<script>
+(function() {
+  var selAll = document.getElementById('selectAllQuittancesMois');
+  if (selAll) {
+    selAll.addEventListener('change', function() {
+      document.querySelectorAll('.chk-item-mois:not(:disabled)').forEach(function(cb) {
+        cb.checked = selAll.checked;
+      });
+    });
+  }
+})();
+</script>
+
+
+{% if locataires %}
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Générer un document à la demande</summary>{% endif %}
+<div class="card mb-3 ui-filter-card" id="quittance-a-la-demande">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2">
+    <i class="bi bi-receipt-cutoff me-2 text-primary"></i>
+    <strong>Générer une quittance à la demande</strong>
+    <span class="badge bg-light text-dark border">Gestion directe</span>
+  </div>
+  <div class="card-body">
+    <form class="row g-2 align-items-end ui-filter-form" method="get" action="/quittances/a-la-demande">
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Locataire</label>
+        {% if carte_interne and dossier_quittances %}<input type="hidden" name="id_locataire" value="{{ id_locataire_selectionne }}"><span class="form-control-plaintext">{{ dossier_quittances.identite_complete }}</span>{% else %}<select class="form-select form-select-sm" name="id_locataire" required>
+          <option value="">— Choisir —</option>
+          {% for loc in locataires or [] %}
+            <option value="{{ loc['id_locataire'] }}"{% if loc['id_locataire'] == id_locataire_selectionne %} selected{% endif %}>{{ loc['identite_complete'] }} ({{ loc['id_locataire'] }})</option>
+          {% endfor %}
+        </select>{% endif %}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label fw-semibold">Période</label>
+        {% set trim_sel = (periodicites or {}).get(id_locataire_selectionne) == 'Trimestrielle' %}
+        <select class="form-select form-select-sm" name="type_periode" id="typePeriodeQuittance" onchange="togglePeriodeQuittance()">
+          {% if trim_sel %}
+          <option value="trimestrielle" selected>Trimestrielle</option>
+          {% else %}
+          <option value="mensuelle">Mensuelle</option>
+          <option value="trimestrielle">Trimestrielle</option>
+          {% endif %}
+        </select>
+        {% if trim_sel %}<div class="form-text" data-testid="quittance-periode-aide">{{ aide_trimestrielle }}</div>{% endif %}
+      </div>
+      <div class="col-md-2{% if trim_sel %} d-none{% endif %}" id="blocMoisQuittance">
+        <label class="form-label fw-semibold">Mois</label>
+        <input type="month" class="form-control form-control-sm" name="mois" value="{{ now.strftime('%Y-%m') }}">
+      </div>
+      <div class="col-md-2{% if not trim_sel %} d-none{% endif %}" id="blocTrimestreQuittance">
+        <label class="form-label fw-semibold">Trimestre</label>
+        <select class="form-select form-select-sm" name="trimestre">
+          {% for n in (1, 2, 3, 4) %}
+          <option value="{{ n }}"{% if trim_sel and n == quittances_trimestre.numero %} selected{% endif %}>T{{ n }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label fw-semibold">Année</label>
+        <input type="number" class="form-control form-control-sm" name="annee"
+               value="{{ quittances_trimestre.annee if trim_sel else now.year }}" min="2020" max="2030">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label fw-semibold">Sortie</label>
+        <select class="form-select form-select-sm" name="format_doc">
+          <option value="apercu">Aperçu</option>
+          <option value="pdf">PDF</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-sm btn-primary">
+          <i class="bi bi-printer me-1"></i>Ouvrir
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+{% else %}
+<div class="alert alert-light border d-flex align-items-start gap-2">
+  <i class="bi bi-info-circle text-primary mt-1"></i>
+  <div>
+    <div class="fw-semibold">Aucune quittance locative a generer</div>
+    <div class="small text-muted">Les modes bancaire et patrimonial ne demandent pas de generation de quittance a la demande.</div>
+  </div>
+</div>
+{% endif %}
+
+
+<div class="card ui-table-card">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2 py-2 bg-light">
+    <strong><i class="bi bi-receipt me-1"></i>Documents de paiement</strong>
+    <span class="badge bg-light text-dark border">Direct : quittance générée</span>
+    <span class="badge bg-info text-dark">Délégué : quittance importée / versement gestionnaire</span>
+    <div class="d-flex flex-wrap gap-2 ms-md-auto">
+    {% if locataires %}
+    <a href="{{ nav_url('flux.quittances_envoyer_mois') }}"
+       class="btn btn-sm btn-outline-primary">
+      <i class="bi bi-send me-1"></i>{{ 'Quittances du mois' if envoi_desactive_motif else 'Envoyer une sélection' }} — tous dossiers…
+    </a>
+    {% endif %}
+    <a href="{{ nav_url('flux.quittance_importee_form') }}"
+       class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-upload me-1"></i>Importer une quittance
+    </a>
+    <a href="{{ nav_url('flux.versement_gestionnaire_nouveau') }}"
+       class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-bank me-1"></i>Enregistrer un versement gestionnaire
+    </a>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="quittances-table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>N° / Référence</th>
+          <th>Mois</th>
+          <th>Locataire</th>
+          <th>Adresse</th>
+          <th>Total appelé</th>
+          <th>Payé</th>
+          <th>Statut / Source</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for q in quittances %}
+        <tr>
+          
+          <td>
+            <code>{{ q['libelle_numero'] or '—' }}</code>
+            {% if q.get('emetteur_affiche') %}
+              <br><small class="text-muted">{{ q['emetteur_affiche'] }}</small>
+            {% endif %}
+          </td>
+
+          
+          <td class="ui-date" data-val="{{ q['mois_affiche'] or '' }}">{{ q['mois_affiche'] or '—' }}</td>
+
+          
+          <td>{{ q['locataire_affiche'] or '—' }}</td>
+
+          
+          <td>{{ (q['adresse_affiche'] or '')[:45] }}</td>
+
+          
+          <td class="ui-amount" data-val="{{ q['total_affiche'] or 0 }}">
+            {% if q['total_affiche'] is not none and q['total_affiche'] != '' %}
+              {{ q['total_affiche']|int|montant_fr }}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+
+          
+          <td class="ui-amount" data-val="{{ q['encaisse_affiche'] or 0 }}">
+            {% if q['encaisse_affiche'] is not none and q['encaisse_affiche'] != '' %}
+              {{ q['encaisse_affiche']|int|montant_fr }}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+
+          
+          <td>
+            {% if q['source'] == 'importee' %}
+              <span class="badge ui-status-yellow">Délégué - Importée</span>
+              <div class="small text-muted mt-1">Preuve externe (quittance/CRG gestionnaire)</div>
+            {% else %}
+              <span class="badge bg-light text-dark border mb-1">Direct</span>
+              <br>
+              <span class="badge {% if q['statut_affiche'] in ('Soldé', 'Trop-perçu') %}ui-status-green{% else %}ui-status-yellow{% endif %}">
+                {{ q['statut_affiche'] }}
+              </span>
+              {% if q.get('libelle_document_paiement') %}
+                <div class="small text-muted mt-1">{{ q.libelle_document_paiement }}</div>
+              {% endif %}
+            {% endif %}
+          </td>
+
+          
+          <td style="white-space:nowrap">
+            <div class="row-actions justify-content-start">
+            {% if q['source'] == 'generee' %}
+              <a href="{{ nav_url('flux.quittance_apercu', id_transaction=q['id_ref']) }}"
+                 class="btn btn-sm btn-outline-primary" target="_blank">
+                <i class="bi bi-printer me-1"></i>{{ q.get('libelle_document_paiement', 'Document') }}
+              </a>
+              {% if q.get('email_contact') %}
+              <a href="{{ nav_url('flux.quittance_envoyer', id_transaction=q['id_ref']) }}"
+                 class="btn btn-sm btn-outline-success ms-1" title="{{ 'Marquer comme envoyée' if envoi_desactive_motif else 'Envoyer par email' }}">
+                <i class="bi bi-envelope"></i>
+              </a>
+              {% endif %}
+            {% else %}
+              <a href="{{ url_for('flux.quittance_importee_fichier', id_quittance=q['id_ref']) }}"
+                 class="btn btn-sm btn-outline-info" target="_blank" title="Ouvrir le PDF">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Quittance importée
+              </a>
+              <form method="post"
+                    action="{{ url_for('flux.quittance_importee_supprimer', id_quittance=q['id_ref']) }}"
+                    class="d-inline ms-1"
+                    onsubmit="return confirm('Supprimer définitivement cette quittance importée ? Cette action est irréversible.')" data-carte-formulaire="quittances_liste-2-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer définitivement">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </form>
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">
+          <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+          Aucune quittance affichee pour les modes eligibles.
+          <div class="small mt-1">Les documents generes ou importes apparaitront ici.</div>
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function togglePeriodeQuittance() {
+  if (!document.getElementById('typePeriodeQuittance')) return;
+  var type = document.getElementById('typePeriodeQuittance').value;
+  document.getElementById('blocMoisQuittance').classList.toggle('d-none', type !== 'mensuelle');
+  document.getElementById('blocTrimestreQuittance').classList.toggle('d-none', type !== 'trimestrielle');
+}
+togglePeriodeQuittance();
+</script>
+{% endblock %}

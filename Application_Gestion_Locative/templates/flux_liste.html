@@ -1,0 +1,635 @@
+{% extends 'base.html' %}
+{% block title %}Loyers & paiements{% endblock %}
+{% block page_title %}Loyers & paiements{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active">Loyers & paiements</li>
+{% endblock %}
+{% block content %}
+
+<style>
+  :root {
+    --flux-attente-fond:rgba(255,193,7,.12); --flux-attente-barre:#d39e00;
+    --flux-impaye-fond:rgba(220,53,69,.07); --flux-impaye-barre:#dc3545;
+    --flux-texte-danger:#b02a37; --flux-texte-succes:#146c43; --flux-texte-attenue:#565e66;
+  }
+  [data-theme="dark"] {
+    --flux-attente-fond:rgba(255,193,7,.10); --flux-attente-barre:#ffc107;
+    --flux-impaye-fond:rgba(248,113,113,.12); --flux-impaye-barre:#f87171;
+    --flux-texte-danger:#f87171; --flux-texte-succes:#4ade80; --flux-texte-attenue:#94a3b8;
+  }
+  .flux-ligne-attente > td { --bs-table-bg:var(--flux-attente-fond); }
+  .flux-ligne-impaye > td { --bs-table-bg:var(--flux-impaye-fond); }
+  .flux-ligne-attente > td:first-child { box-shadow:inset 4px 0 0 var(--flux-attente-barre); }
+  .flux-ligne-impaye > td:first-child { box-shadow:inset 4px 0 0 var(--flux-impaye-barre); }
+  :is(.flux-ligne-attente, .flux-ligne-impaye) .text-danger:not(.dropdown-item) { color:var(--flux-texte-danger) !important; }
+  :is(.flux-ligne-attente, .flux-ligne-impaye) .text-success:not(.dropdown-item) { color:var(--flux-texte-succes) !important; }
+  :is(.flux-ligne-attente, .flux-ligne-impaye) .text-muted:not(.dropdown-item) { color:var(--flux-texte-attenue) !important; }
+</style>
+{% set carte_params = g.retour_carte.params if g.retour_carte else {} %}
+{% from '_montants_flux.html' import cellule_encaisse, cellule_reste, infobulle_statut, dont_avant_reprise, composition_reste %}
+{% with champs_retour_carte=false %}{% include '_retour_carte.html' %}{% endwith %}
+
+
+{% macro th_tri(col, label) %}
+  {% set nouvel_ordre = 'ASC' if (tri == col and ordre == 'DESC') else 'DESC' %}
+  {% set base_args = {
+      'societe':    filtre_societe,
+      'bien':       filtre_bien,
+      'locataire':  filtre_loc,
+      'statut':     filtre_statut,
+      'mois_debut': filtre_mois_debut,
+      'mois_fin':   filtre_mois_fin,
+      'avant_reprise': filtre_avant_reprise,
+      'tri': col, 'ordre': nouvel_ordre, 'page': 1
+  } %}
+  
+  {% set _ = base_args.update(carte_params) %}
+  <a href="{{ url_for('flux_liste', **base_args) }}"
+     class="text-decoration-none text-dark d-inline-flex align-items-center gap-1">
+    {{ label }}
+    {% if tri == col %}
+      <i class="bi bi-caret-{{ 'up' if ordre == 'ASC' else 'down' }}-fill text-primary small"></i>
+    {% else %}
+      <i class="bi bi-chevron-expand text-muted small"></i>
+    {% endif %}
+  </a>
+{% endmacro %}
+
+
+{% set args_base = {
+    'societe':    filtre_societe,
+    'bien':       filtre_bien,
+    'locataire':  filtre_loc,
+    'statut':     filtre_statut,
+    'mois_debut': filtre_mois_debut,
+    'mois_fin':   filtre_mois_fin,
+    'avant_reprise': filtre_avant_reprise,
+    'tri': tri, 'ordre': ordre, 'page': 1
+} %}
+{% set filtres_flux_actifs = filtre_societe or filtre_bien or filtre_loc or filtre_statut or filtre_mois_debut or filtre_mois_fin or filtre_avant_reprise %}
+{% set libelles_flux = namespace(societe='', bien='', locataire='') %}
+{% for s in societes %}
+  {% if filtre_societe == s.id_societe %}
+    {% set libelles_flux.societe = s.nom_societe %}
+  {% endif %}
+{% endfor %}
+{% for b in biens %}
+  {% if filtre_bien == b.id_bien %}
+    {% set libelles_flux.bien = b.adresse_complete or b.id_bien %}
+  {% endif %}
+{% endfor %}
+{% for l in locataires %}
+  {% if filtre_loc == l.id_locataire %}
+    {% set libelles_flux.locataire = l.identite_complete %}
+  {% endif %}
+{% endfor %}
+
+
+{% if carte_interne %}
+{% if message_contexte_flux %}<p class="alert alert-info py-2 small mb-2" role="status" data-testid="flux-contexte-corrige">{{ message_contexte_flux }}</p>{% endif %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2" data-testid="flux-barre-contextuelle">
+  <div class="fiche-resume mb-0" data-testid="flux-resume-contextuel">{{ synthese.nb_total }} flux · Appelé {{ synthese.appele|montant_fr }} · Encaissé {{ synthese.encaisse|montant_fr }} · <span title="{{ composition_reste(synthese) }}">Reste {{ synthese.reste|montant_fr }}</span> · {{ nb_impayes }} à traiter</div>
+  <a class="btn btn-primary btn-sm" href="{{ nav_url('flux.flux_ajouter', id_locataire=filtre_loc, retour_liste=url_liste_flux, **carte_params) }}">Enregistrer un paiement</a>
+</div>
+{% if synthese.avant_reprise %}<p class="small text-muted mb-2" data-testid="flux-dont-avant-reprise-kpi">{{ dont_avant_reprise(synthese.avant_reprise) }}</p>{% endif %}
+{% else %}<div class="row g-3 mb-3" data-ux-section="secondary-kpi">
+  <div class="col-6 col-md">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-list-check me-1"></i>Flux</div>
+        <div class="fs-4 fw-bold">{{ synthese.nb_total }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-arrow-up-circle me-1"></i>Appelé</div>
+        <div class="fs-5 fw-bold text-primary">{{ synthese.appele|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-arrow-down-circle me-1"></i>Encaissé</div>
+        <div class="fs-5 fw-bold text-success">{{ synthese.encaisse|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100 {% if synthese.reste > 0 %}border-danger{% endif %}">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-hourglass-split me-1"></i>Reste dû</div>
+        <div class="fs-5 fw-bold {% if synthese.reste > 0 %}text-danger{% else %}text-success{% endif %}" data-testid="flux-kpi-reste" title="{{ composition_reste(synthese) }}" aria-label="Reste dû {{ synthese.reste|montant_fr }}, {{ composition_reste(synthese) }}">{{ synthese.reste|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100 {% if nb_impayes > 0 %}border-danger{% endif %}">
+      <div class="card-body py-3 text-center">
+        <a href="{{ nav_url('locatif.relances_liste') }}" class="stretched-link" data-testid="flux-a-traiter-lien" title="Voir les relances" aria-label="À traiter : voir les relances"></a>
+        <div class="text-muted small mb-1"><i class="bi bi-exclamation-triangle me-1"></i>À traiter</div>
+        <div class="fs-4 fw-bold {% if nb_impayes > 0 %}text-danger{% else %}text-success{% endif %}">
+          {{ nb_impayes }}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% if synthese.avant_reprise %}<p class="small text-muted mb-3" data-testid="flux-dont-avant-reprise-kpi">{{ dont_avant_reprise(synthese.avant_reprise) }}</p>{% endif %}{% endif %}
+
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Période et filtres</summary>{% endif %}
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <form method="get" action="{{ url_for('flux_liste', **(dict(carte_params, **vc02_filtres_fixes) if carte_interne else carte_params)) }}" class="row g-2 align-items-end ui-filter-form">
+      {% include '_champs_retour_carte.html' %}
+      <input type="hidden" name="tri"   value="{{ tri }}">
+      <input type="hidden" name="ordre" value="{{ ordre }}">
+
+      
+      {% if carte_interne and (ancetres_flux.get('societe') or vc02_filtres_fixes.get('societe')) %}<input type="hidden" name="societe" value="{{ filtre_societe }}">{% else %}<div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">
+          <i class="bi bi-building me-1"></i>Société
+        </label>
+        <select name="societe" id="flux_societe" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>{% endif %}
+
+      
+      {% if carte_interne and (ancetres_flux.get('bien') or vc02_filtres_fixes.get('bien')) %}<input type="hidden" name="bien" value="{{ filtre_bien }}">{% else %}<div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">
+          <i class="bi bi-house me-1"></i>Bien
+        </label>
+        <select name="bien" id="flux_bien" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for b in biens %}
+          <option value="{{ b.id_bien }}"
+                  data-societe="{{ b.id_societe or '' }}"
+                  {% if filtre_bien == b.id_bien %}selected{% endif %}>
+            {{ b.id_bien }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>{% endif %}
+
+      
+      {% if carte_interne and vc02_filtres_fixes.get('locataire') %}<input type="hidden" name="locataire" value="{{ filtre_loc }}">{% else %}<div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold">
+          <i class="bi bi-person me-1"></i>Locataire
+        </label>
+        <select name="locataire" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for l in locataires %}
+          <option value="{{ l.id_locataire }}" {% if filtre_loc == l.id_locataire %}selected{% endif %}>
+            {{ l.identite_complete }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>{% endif %}
+
+      
+      <div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Statut</label>
+        <select name="statut" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          
+          {% for _option_statut in statuts_filtre %}
+          <option value="{{ _option_statut }}" {% if filtre_statut == _option_statut %}selected{% endif %}>{{ _option_statut }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      
+      <div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Avant reprise</label>
+        <select name="avant_reprise" class="form-select form-select-sm" data-testid="flux-filtre-avant-reprise">
+          <option value="" {% if not filtre_avant_reprise %}selected{% endif %}>Afficher</option>
+          <option value="masquer" {% if filtre_avant_reprise == 'masquer' %}selected{% endif %}>Masquer</option>
+        </select>
+      </div>
+
+      
+      <div class="col-md-1">
+        <label class="form-label form-label-sm mb-1 fw-semibold">De</label>
+        <input type="month" name="mois_debut" class="form-control form-control-sm"
+               value="{{ filtre_mois_debut }}">
+      </div>
+      <div class="col-md-1">
+        <label class="form-label form-label-sm mb-1 fw-semibold">À</label>
+        <input type="month" name="mois_fin" class="form-control form-control-sm"
+               value="{{ filtre_mois_fin }}">
+      </div>
+
+      
+      <div class="col-12 col-md-auto ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-funnel me-1"></i>Filtrer
+        </button>
+        <a href="{{ url_for('flux_liste', **(dict(carte_params, **vc02_filtres_fixes) if carte_interne else carte_params)) }}" class="btn btn-outline-secondary btn-sm btn-icon-only" data-reset-filters title="Réinitialiser">
+          <i class="bi bi-x-lg"></i>
+        </a>
+      </div>
+
+      {% if not carte_interne %}<div class="col-12 col-md-auto ms-md-auto ui-primary-actions">
+        <a href="{{ nav_url('flux.flux_ajouter', id_locataire=filtre_loc, **carte_params) }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Enregistrer un paiement
+        </a>
+      </div>{% endif %}
+    </form>
+    {% if not carte_interne %}<div class="ui-filter-summary" data-testid="flux-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtres_flux_actifs %}
+        {% if filtre_societe %}
+          <span class="ui-filter-pill">Société: {{ libelles_flux.societe or filtre_societe }}</span>
+        {% endif %}
+        {% if filtre_bien %}
+          <span class="ui-filter-pill">Bien: {{ libelles_flux.bien or filtre_bien }}</span>
+        {% endif %}
+        {% if filtre_loc %}
+          <span class="ui-filter-pill">Locataire: {{ libelles_flux.locataire or filtre_loc }}</span>
+        {% endif %}
+        {% if filtre_statut %}
+          <span class="ui-filter-pill">Statut: {{ filtre_statut }}</span>
+        {% endif %}
+        {% if filtre_mois_debut %}
+          <span class="ui-filter-pill">Depuis: {{ filtre_mois_debut }}</span>
+        {% endif %}
+        {% if filtre_mois_fin %}
+          <span class="ui-filter-pill">Jusqu'à: {{ filtre_mois_fin }}</span>
+        {% endif %}
+        {% if filtre_avant_reprise %}
+          <span class="ui-filter-pill">Avant reprise: masqué</span>
+        {% endif %}
+        <a href="{{ url_for('flux_liste', **(dict(carte_params, **vc02_filtres_fixes) if carte_interne else carte_params)) }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Tous les flux</span>
+      {% endif %}
+    </div>{% endif %}
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+{% if not carte_interne %}{% with endpoint='flux_liste', args={'q': recherche, 'societe': filtre_societe, 'bien': filtre_bien, 'locataire': filtre_loc, 'statut': filtre_statut, 'mois_debut': filtre_mois_debut, 'mois_fin': filtre_mois_fin, 'avant_reprise': filtre_avant_reprise} %}
+  {% include '_recherche.html' %}
+{% endwith %}{% endif %}
+
+{% if carte_interne %}
+{% include 'flux_table_contextuel.html' %}
+<details class="fiche-section" id="flux-actions-completes"><summary>Tableau complet, documents et autres actions</summary>
+{% endif %}
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="flux-table-responsive">
+      <table class="table table-hover table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>{{ th_tri('mois_facturation',      'Mois') }}</th>
+            <th>{{ th_tri('identite_complete',      'Locataire') }}</th>
+            <th>{{ th_tri('id_societe',             'Société') }}</th>
+            <th>{{ th_tri('adresse_complete',       'Bien') }}</th>
+            <th class="text-end">{{ th_tri('appele',   'Appelé') }}</th>
+            <th class="text-end">{{ th_tri('encaisse', 'Encaissé') }}</th>
+            <th class="text-end">{{ th_tri('reste',    'Reste') }}</th>
+            <th>{{ th_tri('statut_paiement',        'Statut') }}</th>
+            <th class="small text-muted text-center">Jours</th>
+            <th class="small text-muted text-center">Relances</th>
+            <th class="text-center">Quittance</th>
+            <th class="text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          
+          {% if solde_report_loc and solde_report_loc.montant != 0 %}
+          <tr class="table-light">
+            <td><span class="badge ui-status-gray" title="Solde net global du locataire — il inclut déjà les flux listés ci-dessous">SOLDE GLOBAL</span></td>
+            <td>{{ solde_report_loc.nom }}</td>
+            <td>—</td><td>—</td><td>—</td><td>—</td>
+            
+            <td class="text-end fw-semibold {% if solde_report_loc.montant < 0 %}text-success{% else %}text-danger{% endif %}" data-testid="flux-solde-global">
+              {% if solde_report_loc.montant < 0 %}Crédit {{ (-solde_report_loc.montant)|montant_fr }}{% else %}Arriéré {{ solde_report_loc.montant|montant_fr }}{% endif %}
+            </td>
+            <td><small class="text-muted">Solde net du compte (inclut les flux listés)</small></td>
+            <td>—</td>
+            <td>—</td>
+            <td>—</td>
+            <td class="text-center">
+              <div class="row-actions">
+                <a href="{{ url_for('locataires_modifier', id_locataire=solde_report_loc.id, **carte_params) }}"
+                   class="btn btn-outline-secondary btn-action" title="Ajuster via le solde d'ouverture (le solde de report est calculé automatiquement)" aria-label="Ajuster via le solde d'ouverture">
+                  <i class="bi bi-pencil"></i>
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% endif %}
+
+          {% for f in flux %}
+          <tr class="{% if f['statut_affiche'] == 'En attente' %}flux-ligne-attente{% elif f['statut_affiche'] == 'Impayé' %}flux-ligne-impaye{% endif %}">
+            <td class="text-nowrap">{{ f['mois_facturation'] }}</td>
+            
+            <td title="{{ f['identite_complete'] or '' }}">
+              <a href="{{ url_for('flux_liste', locataire=f['id_locataire'], tri=tri, ordre=ordre, **carte_params) }}"
+                 class="text-decoration-none">
+                {{ (f['identite_complete']|truncate(40)) if f['identite_complete'] else '—' }}
+              </a>
+            </td>
+            <td>
+              <a href="{{ url_for('flux_liste', societe=f['id_societe'], tri=tri, ordre=ordre, **carte_params) }}"
+                 class="text-decoration-none text-muted small">
+                {{ f['nom_societe'] or f['id_societe'] or '—' }}
+              </a>
+            </td>
+            <td>
+              <a href="{{ url_for('flux_liste', bien=f['id_bien_affecte'], tri=tri, ordre=ordre, **carte_params) }}"
+                 class="text-decoration-none text-muted small">
+                {{ f['id_bien_affecte'] or '—' }}
+              </a>
+            </td>
+            
+            <td class="text-end text-nowrap" data-testid="flux-appele">{{ f['appel_propre']|montant_fr }}</td>
+            <td class="text-end text-nowrap">{{ cellule_encaisse(f) }}</td>
+            <td class="text-end text-nowrap fw-semibold">{{ cellule_reste(f) }}</td>
+            <td>
+              
+              
+              <span {% if infobulle_statut(f) %}title="{{ infobulle_statut(f) }}" data-testid="flux-credit-compte" {% endif %}class="badge
+                {% if f['vignette_flux'] == 'Soldé' %}ui-status-green
+                {% elif f['vignette_flux'] == 'Trop-perçu' %}ui-status-green
+                {% elif f['statut_affiche'] in ('Partiel', 'À restituer') %}ui-status-yellow
+                {% elif f['statut_affiche'] == 'Impayé' %}ui-status-red
+                {% else %}ui-status-gray{% endif %}">
+                {{ f['vignette_flux'] }}
+              </span>
+            </td>
+            <td class="text-center">
+              {% if f.get('jours_impaye') is not none %}
+              <span class="badge {{ 'ui-status-red' if f.jours_impaye > 60 else ('ui-status-yellow' if f.jours_impaye > 30 else 'ui-status-gray') }}">
+                {{ f.jours_impaye }}j
+              </span>
+              {% else %}—{% endif %}
+            </td>
+            <td class="text-center">
+              {% if f.get('nb_relances') and f.nb_relances > 0 %}
+              <a href="{{ nav_url('locatif.relance_apercu', id_locataire=f['id_locataire']) }}#historique"
+                 class="badge ui-status-yellow text-decoration-none" title="{{ f.nb_relances }} relance{{ 's' if f.nb_relances > 1 }}{% if f.get('derniere_relance') %}, dernière le {{ f.derniere_relance }}{% endif %}"
+                 data-testid="flux-relances-badge">{{ f.nb_relances }}</a>
+              {% else %}—{% endif %}
+            </td>
+            <td class="text-center">
+              
+              
+              {% if f.get('document_offert') %}
+              <a href="{{ nav_url('flux.quittance_apercu', id_transaction=f['id_transaction']) }}"
+                 class="btn btn-outline-secondary btn-action" target="_blank" title="Aperçu quittance">
+                <i class="bi bi-receipt"></i>
+              </a>
+              {% else %}—{% endif %}
+            </td>
+            <td class="text-center text-nowrap">
+              <div class="row-actions">
+                
+                {% if f.get('rapproche') == 1 %}
+                  
+                  {% set ra = f.get('rapproche_avec') %}
+                  {% if ra %}
+                  <a href="{{ nav_url('rapprochement.rapprochement', id_ligne=ra['id_ligne']) }}"
+                     class="badge ui-status-green me-1 text-decoration-none" data-testid="flux-rapproche-avec"
+                     title="Rapproché avec le relevé{% if ra['date_fr'] %} du {{ ra['date_fr'] }}{% endif %}{% if ra['libelle'] %} · {{ ra['libelle'] }}{% endif %}{% if ra['montant'] is not none %} · {{ ra['montant']|montant_fr }}{% else %} · montant absent du relevé{% endif %}{% if ra['nb_autres'] %} · et {{ ra['nb_autres'] }} autre{{ 's' if ra['nb_autres'] > 1 }} ligne{{ 's' if ra['nb_autres'] > 1 }} du relevé{% endif %}">
+                    <i class="bi bi-lock-fill"></i> Rapproché{% if ra['date_fr'] %} · {{ ra['date_fr'] }}{% endif %}
+                  </a>
+                  {% else %}
+                  <span class="badge ui-status-green me-1" data-testid="flux-rapproche-sans-ligne" title="Ligne du relevé non retrouvée">
+                    <i class="bi bi-lock-fill"></i> Rapproché
+                  </span>
+                  {% endif %}
+                  <form method="post"
+                        action="{{ url_for('flux.flux_derapprocher', id_transaction=f['id_transaction']) }}"
+                        onsubmit="return confirm('Annuler le rapprochement bancaire de ce flux ?')"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-warning btn-action" title="Annuler le rapprochement" aria-label="Annuler le rapprochement">
+                      <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                  </form>
+                  <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-action dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Autres actions" aria-label="Autres actions">
+                      <i class="bi bi-three-dots"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      <li><button class="dropdown-item text-muted" type="button" disabled><i class="bi bi-pencil"></i>Modification verrouillée</button></li>
+                      <li><button class="dropdown-item text-muted" type="button" disabled><i class="bi bi-trash"></i>Archivage verrouillé</button></li>
+                      <li><span class="dropdown-item-text small text-muted">Annulez d'abord le rapprochement (flèche à gauche)</span></li>
+                      {% if f.get('recalage_report') %}
+                      <li>
+                        
+                        <form method="post"
+                              action="{{ url_for('flux.flux_recaler_report', id_transaction=f['id_transaction']) }}"
+                              onsubmit='return confirm({{ ("Recaler la chaîne de ce locataire (" ~ f['recalage_report']['nb'] ~ " mois à corriger) ? Aucun loyer ni aucun paiement ne change, aucun rapprochement n'est touché ; les reports, totaux appelés, soldes et statuts de tous ses mois sont recalculés.")|tojson }})'><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button type="submit" class="dropdown-item"><i class="bi bi-arrow-repeat"></i>Recaler la chaîne ({{ f['recalage_report']['nb'] }} mois)</button>
+                        </form>
+                      </li>
+                      {% endif %}
+                    </ul>
+                  </div>
+                {% else %}
+                  <a href="{{ nav_url('flux.flux_enregistrer_paiement', id_transaction=f['id_transaction'], retour_liste=url_liste_flux, **carte_params) }}"
+                     class="btn btn-outline-primary btn-action" title="Détail paiements" aria-label="Détail paiements">
+                    <i class="bi bi-cash-stack"></i>
+                  </a>
+                  
+                  {% if f.get('relancable') %}
+                  <a href="{{ nav_url('locatif.relance_apercu', id_locataire=f['id_locataire']) }}"
+                     class="btn btn-outline-warning btn-action" title="Relancer ce locataire" aria-label="Relancer ce locataire"
+                     data-testid="flux-relancer">
+                    <i class="bi bi-envelope"></i>
+                  </a>
+                  {% endif %}
+                  
+                  {% if f.get('marquage_du_jour') %}
+                  <form method="post"
+                        action="{{ url_for('flux.flux_marquer_paye', id_transaction=f['id_transaction']) }}"
+                        onsubmit="return confirm('Annuler le marquage « payé » fait aujourd’hui sur ce loyer ?')"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="geste" value="annuler">
+                    <button class="btn btn-outline-warning btn-action" title="Annuler le marquage du jour" aria-label="Annuler le marquage du jour">
+                      <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                  </form>
+                  {% elif f.get('reste_a_ce_jour') and f.get('reste_a_ce_jour') > 0 %}
+                  <form method="post"
+                        action="{{ url_for('flux.flux_marquer_paye', id_transaction=f['id_transaction']) }}"
+                        onsubmit='return confirm({{ ("Marquer payé : enregistrer le reste dû à ce jour, mois antérieurs compris (" ~ (f['reste_a_ce_jour']|montant_fr) ~ ") ?")|tojson }})'><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="montant_attendu" value="{{ f['reste_a_ce_jour'] }}">
+                    
+                    <input type="date" name="date_encaissement" required class="form-control form-control-sm"
+                           style="width:8.5em" title="Date à laquelle le loyer a été payé" aria-label="Date du paiement">
+                    
+                    <button class="btn btn-outline-success btn-action" title="Payer le reste dû à ce jour, mois antérieurs compris : {{ f['reste_a_ce_jour']|montant_fr }}" aria-label="Marquer comme payé : reste dû à ce jour, mois antérieurs compris, {{ f['reste_a_ce_jour']|montant_fr }}">
+                      <i class="bi bi-check-circle"></i>
+                    </button>
+                  </form>
+                  {% endif %}
+                  <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-action dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Autres actions" aria-label="Autres actions">
+                      <i class="bi bi-three-dots"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      {% if f.get('nb_documents') %}
+                      <li>
+                        <a class="dropdown-item" href="{{ nav_url('flux.flux_modifier', id_transaction=f['id_transaction'], retour_liste=url_liste_flux, **carte_params) }}">
+                          <i class="bi bi-paperclip"></i>Justificatifs ({{ f['nb_documents'] }})
+                        </a>
+                      </li>
+                      {% endif %}
+                      <li><a class="dropdown-item" href="{{ nav_url('flux.flux_modifier', id_transaction=f['id_transaction'], retour_liste=url_liste_flux, **carte_params) }}"><i class="bi bi-pencil"></i>Modifier</a></li>
+                      
+                      {% if f.get('abandon_reste') and not f.avant_reprise %}
+                      <li>
+                        
+                        <form method="post"
+                              action="{{ url_for('flux.flux_abandonner_reste', id_transaction=f['id_transaction']) }}"
+                              onsubmit='return confirm({{ ("Accorder une remise de " ~ (f['abandon_reste']|montant_fr) ~ " ? Le loyer appelé reste inchangé ; la remise est datée d'aujourd'hui (compte 709).")|tojson }})'><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button type="submit" class="dropdown-item"><i class="bi bi-eraser"></i>Solder par une remise ({{ f['abandon_reste']|montant_fr }})</button>
+                        </form>
+                      </li>
+                      {% endif %}
+                      {% if f.get('remise_accordee') %}
+                      <li>
+                        
+                        <form method="post"
+                              action="{{ url_for('flux.flux_annuler_remise', id_transaction=f['id_transaction']) }}"
+                              onsubmit='return confirm({{ ("Annuler la remise de " ~ (f['remise_accordee']|montant_fr) ~ " ? Le reste sera de nouveau dû.")|tojson }})'><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <input type="hidden" name="montant_attendu" value="{{ f['remise_accordee'] }}">
+                          <input type="hidden" name="date_attendue" value="{{ f['date_remise'] }}">
+                          <button type="submit" class="dropdown-item"><i class="bi bi-arrow-counterclockwise"></i>Annuler la remise ({{ f['remise_accordee']|montant_fr }})</button>
+                        </form>
+                      </li>
+                      {% endif %}
+                      {% if f.get('recalage_report') %}
+                      <li>
+                        
+                        <form method="post"
+                              action="{{ url_for('flux.flux_recaler_report', id_transaction=f['id_transaction']) }}"
+                              onsubmit='return confirm({{ ("Recaler la chaîne de ce locataire (" ~ f['recalage_report']['nb'] ~ " mois à corriger) ? Aucun loyer ni aucun paiement ne change ; les reports, totaux appelés, soldes et statuts de tous ses mois sont recalculés.")|tojson }})'><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button type="submit" class="dropdown-item"><i class="bi bi-arrow-repeat"></i>Recaler la chaîne ({{ f['recalage_report']['nb'] }} mois)</button>
+                        </form>
+                      </li>
+                      {% endif %}
+                      <li><hr class="dropdown-divider"></li>
+                      <li>
+                        <form method="post"
+                              action="{{ url_for('flux_supprimer', id_transaction=f['id_transaction']) }}"
+                              onsubmit="return confirm('Archiver ce loyer ? Il sera déplacé dans Archives (onglet Loyers annulés), d\'où vous pourrez le restaurer.')"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash"></i>Archiver</button>
+                        </form>
+                      </li>
+                    </ul>
+                  </div>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="12" class="text-center text-muted py-5">
+              <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+              <div class="fw-semibold text-dark">Aucun flux financier à afficher</div>
+              <div class="small mb-3">
+                {% if filtres_flux_actifs %}
+                  Aucun résultat ne correspond aux filtres actifs.
+                {% else %}
+                  Aucun paiement ou appel n'est encore enregistré.
+                {% endif %}
+              </div>
+              {% if filtres_flux_actifs %}
+              <a href="{{ url_for('flux_liste', **(dict(carte_params, **vc02_filtres_fixes) if carte_interne else carte_params)) }}" class="btn btn-outline-secondary btn-sm me-2" data-reset-filters>
+                <i class="bi bi-x-lg me-1"></i>Réinitialiser les filtres
+              </a>
+              {% endif %}
+              {% if nb_total == 0 %}
+              <a href="{{ nav_url('flux.flux_ajouter', id_locataire=filtre_loc, **carte_params) }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Enregistrer un paiement
+              </a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+
+          
+          {% if flux %}
+          
+          <tr class="table-secondary fw-semibold" data-testid="flux-total-page">
+            <td colspan="4" class="text-end small text-muted">
+              Total page ({{ flux|length }} / {{ nb_total }} lignes{% if synthese.avant_reprise %}, dont {{ synthese.avant_reprise.nb }} avant reprise{% endif %})
+            </td>
+            <td class="text-end text-nowrap" data-testid="flux-total-appele">{{ totaux_page.appele|montant_fr }}</td>
+            <td class="text-end text-nowrap" data-testid="flux-total-encaisse">{{ totaux_page.encaisse|montant_fr }}</td>
+            <td class="text-end text-nowrap fw-semibold" data-testid="flux-total-reste">
+              <span class="{{ 'text-danger' if totaux_page.reste > 0 else 'text-success' }}">{{ totaux_page.reste|montant_fr }}</span>
+            </td>
+            <td colspan="5"></td>
+          </tr>
+          {% if totaux_page.avant_reprise %}
+          <tr class="table-light small text-muted" data-testid="flux-total-page-dont-avant-reprise">
+            <td colspan="12" class="text-end">{{ dont_avant_reprise(totaux_page.avant_reprise) }}</td>
+          </tr>
+          {% endif %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% with endpoint='flux_liste', args={
+      'societe': filtre_societe, 'bien': filtre_bien,
+      'locataire': filtre_loc, 'statut': filtre_statut,
+      'mois_debut': filtre_mois_debut, 'mois_fin': filtre_mois_fin,
+      'avant_reprise': filtre_avant_reprise,
+      'tri': tri, 'ordre': ordre
+  } %}
+    {% include '_pagination.html' %}
+  {% endwith %}
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+// ── Filtrage des biens selon la société sélectionnée ─────────────────────
+(function () {
+  const selSoc  = document.getElementById('flux_societe');
+  const selBien = document.getElementById('flux_bien');
+  if (!selSoc || !selBien) return;
+
+  function filtrerBiens() {
+    const soc = selSoc.value;
+    Array.from(selBien.options).forEach(function (opt) {
+      if (!opt.value) return;  // garder "Tous"
+      opt.hidden = soc && opt.dataset.societe !== soc;
+    });
+    // Si le bien sélectionné n'appartient plus à la société → reset
+    const selected = selBien.options[selBien.selectedIndex];
+    if (selected && selected.value && soc && selected.dataset.societe !== soc) {
+      selBien.value = '';
+    }
+  }
+
+  selSoc.addEventListener('change', filtrerBiens);
+  filtrerBiens();  // appliquer au chargement
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,189 @@
+{% extends 'base.html' %}
+{% block title %}Historique — {{ bien['adresse_complete'] }}{% endblock %}
+{% block page_title %}Historique des locataires{% endblock %}
+{% block content %}
+
+<div class="mb-3 d-flex align-items-center gap-2">
+  <a href="{{ url_for('biens_liste') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Retour aux biens
+  </a>
+  <a href="{{ url_for('biens.bien_reprise_direct', id_bien=bien['id_bien']) }}" class="btn btn-sm btn-outline-primary">
+    <i class="bi bi-signpost-split me-1"></i>Reprise en direct
+  </a>
+  <h5 class="mb-0 ms-2">
+    <i class="bi bi-building me-1 text-primary"></i>
+    {{ bien['adresse_complete'] }}
+    <span class="badge bg-secondary ms-1">{{ bien['type_lot'] }}</span>
+  </h5>
+</div>
+
+{% if bien.get('gestion_deleguee') %}
+<div class="card mb-3 border-primary">
+  <div class="card-header bg-primary bg-opacity-10 text-primary d-flex align-items-center gap-2">
+    <i class="bi bi-building-gear"></i>
+    <strong>Gestion déléguée</strong>
+    {% if bien.get('gestionnaire_type_mandat') %}
+    <span class="badge bg-primary ms-2">{{ bien['gestionnaire_type_mandat'] }}</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="text-muted small">Gestionnaire / Exploitant</div>
+        <div class="fw-bold">{{ bien['gestionnaire_nom'] }}</div>
+        {% if bien.get('gestionnaire_siret') %}
+        <small class="text-muted">SIRET : {{ bien['gestionnaire_siret'] }}</small>
+        {% endif %}
+      </div>
+      <div class="col-md-4">
+        <div class="text-muted small">Période du mandat</div>
+        <div>
+          {% if bien.get('gestionnaire_date_debut') %}{{ bien['gestionnaire_date_debut'] }}{% endif %}
+          {% if bien.get('gestionnaire_date_fin') %} → {{ bien['gestionnaire_date_fin'] }}{% endif %}
+          {% if not bien.get('gestionnaire_date_debut') and not bien.get('gestionnaire_date_fin') %}Non renseignée{% endif %}
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="text-muted small">Commission</div>
+        <div>{{ '%.1f'|format(bien['gestionnaire_commission_pct']) }} %</div>
+      </div>
+      <div class="col-md-2">
+        <div class="text-muted small">Loyer garanti</div>
+        <div class="fw-semibold text-success">{{ bien['gestionnaire_loyer_garanti']|montant_fr }}</div>
+      </div>
+    </div>
+    {% if bien.get('gestionnaire_adresse') or bien.get('gestionnaire_telephone') or bien.get('gestionnaire_email') %}
+    <div class="row g-3 mt-2">
+      {% if bien.get('gestionnaire_adresse') %}
+      <div class="col-md-4"><small class="text-muted">Adresse :</small> {{ bien['gestionnaire_adresse'] }}</div>
+      {% endif %}
+      {% if bien.get('gestionnaire_telephone') %}
+      <div class="col-md-3"><small class="text-muted">Tél :</small> {{ bien['gestionnaire_telephone'] }}</div>
+      {% endif %}
+      {% if bien.get('gestionnaire_email') %}
+      <div class="col-md-3"><small class="text-muted">Email :</small> {{ bien['gestionnaire_email'] }}</div>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if bien.get('gestionnaire_notes') %}
+    <div class="mt-2"><small class="text-muted">Notes :</small> {{ bien['gestionnaire_notes'] }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if historique %}
+<div class="card">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-clock-history text-primary"></i>
+    <strong>{{ historique|length }} locataire(s) enregistré(s) sur ce bien</strong>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Locataire</th>
+          <th>Entrée</th>
+          <th>Sortie / Expiration</th>
+          <th>Durée</th>
+          <th>Loyer HC</th>
+          <th>Dépôt de garantie</th>
+          <th>Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in historique %}
+        <tr class="{% if l['statut_locataire']=='Actif' %}table-success{% endif %}">
+          <td>
+            <strong>{{ l['identite_complete'] }}</strong>
+            {% if l['statut_locataire']=='Actif' %}
+              <span class="badge bg-success ms-1">En cours</span>
+            {% endif %}
+            {% if l['email_contact'] %}
+              <br><small class="text-muted">{{ l['email_contact'] }}</small>
+            {% endif %}
+          </td>
+          <td>{{ l['date_entree_bail'] or '—' }}</td>
+          <td>{{ l['date_expiration_bail'] or '—' }}</td>
+          <td>
+            {% if l['date_entree_bail'] and l['date_expiration_bail'] %}
+              <small class="text-muted">
+                {{ l['date_entree_bail'] }} → {{ l['date_expiration_bail'] }}
+              </small>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>{{ (l['loyer_hc_bail'] or 0)|montant_fr }}</td>
+          <td>{{ (l['depot_garantie'] or 0)|montant_fr }}</td>
+          <td>
+            <span class="badge {% if l['statut_locataire']=='Actif' %}bg-success{% else %}bg-secondary{% endif %}">
+              {{ l['statut_locataire'] or 'Inactif' }}
+            </span>
+          </td>
+          <td class="d-flex gap-1 flex-wrap">
+            <a href="{{ url_for('locataires_modifier', id_locataire=l['id_locataire']) }}"
+               class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <a href="{{ url_for('flux_liste') }}?locataire={{ l['id_locataire'] }}"
+               class="btn btn-sm btn-outline-secondary" title="Loyers &amp; paiements">
+              <i class="bi bi-cash-stack"></i>
+            </a>
+            {% if l['statut_locataire'] == 'Sorti' %}
+            <a href="{{ url_for('dg_restitution', id_locataire=l['id_locataire']) }}"
+               class="btn btn-sm btn-outline-warning" title="Restitution DG">
+              <i class="bi bi-shield-check"></i>
+            </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<div class="row mt-3">
+  <div class="col-md-4">
+    <div class="card border-0 bg-light">
+      <div class="card-body text-center py-2">
+        <div class="text-muted small">Surface</div>
+        <div class="fw-bold">{{ bien['surface_m2'] or '—' }} m²</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 bg-light">
+      <div class="card-body text-center py-2">
+        <div class="text-muted small">Loyer base actuel</div>
+        <div class="fw-bold">{{ (bien['loyer_hc_base'] or 0)|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 bg-light">
+      <div class="card-body text-center py-2">
+        <div class="text-muted small">Régime</div>
+        <div class="fw-bold">{{ bien['regime_location'] or '—' }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-person-x display-4 d-block mb-2"></i>
+    Aucun locataire enregistré pour ce bien.
+    <br>
+    <a href="{{ url_for('locataires_ajouter') }}?bien={{ bien['id_bien'] }}"
+       class="btn btn-primary btn-sm mt-3">
+      <i class="bi bi-plus-circle me-1"></i>Ajouter un locataire
+    </a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

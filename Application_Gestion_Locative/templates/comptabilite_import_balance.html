@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}Importer une balance{% endblock %}
+{% block page_title %}Importer une balance ou un FEC{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('comptabilite_import.balances_liste') }}" class="text-decoration-none">Balance</a></li>
+<li class="breadcrumb-item active" aria-current="page">Importer</li>
+{% endblock %}
+{% block content %}
+<div style="max-width:760px" data-testid="import-balance">
+  {% if erreur %}
+  <div class="alert alert-danger" role="alert" data-testid="import-balance-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}</div>
+  {% endif %}
+  {% if information %}
+  <div class="alert alert-info" role="status" data-testid="import-balance-information"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ information }}</div>
+  {% endif %}
+
+  {% if not champs.id_societe %}
+  <form method="get" action="{{ url_for('comptabilite_import.import_balance') }}" class="card card-body mb-3">
+    <label class="form-label" for="choix-societe">Pour quelle entité ?</label>
+    <div class="d-flex gap-2">
+      <select name="id_societe" id="choix-societe" class="form-select" required>
+        <option value="">Choisir…</option>
+        {% for s in societes %}<option value="{{ s.id_societe }}">{{ s.nom_societe }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Continuer</button>
+    </div>
+  </form>
+  {% else %}
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('comptabilite_import.import_balance') }}" class="card card-body mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="etape" value="apercu">
+    <div class="mb-3">
+      <label class="form-label" for="champ-societe">Entité</label>
+      <select name="id_societe" id="champ-societe" class="form-select" required data-testid="champ-societe"
+              onchange="window.location.href='{{ url_for('comptabilite_import.import_balance') }}?id_societe=' + encodeURIComponent(this.value) + '&amp;nature=' + encodeURIComponent((document.querySelector('input[name=nature]:checked') || {}).value || 'cloture')">
+        {% for s in societes %}<option value="{{ s.id_societe }}"{% if s.id_societe == champs.id_societe %} selected{% endif %}>{{ s.nom_societe }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="champ-exercice">Exercice</label>
+      <select name="id_exercice" id="champ-exercice" class="form-select" required>
+        <option value="">Choisir…</option>
+        {% for e in exercices %}<option value="{{ e.id_exercice }}"{% if e.id_exercice == champs.id_exercice %} selected{% endif %}>du {{ e.date_debut[8:10] }}/{{ e.date_debut[5:7] }}/{{ e.date_debut[:4] }} au {{ e.date_fin[8:10] }}/{{ e.date_fin[5:7] }}/{{ e.date_fin[:4] }}</option>{% endfor %}
+      </select>
+      {% if not exercices %}<div class="form-text text-warning">Aucun exercice pour cette entité : créez-le d'abord dans « Comptes et exercices ».</div>{% endif %}
+    </div>
+    <div class="mb-3">
+      <span class="form-label d-block">Ce fichier est</span>
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="nature" id="nature-cloture" value="cloture"{% if champs.nature != 'ouverture' %} checked{% endif %}>
+        <label class="form-check-label" for="nature-cloture">la balance de clôture</label>
+      </div>
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="nature" id="nature-ouverture" value="ouverture"{% if champs.nature == 'ouverture' %} checked{% endif %}>
+        <label class="form-check-label" for="nature-ouverture">le bilan d'ouverture</label>
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="champ-fichier">Fichier</label>
+      <input type="file" class="form-control" name="fichier" id="champ-fichier" accept=".txt,.csv,.tsv" required>
+      <div class="form-text">FEC (tabulation ou barre verticale) ou balance CSV (Compte, Libellé, Débit, Crédit). {{ taille_max_mo }} Mo au plus. Rien n'est enregistré avant votre accord.</div>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Vérifier le fichier</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('comptabilite_import.saisie_balance', id_societe=champs.id_societe, id_exercice=champs.id_exercice, nature=champs.nature) }}">Saisir sans fichier</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

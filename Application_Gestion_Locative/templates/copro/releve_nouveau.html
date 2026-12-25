@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import champ, case_identique with context %}
+{% block title %}Saisir un relevé — lot {{ lot.numero_lot }} — {{ copro.nom }}{% endblock %}
+{% block page_title %}Saisir un relevé de compte — lot {{ lot.numero_lot }}{% endblock %}
+{% block breadcrumb %}<nav aria-label="Retour" class="mb-3 small" data-testid="retour-controle"><a href="{{ retour }}" class="text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour au contrôle du lot</a></nav>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% include 'copro/_documents.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+{% if notices %}
+  {% if notices.refus %}
+  <div class="alert alert-warning" role="alert" data-testid="document-refus">{{ notices.refus }}</div>
+  {% endif %}
+  {% if notices.existant %}
+  <div class="alert alert-info" role="status" data-testid="releve-existant">Ce document est déjà la pièce du relevé du {{ notices.existant.date_arrete|copro_date }}. <a href="{{ url_for('copro.voir_releve', id_releve=notices.existant.id_releve) }}" data-testid="lien-voir-controle">Voir le contrôle</a></div>
+  {% endif %}
+  {% for m in notices.messages %}
+  <div class="alert alert-info py-2" role="status" data-testid="document-message">{{ m }}</div>
+  {% endfor %}
+{% endif %}
+<form method="post" action="{{ url_for('copro.releve_nouveau', id_lot=lot.id_lot) }}" class="row g-2 align-items-end" data-testid="form-releve-nouveau">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for nom, libelle, genre in specs['releve'] %}
+    {{ champ('releve', nom, libelle, genre, valeurs.get(nom, ''), 'sy-releve') }}
+  {% endfor %}
+  {% if saisie_identique == 'releve' %}{{ case_identique('sy-releve') }}{% endif %}
+  <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit">Enregistrer le relevé</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,245 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Compte-rendu du seul import identifié'} %}
+{% block title %}Compte-rendu d'import{% endblock %}
+{% block page_title %}Compte-rendu d'import{% endblock %}
+{% block content %}
+
+
+
+{% set type_import = rapport.get('type_import', '') %}
+{% set libelle_type = 'Import Excel' if type_import == 'excel' else ('Import AceMoney' if type_import == 'acemoney' else 'Import') %}
+{% set stats = rapport.get('stats_detail', {}) %}
+{% set reclassements = rapport.get('reclassements', []) %}
+{% set details_excel = rapport.get('details_excel', {}) %}
+
+{% set ex = namespace(refusees=0, inchangees=0) %}
+{% if type_import == 'excel' %}
+  {% for k, v in stats.items() %}
+    {% if k.endswith('_refusees') %}{% set ex.refusees = ex.refusees + v %}{% endif %}
+    {% if k.endswith('_inchangees') %}{% set ex.inchangees = ex.inchangees + v %}{% endif %}
+  {% endfor %}
+{% endif %}
+
+<div class="alert alert-light border d-flex align-items-center justify-content-between mb-3">
+  <div>
+    <i class="bi bi-cloud-upload me-2 text-primary"></i>
+    {{ libelle_type }} du <strong>{{ rapport.get('date_import', '') }}</strong>
+    {% if rapport.get('id_societe') %} — <strong>{{ rapport.get('id_societe') }}</strong>{% endif %}
+  </div>
+  <a href="{{ nav_url('dashboard.import_excel') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Retour aux imports
+  </a>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-6">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-success">{{ rapport.get('nb_importees', 0) }}</div>
+        <div class="text-muted small">{{ 'ligne(s) écrite(s)' if type_import == 'excel' else 'enregistrement(s) importé(s)' }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-secondary">{{ rapport.get('nb_doublons', 0) }}</div>
+        <div class="text-muted small">{{ 'ligne(s) déjà présente(s), ignorée(s)' if type_import == 'excel' else 'doublon(s) ignoré(s)' }}</div>
+      </div>
+    </div>
+  </div>
+  {% if type_import == 'excel' %}
+  <div class="col-md-3 col-6">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-secondary">{{ ex.inchangees }}</div>
+        <div class="text-muted small">ligne(s) inchangée(s)</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-danger">{{ ex.refusees }}</div>
+        <div class="text-muted small">ligne(s) refusée(s)</div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-md-3 col-6">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-warning">{{ rapport.get('nb_rejets', 0) }}</div>
+        <div class="text-muted small">ligne(s) rejetée(s)</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="card h-100 border-0 shadow-sm">
+      <div class="card-body text-center">
+        <div class="fs-2 fw-bold text-danger">{{ rapport.get('nb_erreurs', 0) }}</div>
+        <div class="text-muted small">erreur(s) technique(s)</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if type_import == 'excel' and stats %}
+<div class="card mb-4">
+  <div class="card-header">
+    <i class="bi bi-file-earmark-excel me-2 text-success"></i>
+    <strong>Détail par feuille</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm table-bordered mb-0">
+        <thead class="table-light">
+          <tr><th>Feuille</th><th class="text-end">Écrite(s)</th><th class="text-end">Créée(s)</th>
+              <th class="text-end">Modifiée(s)</th><th class="text-end">Inchangée(s)</th>
+              <th class="text-end">Déjà présente(s)</th><th class="text-end">Refusée(s)</th></tr>
+        </thead>
+        <tbody>
+          {% for cle, label in [('societes','Sociétés'),('biens','Biens'),('locataires','Locataires')] %}
+          {% if stats.get(cle) is not none %}
+          <tr>
+            <td>{{ label }}</td>
+            <td class="text-end">{{ stats.get(cle, 0) }}</td>
+            <td class="text-end">{{ stats.get(cle ~ '_a_creer', 0) }}</td>
+            <td class="text-end">{{ stats.get(cle ~ '_a_modifier', 0) }}</td>
+            <td class="text-end">{{ stats.get(cle ~ '_inchangees', 0) }}</td>
+            <td class="text-end">{{ stats.get(cle ~ '_deja_presentes', 0) }}</td>
+            <td class="text-end">{{ stats.get(cle ~ '_refusees', 0) }}</td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if type_import == 'excel' %}
+{% if details_excel.get('feuilles_non_importees') %}
+<div class="alert alert-info small mb-4" data-testid="import-rapport-feuilles-non-importees">
+  {% for cle, motif in details_excel.get('feuilles_non_importees').items() %}
+  <div>{{ motif }}{% if cle == 'flux' %} <a href="{{ url_for('flux.flux_liste') }}">Ouvrir « Loyers &amp; paiements »</a>{% endif %}</div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if details_excel.get('chaines_recalees') %}
+<div class="alert alert-light border small mb-4" data-testid="import-rapport-chaines-recalees">
+  <strong>Chaînes de loyers recalées ({{ stats.get('locataires_chaines_recalees', 0) }} locataire(s)) :</strong>
+  {% for feuille, lignes in details_excel.get('chaines_recalees').items() %}
+  <ul class="small mb-0">{% for m in lignes %}<li>{{ m }}</li>{% endfor %}</ul>
+  {% endfor %}
+</div>
+{% endif %}
+{% if details_excel.get('colonnes_ignorees') %}
+<div class="alert alert-secondary small mb-4" data-testid="import-rapport-colonnes-ignorees">
+  <strong>Colonnes ignorées :</strong>
+  {% for feuille, cols in details_excel.get('colonnes_ignorees').items() %}
+  <div class="mt-1"><em>Feuille {{ feuille }} :</em> {{ cols | join(' ; ') }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if details_excel.get('modifications') %}
+<div class="card mb-4">
+  <div class="card-header"><strong>Lignes modifiées (avant → après)</strong></div>
+  <div class="card-body">
+    {% for feuille, lignes in details_excel.get('modifications').items() %}
+    <div class="small"><em>Feuille {{ feuille }} :</em></div>
+    <ul class="small" data-testid="import-rapport-modifications">
+      {% for m in lignes %}<li>{{ m }}</li>{% endfor %}
+    </ul>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% if details_excel.get('deja_presentes') %}
+<details class="small mb-4" data-testid="import-rapport-deja-presentes">
+  <summary>Lignes déjà présentes, ignorées</summary>
+  {% for feuille, lignes in details_excel.get('deja_presentes').items() %}
+  <div class="mt-1"><em>Feuille {{ feuille }} :</em>
+    <ul class="small mb-0">{% for m in lignes %}<li>{{ m }}</li>{% endfor %}</ul>
+  </div>
+  {% endfor %}
+</details>
+{% endif %}
+{% endif %}
+
+{% if type_import == 'acemoney' and stats %}
+<div class="card mb-4">
+  <div class="card-header">
+    <i class="bi bi-wallet2 me-2 text-primary"></i>
+    <strong>Détail AceMoney</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm table-bordered mb-0">
+        <thead class="table-light">
+          <tr><th>Catégorie</th><th class="text-end">Nombre</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Lignes de relevé bancaire créées</td><td class="text-end">{{ stats.get('releve', 0) }}</td></tr>
+          <tr><td>Dépenses créées automatiquement</td><td class="text-end">{{ stats.get('depenses', 0) }}</td></tr>
+          <tr><td>Lignes ignorées (doublons / virements / sans date ou montant)</td><td class="text-end">{{ stats.get('ignores', 0) }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if reclassements %}
+<div class="card mb-4">
+  <div class="card-header">
+    <i class="bi bi-arrow-left-right me-2 text-warning"></i>
+    <strong>Reclassements de catégories effectués</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm table-bordered mb-0">
+        <thead class="table-light">
+          <tr><th>Catégorie source (AceMoney)</th><th>Catégorie appliquée</th></tr>
+        </thead>
+        <tbody>
+          {% for r in reclassements %}
+          <tr>
+            <td>{{ r.categorie_source }}</td>
+            <td>{{ r.categorie_cible }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+{% if rapport.get('erreurs') %}
+<div class="card mb-4 border-danger">
+  <div class="card-header bg-danger-subtle">
+    <i class="bi bi-exclamation-triangle me-2 text-danger"></i>
+    <strong>{{ 'Lignes refusées' if type_import == 'excel' else 'Liste complète des erreurs' }} ({{ rapport.get('erreurs')|length }})</strong>
+  </div>
+  <div class="card-body">
+    <ul class="small mb-0" data-testid="import-rapport-erreurs-completes">
+      {% for e in rapport.get('erreurs') %}
+      <li>{{ e }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+{% if not rapport.get('nb_importees') and not rapport.get('nb_erreurs') and not rapport.get('nb_rejets') %}
+<div class="alert alert-info">
+  Aucune ligne importée, aucune erreur, aucun rejet pour cet import.
+</div>
+{% endif %}
+
+{% endblock %}

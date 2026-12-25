@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+{% block title %}Biens{% endblock %}
+{% block page_title %}Biens immobiliers{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active">Biens immobiliers</li>
+{% endblock %}
+{% block content %}
+<style>.biens-type{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}.biens-vignette{object-fit:cover;flex-shrink:0;border-radius:4px;margin:-6px 0}
+/* Écran étroit et papier : la vignette au-dessus du type, sinon elle pousse les boutons (ou « Loyer HC ») hors de la page. */
+@media print,(max-width:1439.98px){.biens-type{flex-direction:column;align-items:flex-start;gap:2px}.biens-vignette{margin:0}}</style>
+{% include '_bandeau_a_faire.html' %}
+
+{% if carte_interne %}<details class="fiche-section"><summary>Filtres, recherche et indicateurs</summary>{% endif %}
+
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <form method="get" action="{{ url_for('biens_liste') }}" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-md-4">
+        <label class="form-label form-label-sm mb-1 fw-semibold" for="ui-societe"><i class="bi bi-building me-1"></i>Société</label>
+        <select id="ui-societe" name="societe" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+        <a href="{{ url_for('biens_liste') }}" class="btn btn-outline-secondary btn-sm btn-icon-only" data-reset-filters title="Réinitialiser"><i class="bi bi-x-lg"></i></a>
+      </div>
+      <div class="col-12 col-md-auto ms-md-auto ui-primary-actions">
+        <a href="{{ url_for('biens_ajouter') if carte_interne else nav_url('biens.biens_ajouter', id_societe=filtre_societe or '') }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter un bien
+        </a>
+      </div>
+    </form>
+    {% set filtre_biens = namespace(societe='') %}
+    {% for s in societes %}
+      {% if filtre_societe == s.id_societe %}
+        {% set filtre_biens.societe = s.nom_societe %}
+      {% endif %}
+    {% endfor %}
+    <div class="ui-filter-summary" data-testid="biens-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtre_societe %}
+        <span class="ui-filter-pill">Société : {{ filtre_biens.societe or filtre_societe }}</span>
+        <a href="{{ url_for('biens_liste') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Tous les biens</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3" data-ux-section="secondary-kpi">
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-houses me-1"></i>Total biens</div>
+        
+        <div class="fs-4 fw-bold">{{ nb_total }}</div>
+        {% if nb_famille|default(0) %}<div class="text-muted small" data-testid="biens-famille">dont {{ nb_famille }} occupé{{ 's' if nb_famille > 1 }} par un membre de la famille</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-person-check me-1"></i>Loués</div>
+        <div class="fs-4 fw-bold text-success">{{ nb_loues }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-door-open me-1"></i>Disponibles</div>
+        <div class="fs-4 fw-bold text-info">{{ nb_dispo }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-cash me-1"></i>Loyer total</div>
+        <div class="fs-5 fw-bold text-primary">{{ loyer_total|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% with endpoint='biens_liste', args={'q': recherche} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+{% if carte_interne %}</details>{% endif %}
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="biens-table-responsive">
+    <table class="table table-hover mb-0 sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">ID Bien</th>
+          <th data-col="1">Société</th>
+          <th data-col="2">Adresse</th>
+          <th data-col="3">Type</th>
+          <th data-col="4">Régime</th>
+          <th data-col="5">Surface</th>
+          <th data-col="6">Loyer HC</th>
+          <th data-col="7">Charges</th>
+          <th data-col="8">Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for b in biens %}
+        <tr>
+          <td><code>{{ b['id_bien'] }}</code></td>
+          <td>{{ b['nom_societe'] or b['id_societe'] }}</td>
+          <td title="{{ b['adresse_complete'] }}">{{ b['adresse_complete']|truncate(40) if b['adresse_complete'] else '—' }}</td>
+          <td>{% if b.get('photo') or b['illustration'] %}<span class="biens-type"><img class="biens-vignette" src="{% if b.get('photo') %}{{ url_miniature(b['photo']) }}{% else %}{{ url_for('static', filename='img/biens/' ~ b['illustration']) }}{% endif %}" alt="" width="44" height="33" loading="lazy">{{ b['type_lot'] }}</span>{% else %}{{ b['type_lot'] }}{% endif %}</td>
+          <td><span class="badge bg-light text-dark border">{{ b['regime_location'] }}</span></td>
+          <td class="ui-amount" data-val="{{ b['surface_m2'] or 0 }}">{{ b['surface_m2'] }} m²</td>
+          <td class="fw-semibold ui-amount" data-val="{{ b['loyer_hc_base'] or 0 }}">{{ b['loyer_hc_base']|montant_fr }}</td>
+          <td class="ui-amount" data-val="{{ b['charges_base'] or 0 }}">{{ b['charges_base']|montant_fr }}</td>
+          <td>
+            <span class="badge {% if b['statut_bien']=='Loué' %}ui-status-green{% elif b['statut_bien']=='Disponible' %}ui-status-gray{% else %}ui-status-gray{% endif %}">
+              {{ b['statut_bien'] }}
+            </span>
+            {% if b.get('reserve_pilotage') == 'cycle_locatif_non_prouve' %}
+            
+            <br><span class="badge bg-warning text-dark mt-1"
+                      title="Patrimoine et documents validés ; loyers, baux et flux non repris dans l'application.">
+              <i class="bi bi-exclamation-triangle me-1"></i>Suivi des loyers non encore vérifié
+            </span>
+            {% endif %}
+            {% if b.get('gestion_deleguee') %}
+            <br><span class="badge bg-primary bg-opacity-25 text-primary border border-primary mt-1"
+                      title="Gestion déléguée : suivre versement gestionnaire, CRG et quittances importées.">
+              <i class="bi bi-building-gear me-1"></i>Délégué
+            </span>
+              {% if b.get('gestionnaire_nom') %}
+                <span class="d-block small text-muted mt-1" title="{{ b.get('gestionnaire_nom') }}">Gestionnaire : {{ b.get('gestionnaire_nom')|truncate(20) }}</span>
+              {% endif %}
+            {% else %}
+            <br><span class="badge bg-light text-dark border mt-1"
+                      title="Gestion directe : suivre loyer locataire, encaissements, relances et quittances générées à la demande.">
+              <i class="bi bi-person-check me-1"></i>Direct
+            </span>
+            {% endif %}
+            {% if b.get('mode_suivi_badge') %}
+              {% set _badge = b.get('mode_suivi_badge') %}
+              {% set mode_suivi_badge_mode = _badge.mode %}
+              {% set mode_suivi_badge_label = _badge.label %}
+              {% set mode_suivi_badge_source = _badge.source %}
+              {% set mode_suivi_badge_title = _badge.title %}
+              {% set mode_suivi_badge_testid = 'bien-mode-suivi-badge' %}
+              {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center mt-1 fw-normal' %}
+              <br>{% include '_mode_suivi_badge.html' %}
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if carte_interne %}<a href="{{ url_for('biens_modifier', id_bien=b['id_bien'], vue_fiche='lecture') }}" class="btn btn-outline-primary btn-sm">Ouvrir la fiche</a>{% endif %}
+            <div class="row-actions">
+              <a href="{{ url_for('biens_modifier', id_bien=b['id_bien']) if carte_interne else nav_url('biens.biens_modifier', id_bien=b['id_bien']) }}" class="btn btn-outline-primary btn-action" title="Modifier" aria-label="Modifier"><i class="bi bi-pencil"></i></a>
+              <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-action dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Autres actions" aria-label="Autres actions">
+                  <i class="bi bi-three-dots"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <li><a class="dropdown-item" href="{{ url_for('bien_historique', id_bien=b['id_bien']) }}"><i class="bi bi-clock-history"></i>Historique locataires</a></li>
+                  {% if b['nb_photos'] %}
+                  <li>
+                    <a class="dropdown-item" href="{{ url_for('biens.bien_photos', id_bien=b['id_bien']) }}">
+                      <i class="bi bi-images"></i>Photos ({{ b['nb_photos'] }})
+                    </a>
+                  </li>
+                  {% endif %}
+                  <li><hr class="dropdown-divider"></li>
+                  {% if b.get('nb_locataires_actifs', 0) > 0 %}
+                  <li>
+                    <button class="dropdown-item text-muted" type="button" disabled title="Impossible : {{ b['nb_locataires_actifs'] }} locataire(s) actif(s) rattaché(s)">
+                      <i class="bi bi-lock"></i>Archivage bloqué
+                    </button>
+                  </li>
+                  {% else %}
+                  <li>
+                    {% set carte_cle = 'biens_liste:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (b.id_bien) %}
+<form method="post" action="{{ url_for('biens_supprimer', id_bien=b['id_bien']) }}" onsubmit="return confirm('Archiver cet élément ? Il sera déplacé dans les archives et pourra être restauré.')" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash"></i>Archiver</button>
+                    </form>
+                  </li>
+                  {% endif %}
+                </ul>
+              </div>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="10" class="text-center text-muted py-4">
+          <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+          Aucun bien enregistré
+          {% if filtre_societe %}
+          — <a href="{{ url_for('biens_liste') }}">Effacer le filtre</a>
+          {% endif %}
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% with endpoint='biens_liste', args={'q': recherche} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+
+{% endblock %}

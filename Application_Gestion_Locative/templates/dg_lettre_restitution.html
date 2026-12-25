@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Lettre_Restitution_DG_{{ loc['identite_complete']|default('') }}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:11pt; color:#1a1a1a; background:#fff; padding:2cm; line-height:1.4; }
+    .header-bailleur { margin-bottom:1em; }
+    .header-bailleur .nom { font-weight:700; font-size:1.1em; }
+    .destinataire { text-align:right; margin-bottom:1em; }
+    .destinataire .nom { font-weight:700; }
+    .objet { margin:1em 0; padding:.5em 1em; background:#f4f6f9; border-left:4px solid #1a2035; }
+    .objet strong { text-transform:uppercase; letter-spacing:.05em; }
+    .corps { margin-top:1em; }
+    .corps p { margin-bottom:.5em; text-align:justify; }
+    .decompte { margin:.8em 0; line-height:1.2; }
+    .decompte table { width:100%; border-collapse:collapse; }
+    .decompte th { background:#f4f6f9; padding:.3em .6em; text-align:left; font-size:.9em; }
+    .decompte td { padding:.3em .6em; border-bottom:1px solid #eee; }
+    .decompte .total td { font-weight:700; background:#1a2035; color:#fff; }
+    .decompte .montant { width:30%; text-align:right; font-family:monospace; }
+    .mention-legale { margin-top:1em; padding:.5em 1em; background:#fff3cd; border:1px solid #ffc107; border-radius:4px; font-size:.85em; }
+    .signature { margin-top:1em; }
+    .signature .lieu-date { padding-top:.5em; text-align:right; margin-bottom:.5em; -pdf-keep-with-next:true; }
+    .signature table { width:100%; border-collapse:collapse; }
+    .signature td { width:45%; font-size:.85em; color:#888; }
+    .signature .nom { margin-bottom:1.3cm; }
+    .signature .trait { border-top:1px solid #ccc; padding-top:.3em; }
+    .pied { margin-top:1em; border-top:1px solid #ddd; padding-top:.5em; text-align:center; font-size:.75em; color:#888; }
+    .no-print { text-align:center; margin-bottom:1.5em; }
+    @media print { body { padding:0; } .no-print { display:none; } @page { margin:1.5cm; } }
+  </style>
+</head>
+<body>
+
+{% if not mode_pdf is defined or not mode_pdf %}
+<div class="no-print">
+  <a href="{{ url_for('dg_lettre_restitution_pdf', id_locataire=loc['id_locataire'], retenue_choisie=request.args.get('retenue_choisie')) }}"
+     style="padding:.5em 1.5em;background:#dc3545;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>
+  <button onclick="window.print()"
+          style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>
+  <a href="{{ url_for('dg_restitution', id_locataire=loc['id_locataire']) }}"
+     style="padding:.5em 1.5em;margin-left:1em;border:1px solid #ddd;border-radius:6px;cursor:pointer;text-decoration:none;color:#333;display:inline-block;">
+    Retour au formulaire
+  </a>
+</div>
+{% endif %}
+
+
+<div class="header-bailleur">
+  {% if societe %}
+    <div class="nom">{{ societe['nom_societe'] or societe.get('raison_sociale', '') }}</div>
+    {% if societe.get('representant_legal') %}
+      <div>Représentée par {{ societe['representant_legal'] }}</div>
+    {% endif %}
+    {% if societe.get('adresse_siege') %}
+      <div>{{ societe['adresse_siege'] }}</div>
+    {% endif %}
+  {% else %}
+    <div class="nom">[Nom du bailleur]</div>
+    <div>[Adresse du bailleur]</div>
+  {% endif %}
+</div>
+
+
+<div class="destinataire">
+  <div class="nom">{{ loc['identite_complete'] }}</div>
+  {% if loc['email_contact'] %}
+    <div>{{ loc['email_contact'] }}</div>
+  {% endif %}
+  {% if loc.get('adresse_contact') %}
+    <div>{{ loc['adresse_contact'] }}</div>
+  {% endif %}
+</div>
+
+
+<div class="objet">
+  <strong>Objet :</strong> Restitution de votre dépôt de garantie<br>
+  Bail du {{ loc['date_entree_bail']|date_quittance or '—' }} au {{ loc['date_expiration_bail']|date_quittance or '—' }}<br>
+  Bien situé au {{ loc['adresse_complete'] or '—' }}
+</div>
+
+
+<div class="corps">
+  <p>
+    Madame, Monsieur {{ loc['identite_complete'] }},
+  </p>
+  <p>
+    {% if loi_89 %}Conformément à l'article 22 de la loi n° 89-462 du 6 juillet 1989 modifiée,
+    je{% else %}Je{% endif %} procède à la restitution de votre dépôt de garantie selon le décompte ci-dessous :
+  </p>
+</div>
+
+
+<div class="decompte">
+  <table>
+    <thead>
+      <tr>
+        <th>Poste</th>
+        <th class="montant">Montant</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if rest %}
+        <tr>
+          <td>Dépôt de garantie versé à l'entrée</td>
+          <td class="montant">{{ (rest['montant_dg'] or rest.get('depot_initial', 0) or 0)|montant_fr }}</td>
+        </tr>
+        
+        {% for libelle, centimes, _ in retenues if centimes is not none %}
+        <tr>
+          <td style="padding-left:2em;color:#dc3545">— {{ libelle }}</td>
+          <td class="montant" style="color:#dc3545">- {{ centimes|montant_fr }}</td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td>Dépôt de garantie versé à l'entrée</td>
+          <td class="montant">{{ (loc['depot_garantie'] or 0)|montant_fr }}</td>
+        </tr>
+        <tr><td colspan="2" style="color:#888;font-style:italic">Aucune restitution enregistrée — renseignez le formulaire.</td></tr>
+      {% endif %}
+    </tbody>
+    {% if rest %}
+    <tbody class="total">
+      <tr>
+        <td><strong>Montant net à vous restituer</strong></td>
+        <td class="montant"><strong>{{ (rest['montant_restitue'] or 0)|montant_fr }}</strong></td>
+      </tr>
+      {% if maj and maj.majoration > 0 %}
+      <tr>
+        <td style="padding-left:2em">Majoration légale de retard (article 22 de la loi n° 89-462 : 10 % du loyer mensuel en principal × {{ maj.nb_mois }} période(s) mensuelle(s) commencée(s))</td>
+        <td class="montant">+ {{ maj.majoration|montant_fr }}</td>
+      </tr>
+      <tr>
+        <td><strong>Montant total à vous restituer</strong></td>
+        <td class="montant"><strong>{{ maj.total_a_restituer|montant_fr }}</strong></td>
+      </tr>
+      {% endif %}{% set rendus = depot_virements_documents(rest) %}{% if rendus %}{% for v in rendus.virements %}
+      <tr>
+        <td colspan="2">Reste rendu le {{ v.le }}{% if v.annee_regularisation %}, après la régularisation des charges de {{ v.annee_regularisation }}{% endif %} : {{ v.montant|montant_fr }}</td>
+      </tr>{% endfor %}
+      <tr>
+        <td colspan="2"><strong>Total rendu : {{ rendus.total|montant_fr }}</strong></td>
+      </tr>{% endif %}
+    </tbody>
+    {% endif %}
+  </table>
+</div>
+
+
+{% if rest and (rest['retenue_degradations'] or 0) > 0 and edl_sortie %}
+<div class="corps">
+  <p>
+    Les retenues pour dégradations sont justifiées par l'état des lieux de sortie
+    du {{ edl_sortie['date_edl']|date_quittance }}{% if edl_entree %}, comparé à l'état des lieux d'entrée
+    du {{ edl_entree['date_edl']|date_quittance }}{% endif %}.
+  </p>
+</div>
+{% endif %}
+
+
+{% if motif_imprime %}
+<div class="corps">
+  <p><em>Détail des retenues : {{ motif_imprime }}</em></p>
+</div>
+{% endif %}
+
+
+{% if maj and maj.majoration > 0 %}
+<div class="mention-legale">
+  La restitution intervient après le délai légal de {{ maj.delai_legal }} à compter de la remise des clés
+  ({{ maj.date_cles }}) ; en application de l'article 22 de la loi n° 89-462, le dépôt restant dû est majoré
+  de 10 % du loyer mensuel en principal ({{ maj.assiette|montant_fr }}) pour chaque période mensuelle
+  commencée en retard, soit {{ maj.nb_mois }} {{ 'période' if maj.nb_mois == 1 else 'périodes' }} : {{ maj.majoration|montant_fr }}.
+  {% if not maj.restitue %}Majoration arrêtée au {{ maj.date_fin }} ; elle court jusqu'à la restitution effective.{% endif %}
+</div>
+{% endif %}
+
+
+<div class="signature">
+  <div class="lieu-date">
+    Le {{ today }}
+  </div>
+  <table>
+    <tr>
+      <td><div class="nom">Le bailleur</div><div class="trait">Signature</div></td>
+      <td style="width:10%"></td>
+      <td><div class="nom">Le locataire</div><div class="trait">Signature</div></td>
+    </tr>
+  </table>
+</div>
+
+
+<div class="pied">
+  {% if qr_base64 is defined and qr_base64 %}
+    <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité" style="width:60px;height:60px;margin-bottom:.5em"><br>
+    Code de vérification : {{ code_verification or 'non disponible' }}<br>
+  {% endif %}
+  Lettre de restitution du dépôt de garantie
+  {% if loi_89 %}&bull; Art. 22 loi n° 89-462 du 6 juillet 1989{% endif %}
+  &bull; Document généré le {{ today }}
+</div>
+
+</body>
+</html>

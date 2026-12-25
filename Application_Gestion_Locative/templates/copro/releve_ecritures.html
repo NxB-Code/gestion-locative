@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Écritures du relevé du {{ releve.date_arrete|copro_date }} — lot {{ lot.numero_lot }} — {{ copro.nom }}{% endblock %}
+{% block page_title %}Écritures du relevé du syndic — lot {{ lot.numero_lot }}{% endblock %}
+{% block breadcrumb %}<nav aria-label="Retour" class="mb-3 small" data-testid="retour-compte"><a href="{{ retour }}" class="text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour au suivi du compte</a></nav>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+
+<p class="text-muted small mb-3">Recopiez les lignes de « l’état de votre compte » du syndic : un débit quand le syndic appelle une somme, un crédit quand il enregistre un règlement. Chaque ligne est ensuite pointée contre vos appels et vos paiements, pour nommer celles qui expliquent un écart. Enregistrer remplace toutes les écritures de ce relevé.</p>
+
+<form method="post" action="{{ action }}" data-testid="form-ecritures">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="nb_lignes" value="{{ nb_lignes }}">
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>Le relevé</strong></div>
+    <div class="card-body">
+      <div class="row g-2">
+        <div class="col-md-3 col-sm-6">
+          <label class="form-label small mb-1" for="ecr-arrete">Arrêté au</label>
+          <input class="form-control form-control-sm" id="ecr-arrete" name="date_arrete" type="date" value="{{ valeurs.get('date_arrete', '') }}">
+        </div>
+        <div class="col-md-3 col-sm-6">
+          <label class="form-label small mb-1" for="ecr-annonce">Solde imprimé sur le relevé (€, + = dû par la SCI)</label>
+          <input class="form-control form-control-sm text-end" id="ecr-annonce" name="solde_annonce_centimes" type="text" inputmode="decimal" value="{{ valeurs.get('solde_annonce_centimes', '') }}">
+        </div>
+        <div class="col-md-3 col-sm-6">
+          <label class="form-label small mb-1" for="ecr-precedent">Solde précédent imprimé (€, facultatif)</label>
+          <input class="form-control form-control-sm text-end" id="ecr-precedent" name="solde_precedent_centimes" type="text" inputmode="decimal" value="{{ valeurs.get('solde_precedent_centimes', '') }}">
+        </div>
+      </div>
+      {% if not precedent_saisi %}
+      <p class="small text-muted mt-2 mb-0" data-testid="message-solde-precedent">Solde précédent non saisi : la somme des écritures n'est pas vérifiée. Sans écriture saisie, le relevé n'est comparé que par son solde.</p>
+      {% else %}
+      <p class="small text-muted mt-2 mb-0">La somme est vérifiée : solde précédent + débits − crédits = solde imprimé.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>Les écritures</strong> <span class="small text-muted">· une ligne sans rien est ignorée ; au plus 200 écritures</span></div>
+    <div class="card-body">
+      <div class="table-responsive">
+      <table class="table table-sm mb-0" data-testid="grille-ecritures">
+        <thead class="table-light"><tr><th>N°</th><th>Date</th><th>Libellé</th><th class="text-end" style="width:10rem">Débit (€)</th><th class="text-end" style="width:10rem">Crédit (€)</th></tr></thead>
+        <tbody>
+          {% for i in range(1, nb_lignes + 1) %}
+          <tr data-testid="ecriture-ligne-{{ i }}">
+            <td class="text-muted">{{ i }}</td>
+            <td><input class="form-control form-control-sm" name="e{{ i }}_date" type="date" aria-label="Date de l’écriture {{ i }}" value="{{ valeurs.get('e' ~ i ~ '_date', '') }}"></td>
+            <td><input class="form-control form-control-sm" name="e{{ i }}_libelle" type="text" aria-label="Libellé de l’écriture {{ i }}" value="{{ valeurs.get('e' ~ i ~ '_libelle', '') }}"></td>
+            <td><input class="form-control form-control-sm text-end" name="e{{ i }}_debit" type="text" inputmode="decimal" aria-label="Débit de l’écriture {{ i }}" value="{{ valeurs.get('e' ~ i ~ '_debit', '') }}"></td>
+            <td><input class="form-control form-control-sm text-end" name="e{{ i }}_credit" type="text" inputmode="decimal" aria-label="Crédit de l’écriture {{ i }}" value="{{ valeurs.get('e' ~ i ~ '_credit', '') }}"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  {% if somme_info %}
+  <div class="form-check mb-3" data-testid="case-somme-ecritures">
+    {% set couple = somme_info[0] ~ ':' ~ somme_info[1] %}
+    <input class="form-check-input" type="checkbox" id="ecr-somme-confirmee" name="somme_confirmee" value="{{ couple }}"{% if valeurs.get('somme_confirmee') == couple %} checked{% endif %}>
+    <label class="form-check-label" for="ecr-somme-confirmee">Le solde précédent plus les écritures donne {{ somme_info[0]|montant_fr }}, et le solde imprimé sur le relevé est bien {{ somme_info[1]|montant_fr }}</label>
+  </div>
+  {% elif valeurs.get('somme_confirmee') %}
+  
+  <input type="hidden" name="somme_confirmee" value="{{ valeurs.get('somme_confirmee') }}">
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <button class="btn btn-primary" type="submit">Enregistrer les écritures</button>
+    {% if nb_lignes < 200 %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="geste" value="ajouter" data-testid="ajouter-lignes">Ajouter 10 lignes</button>{% endif %}
+    <a class="btn btn-sm btn-outline-secondary" href="{{ retour }}">Annuler</a>
+  </div>
+  <span data-testid="form-ecritures-fin" hidden></span>
+</form>
+{% endblock %}

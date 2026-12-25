@@ -1,0 +1,75 @@
+
+{% set ui_status_classes = {'success': 'ui-status-green', 'warning': 'ui-status-yellow', 'danger': 'ui-status-red'} %}
+
+{% set _soc_liste = (societes|selectattr('id_societe', 'equalto', id_societe)|first) if (societes is defined and id_societe is defined and id_societe) else none %}
+{% set nom_societe_bandeau = (soc.nom_societe if soc is defined and soc else none) or (_soc_liste.nom_societe if _soc_liste else none) or (id_societe if id_societe is defined else '') %}
+
+{% if statut_qualite %}
+  
+  {% set lib = statut_qualite.statut_libelle %}
+  <div class="alert alert-{{ lib.couleur }} {{ ui_status_classes.get(lib.couleur, '') }} small force-print d-flex align-items-start gap-2"
+       role="alert" data-testid="bandeau-fiscal-qualite">
+    <i class="bi {% if statut_qualite.statut == 'pret' %}bi-check-circle{% elif statut_qualite.statut == 'bloquant' %}bi-exclamation-octagon-fill{% else %}bi-exclamation-triangle{% endif %} mt-1"></i>
+    <div>
+      <strong>
+        Dossier {{ nom_societe_bandeau }}
+        {{ annee }} :
+        {{ lib.label }}
+        {%- if statut_qualite.statut != 'pret' %}
+          — {{ statut_qualite.points|length }} point{{ 's' if statut_qualite.points|length > 1 else '' }} à corriger avant déclaration
+        {%- else %}
+          — aucune réserve détectée
+        {%- endif %}
+      </strong>
+      {% if statut_qualite.causes_principales %}
+        <div class="mt-1">
+          Cause principale : {{ statut_qualite.causes_principales[0].titre }}
+          — {{ statut_qualite.causes_principales[0].detail }}
+        </div>
+      {% endif %}
+      <div class="mt-1">
+        <a href="{{ url_for('fiscal.fiscal_preparation', annee=annee) }}" class="alert-link">
+          Voir le détail ({{ nom_vue }} : vue consultative)
+        </a>
+      </div>
+    </div>
+  </div>
+{% elif statut_qualite_agrege %}
+  
+  {% set nb_non_pretes = statut_qualite_agrege.compteurs.a_verifier + statut_qualite_agrege.compteurs.bloquant %}
+  {% set lib_agrege = statut_qualite_agrege.statut_pire_libelle %}
+  <div class="alert alert-{{ lib_agrege.couleur if lib_agrege else 'secondary' }} {{ ui_status_classes.get(lib_agrege.couleur, '') if lib_agrege else '' }} small force-print d-flex align-items-start gap-2"
+       role="alert" data-testid="bandeau-fiscal-qualite-agrege">
+    <i class="bi {% if nb_non_pretes == 0 %}bi-check-circle{% elif statut_qualite_agrege.statut_pire == 'bloquant' %}bi-exclamation-octagon-fill{% else %}bi-exclamation-triangle{% endif %} mt-1"></i>
+    <div>
+      <strong>
+        {% if nb_non_pretes == 0 %}
+          Toutes les sociétés ({{ statut_qualite_agrege.nb_total }}) sont prêtes pour {{ annee }}.
+        {% else %}
+          {{ nb_non_pretes }} société{{ 's' if nb_non_pretes > 1 else '' }} à vérifier sur {{ statut_qualite_agrege.nb_total }} ({{ annee }})
+        {% endif %}
+      </strong>
+      {% if statut_qualite_agrege.compteurs.bloquant > 0 %}
+        <div class="mt-1">
+          Dont {{ statut_qualite_agrege.compteurs.bloquant }} société{{ 's' if statut_qualite_agrege.compteurs.bloquant > 1 else '' }} en statut bloquant.
+        </div>
+      {% endif %}
+      <div class="mt-1">
+        <a href="{{ url_for('fiscal.fiscal_preparation', annee=annee) }}" class="alert-link">
+          Voir le détail par société ({{ nom_vue }} : vue consultative)
+        </a>
+      </div>
+    </div>
+  </div>
+{% else %}
+  
+  <div class="alert alert-warning small force-print d-flex align-items-start gap-2" role="alert"
+       data-testid="bandeau-fiscal-qualite-indisponible">
+    <i class="bi bi-shield-exclamation mt-1"></i>
+    <div>
+      <strong>Statut qualité indisponible</strong> pour cette vue ({{ nom_vue }}).
+      Vérifiez le contrôle qualité avant tout usage fiscal :
+      <a href="{{ url_for('fiscal.fiscal_preparation', annee=annee) }}" class="alert-link">/fiscal/preparation</a>.
+    </div>
+  </div>
+{% endif %}

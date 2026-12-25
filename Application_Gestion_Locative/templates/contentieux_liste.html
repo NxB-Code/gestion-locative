@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% block title %}Contentieux{% endblock %}
+{% block page_title %}Suivi contentieux{% endblock %}
+{% block content %}
+{% if carte_interne and filtres_dossiers %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('locatif.contentieux_liste') }}">Voir tous les dossiers</a></p>{% endif %}
+
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card border-0 shadow-sm text-center py-3">
+      <div class="display-6 fw-bold text-danger">{{ contentieux|length }}</div>
+      <div class="text-muted small">Dossier(s) ouvert(s)</div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card border-0 shadow-sm text-center py-3">
+      <div class="gl-montant-global display-6 fw-bold text-warning">
+        {{ contentieux|sum(attribute='montant_actuel')|montant_fr }}
+      </div>
+      <div class="text-muted small">Montant total dû</div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card border-0 shadow-sm text-center py-3">
+      <div class="display-6 fw-bold text-dark">
+        {{ contentieux|selectattr('niveau_escalade', 'ge', 3)|list|length }}
+      </div>
+      <div class="text-muted small">Dossier(s) niveau 3+</div>
+    </div>
+  </div>
+</div>
+
+{% if not contentieux %}
+<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>Aucun dossier contentieux ouvert.</div>
+{% endif %}
+
+<div class="card shadow-sm">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Société</th>
+          <th>Montant initial → actuel</th>
+          <th>Palier unifié</th>
+          <th>Sous-niveau contentieux</th>
+          <th>Score risque</th>
+          <th>Ouverture</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for c in contentieux %}
+        {% set niv = niveaux.get(c['niveau_escalade'], niveaux[1]) %}
+        {% set recouvre = c['montant_initial'] - c['montant_actuel'] %}
+        {% set pct = ((recouvre / c['montant_initial']) * 100)|int if c['montant_initial'] > 0 else 0 %}
+        <tr>
+          <td>
+            <a href="{{ nav_url('locatif.contentieux_detail', id_locataire=c['id_locataire']) }}" class="text-decoration-none fw-semibold">
+              {{ c['identite_complete'] }}
+            </a>
+          </td>
+          <td><small class="text-muted">{{ c['adresse_complete'][:40] if c['adresse_complete'] else '—' }}</small></td>
+          <td><small>{{ c['nom_societe'] or '—' }}</small></td>
+          <td>
+            <div class="d-flex flex-column gap-1">
+              <small class="text-muted">
+                {{ c['montant_initial']|montant_fr }} → <strong>{{ c['montant_actuel']|montant_fr }}</strong>
+              </small>
+              {% if c['montant_initial'] > 0 %}
+              <div class="progress" style="height:6px;width:120px;">
+                <div class="progress-bar bg-success" style="width:{{ pct }}%"></div>
+              </div>
+              <small class="text-muted" style="font-size:.75rem;">{{ pct }}% recouvré</small>
+              {% endif %}
+            </div>
+          </td>
+          <td>
+            
+            {% set p = c['palier'] %}
+            <span class="badge bg-{{ p['couleur'] }} {% if p['couleur'] == 'warning' %}text-dark{% endif %}">
+              <i class="bi {{ p['icone'] }} me-1"></i>{{ p['palier'] }}. {{ p['label'] }}
+            </span>
+          </td>
+          <td>
+            <span class="badge bg-{{ niv['couleur'] }} text-{{ 'dark' if niv['couleur'] == 'warning' else 'white' }}">
+              <i class="bi {{ niv['icone'] }} me-1"></i>{{ niv['label'] }}
+            </span>
+          </td>
+          <td>
+            
+            <span class="badge {% if c.get('score_risque', 0) < 30 %}bg-success{% elif c.get('score_risque', 0) < 60 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+              {{ c.get('score_risque', '—') }}
+            </span>
+          </td>
+          <td><small>{{ c['date_ouverture'] }}</small></td>
+          <td class="text-nowrap">
+            <a href="{{ nav_url('locatif.contentieux_detail', id_locataire=c['id_locataire']) }}"
+               class="btn btn-sm btn-outline-primary" title="Détail">
+              <i class="bi bi-folder-symlink"></i>
+            </a>
+            <form method="POST" action="{{ url_for('locatif.contentieux_clore', id_locataire=c['id_locataire']) }}"
+                  class="ux-formulaire d-inline"
+                  onsubmit="return confirm('Clôturer ce dossier ?')">
+{% include '_navigation_champs.html' %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-secondary" title="Clôturer">
+                <i class="bi bi-x-circle"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Aucun dossier</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% block title %}Societes{% endblock %}
+{% block page_title %}Societes{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-end mb-3">
+  <a href="{{ url_for('societes_ajouter') if carte_interne else nav_url('societes.societes_ajouter') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i>Ajouter une societe
+  </a>
+</div>
+{% if carte_interne %}<details class="fiche-section"><summary>Rechercher une société</summary>{% endif %}
+{% with endpoint='societes_liste', args={'q': recherche} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+{% if carte_interne %}</details>{% endif %}
+{% set nb_associes = nb_associes if nb_associes is defined else {} %}
+{% set dependances_societes = dependances_societes if dependances_societes is defined else {} %}
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 sortable">
+      <thead>
+        <tr>
+          <th data-col="0">ID</th>
+          <th data-col="1">Nom</th>
+          <th data-col="2">Forme juridique</th>
+          <th data-col="3">SIREN</th>
+          <th data-col="4">Fiscal</th>
+          <th data-col="5">TVA</th>
+          <th data-col="6">Parts</th>
+          <th data-col="7">Associes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for s in societes %}
+        <tr>
+          <td><code>{{ s['id_societe'] }}</code></td>
+          <td class="fw-semibold">
+            {{ s['nom_societe'] }}
+            {% if s.get('mode_suivi_badge') %}
+              {% set _badge = s.get('mode_suivi_badge') %}
+              {% set mode_suivi_badge_mode = _badge.mode %}
+              {% set mode_suivi_badge_label = _badge.label %}
+              {% set mode_suivi_badge_source = _badge.source %}
+              {% set mode_suivi_badge_title = _badge.title %}
+              {% set mode_suivi_badge_testid = 'societe-mode-suivi-badge' %}
+              {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center mt-1 fw-normal' %}
+              <div>{% include '_mode_suivi_badge.html' %}</div>
+            {% endif %}
+          </td>
+          <td>{{ s['forme_juridique'] or '-' }}</td>
+          <td>{{ s['siren'] or '-' }}</td>
+          <td>{{ s['regime_fiscal_2026'] or s['regime_fiscal'] or '-' }}</td>
+          <td>{% if s['assujetti_tva'] %}Oui{% else %}Non{% endif %}</td>
+          <td>{{ s['nb_parts_total'] or '-' }}</td>
+          <td>{{ nb_associes.get(s['id_societe'], 0) }}</td>
+          <td class="text-nowrap">
+            {% if carte_interne %}<a href="{{ url_for('societes_modifier', id_societe=s['id_societe'], vue_fiche='lecture') }}" class="btn btn-outline-primary btn-sm">Ouvrir la fiche</a>{% endif %}
+            <a href="{{ url_for('societes_modifier', id_societe=s['id_societe']) if carte_interne else nav_url('societes.societes_modifier', id_societe=s['id_societe']) }}" class="btn btn-outline-primary btn-action" title="Fiche" aria-label="Modifier la fiche — {{ s['nom_societe'] }}"><i class="bi bi-pencil"></i></a>
+            <a href="{{ url_for('comptabilite.vue_entite', id_societe=s['id_societe']) }}" class="btn btn-outline-secondary btn-action" title="Comptabilite" aria-label="Comptabilité — {{ s['nom_societe'] }}"><i class="bi bi-journal-text"></i></a>
+            <a href="{{ url_for('fiscal.fiscal_synthese', societe=s['id_societe']) }}" class="btn btn-outline-secondary btn-action" title="Fiscalite" aria-label="Fiscalité — {{ s['nom_societe'] }}"><i class="bi bi-percent"></i></a>
+            <a href="{{ url_for('documents_liste', type='societe', entite=s['id_societe']) }}" class="btn btn-outline-secondary btn-action" title="Documents" aria-label="Documents — {{ s['nom_societe'] }}"><i class="bi bi-file-earmark-text"></i></a>
+            {% set deps = dependances_societes.get(s['id_societe'], {}) %}
+            {% set carte_cle = 'societes_liste:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (s.id_societe) %}
+<form method="post" action="{{ url_for('societes_supprimer', id_societe=s['id_societe']) }}" class="d-inline form-archiver-societe"
+                  data-nom-societe="{{ s['nom_societe'] }}"
+                  data-nb-biens="{{ deps.get('biens', 0) }}"
+                  data-nb-depenses="{{ deps.get('depenses', 0) }}"
+                  data-nb-associes="{{ deps.get('associes', 0) }}"
+                  data-nb-baux="{{ deps.get('baux', 0) }}"
+                  data-nb-documents="{{ deps.get('documents', 0) }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-danger btn-action" aria-label="Archiver — {{ s['nom_societe'] }}"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Aucune societe enregistree</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% with endpoint='societes_liste', args={'q': recherche} %}
+  {% include '_pagination.html' %}
+{% endwith %}
+
+<script>
+// R20 : confirmation d'archivage avec chiffrage reel (au lieu d'un message
+// generique) -- construit le message a partir des data-attributes injectes
+// par la route (verifier_dependances_societe), calcules AVANT le clic.
+document.querySelectorAll('.form-archiver-societe').forEach(function (form) {
+  form.addEventListener('submit', function (evt) {
+    var nom       = form.dataset.nomSociete || 'cette société';
+    var nbBiens   = parseInt(form.dataset.nbBiens, 10)     || 0;
+    var nbDepenses= parseInt(form.dataset.nbDepenses, 10)  || 0;
+    var nbAssocies= parseInt(form.dataset.nbAssocies, 10)  || 0;
+    var nbBaux    = parseInt(form.dataset.nbBaux, 10)      || 0;
+    var nbDocuments = parseInt(form.dataset.nbDocuments, 10) || 0;
+
+    var details = [];
+    if (nbBiens)    details.push(nbBiens + ' bien(s) actif(s)');
+    if (nbBaux)      details.push(nbBaux + ' bail(aux) actif(s)');
+    if (nbDepenses) details.push(nbDepenses + ' dépense(s) active(s)');
+    if (nbAssocies) details.push(nbAssocies + ' associé(s) actif(s)');
+    if (nbDocuments) details.push(nbDocuments + ' document(s) rattaché(s)');
+
+    var message;
+    if (details.length > 0) {
+      message = 'Archiver « ' + nom + ' » ?\n\n'
+        + 'Cette société a ' + details.join(', ') + '.\n'
+        + 'L\'archivage sera refusé tant que ces éléments restent actifs ou '
+        + 'rattachés — désactivez-les ou détachez-les d\'abord si besoin.';
+    } else {
+      message = 'Archiver « ' + nom + ' » ? Elle sera déplacée dans les archives '
+        + 'et pourra être restaurée.';
+    }
+
+    if (!window.confirm(message)) {
+      evt.preventDefault();
+    }
+  });
+});
+</script>
+
+{% endblock %}

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  {% from '_quittance_blocs.html' import styles, bandeau, bilan, mentions_legales, pied_de_page, pied_quittance %}
+  {% set document = data.document %}
+  
+  {% set tva = data.doc_tva %}
+  {% set tva_montree = tva and tva.affichee %}
+  {% set texte_facture = data.texte_facture %}
+  <title>{{ 'Quittance-Trim' if document and document.code == 'quittance' else 'Recu-Trim' }}_{{ loc['id_societe']|slug }}_{{ loc['id_locataire']|slug }}_{{ data.label|slug }}</title>
+  {{ styles(loc['type_lot'] == 'Local commercial') }}
+</head>
+<body>
+
+{% set p = data.presentation %}
+
+{% set est_aucun = document.code == 'aucun' %}
+{% set est_recu = document.code not in ('quittance', 'aucun') %}
+
+{% if not mode_pdf|default(false) %}
+<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  
+  {% if not est_aucun %}<a href="{{ url_for('quittance_trimestrielle_pdf', id_locataire=loc['id_locataire'], annee=data['annee'], trimestre=data['trimestre']) }}"
+     style="padding:.5em 1.5em;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>{% endif %}
+  {% if not est_aucun %}<a href="{{ url_for('quittance_trimestrielle_pdf', id_locataire=loc['id_locataire'], annee=data['annee'], trimestre=data['trimestre'], affichage=1) }}" target="_blank"
+     style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    🖨️ Imprimer
+  </a>{% else %}<button onclick="window.print()" style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>{% endif %}
+  <button onclick="window.close()" style="padding:.5em 1.5em;margin-left:1em;border:1px solid #ddd;border-radius:6px;cursor:pointer;">Fermer</button>
+</div>
+
+{% if tva and tva.signal_forfait %}<p class="no-print" id="signal-forfait" style="text-align:center;margin-bottom:1em">{{ tva.signal_forfait }}</p>{% endif %}
+{% endif %}
+
+{{ bandeau(p.titre, numero_affiche_trimestre(loc['id_locataire'], data['annee'], data['trimestre'])) }}
+
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="lbl">Bailleur</div>
+      <div class="val">{{ loc['nom_societe'] }}</div>
+      {% if loc['representant_legal'] %}<div>représentée par {{ loc['representant_legal'] }}, gérant</div>{% endif %}
+      {% if loc['adresse_siege'] %}<div>{{ loc['adresse_siege'] }}</div>{% endif %}
+    </td>
+    <td class="d">
+      <div class="lbl">Locataire</div>
+      <div class="val">{{ loc['identite_complete'] }}{% if loc['co_titulaire_nom'] %} et {{ loc['co_titulaire_nom'] }}{% endif %}</div>
+      {% if loc['adresse_complete'] %}<div>{{ loc['adresse_complete'] }}</div>{% endif %}
+    </td>
+  </tr>
+</table>
+
+
+<table class="cadre">
+  <tr>
+    <td>
+      <div class="lbl">Bien loué</div>
+      
+      {% if loc['type_lot'] and loc['numero_lot'] %}<div class="val">{{ loc['type_lot'] }}{% if loc['numero_lot']|length <= 10 and ' ' not in loc['numero_lot'] %} n° {% else %} — {% endif %}{{ loc['numero_lot'] }}</div>
+      <div>{{ loc['adresse_complete'] }}</div>
+      {% elif loc['type_lot'] %}<div class="val">{{ loc['type_lot'] }}</div>
+      <div>{{ loc['adresse_complete'] }}</div>
+      {% else %}<div class="val">{{ loc['adresse_complete'] }}</div>{% endif %}
+      {% if document.identifiant_fiscal_local %}<div>Identifiant fiscal du local : {{ document.identifiant_fiscal_local }}</div>{% endif %}
+    </td>
+    <td>
+      <div class="lbl">Période</div>
+      <div class="val">{{ p.periode }}</div>
+      {% if data.mention_debut_bail %}<div class="petit" id="mention-bail-debut">{{ data.mention_debut_bail }}</div>{% endif %}
+      {% if data.mention_fin_bail %}<div class="petit" id="mention-bail-fin">{{ data.mention_fin_bail }}</div>{% endif %}
+    </td>
+  </tr>
+</table>
+
+
+<table class="cadre-detail"><tr><td class="g">
+<table class="detail">
+  <tr><th>Détail de l'avis d'échéance</th><th class="montant">Montants</th></tr>
+  <tr class="rubrique"><td>Loyer principal{% if loc['irl_valeur'] %} <span class="petit irl">Indice de référence des loyers : {{ ('%.2f'|format(loc['irl_valeur']|float))|replace('.', ',') }}</span>{% endif %}</td><td class="montant"></td></tr>
+  {% for rangee in data.lignes_trimestre %}
+    {% if rangee.hors_bail %}
+  <tr class="hors-bail"><td><em>{{ p.libelles_mois[rangee.mois] }}</em></td><td class="montant"><em>hors bail</em></td></tr>
+    {% else %}
+  <tr><td>{{ p.libelles_mois[rangee.mois] }}{% if rangee.jours %}<br><span class="petit jours-prorata">{{ rangee.jours }}</span>{% endif %}</td><td class="montant">{{ (tva.ht_par_flux.get(rangee.ligne.id_transaction, rangee.ligne.loyer_hc) - (p.charges_taxees.par_flux[rangee.ligne.id_transaction] if p.charges_taxees else 0) if tva_montree else rangee.ligne.loyer_hc)|montant_fr }}</td></tr>
+    {% endif %}
+  {% endfor %}{% if p.charges_taxees %}<tr id="charges-taxees"><td>{{ p.charges_taxees.libelle }}{% if p.charges_taxees.mode == 'egales' %} : {{ p.charges_taxees.unitaire|montant_fr }} × 3{% endif %}{% if p.charges_taxees.mode == 'detail' %}<br><span class="petit" id="charges-taxees-par-mois">{% for d in p.charges_taxees.detail %}{{ d.mois }} : {{ d.montant|montant_fr }}{% if d.jours %} ({{ d.jours }}){% endif %}{% if not loop.last %} ; {% endif %}{% endfor %}</span>{% endif %}</td><td class="montant">{{ p.charges_taxees.total|montant_fr }}</td></tr>{% endif %}
+  
+  {% if tva_montree %}{% for taux in tva.par_taux %}
+  <tr class="tva-ligne"><td>{{ 'Total hors taxe' if p.charges_taxees else 'Loyer HT' }} du trimestre</td><td class="montant">{{ taux[2]|montant_fr }}</td></tr>
+  <tr class="tva-ligne"><td>TVA {{ taux[1] }} du trimestre</td><td class="montant">{{ taux[3]|montant_fr }}</td></tr>
+  {% endfor %}{% endif %}
+  {% if data.lignes|length == 0 %}
+  <tr><td colspan="2">Aucun paiement enregistré pour ce trimestre</td></tr>
+  {% endif %}
+  
+  {% for r in document.remises %}
+  <tr class="remise-accordee"><td>Remise accordée le {{ r.date[8:10] }}/{{ r.date[5:7] }}/{{ r.date[:4] }}</td><td class="montant">−{{ r.montant|montant_fr }}</td></tr>
+  {% endfor %}
+  {% if not p.charges_taxees or p.provisions.total %}<tr class="rubrique"><td>Charges</td><td class="montant"></td></tr>
+  <tr><td>{{ document.libelle_provisions or 'Provision pour charges' }}{% if tva_montree %}, hors TVA{% endif %}{% if p.provisions.mode == 'egales' %} : {{ p.provisions.unitaire|montant_fr }} × 3{% endif %}{% if p.provisions.mode == 'detail' %}<br><span class="petit" id="provisions-par-mois">{% for d in p.provisions.detail %}{{ d.mois }} : {{ d.montant|montant_fr }}{% if d.jours %} ({{ d.jours }}){% endif %}{% if not loop.last %} ; {% endif %}{% endfor %}</span>{% endif %}</td><td class="montant">{{ p.provisions.total|montant_fr }}</td></tr>{% endif %}
+  
+</table>
+</td></tr></table>
+
+
+{% if document.versement_ouverture > 0 %}
+<p id="versement-arriere" class="ligne">Versement reçu, imputé sur l'arriéré antérieur : {{ document.versement_ouverture|montant_fr }}</p>
+{% endif %}
+
+
+{{ bilan('Trimestre', p.bilan, p.reprise_depuis) }}{{ bloc_paye_par_le_locataire(loc['id_locataire'], none, data['annee'], data['trimestre']) if bloc_paye_par_le_locataire is defined }}
+
+
+{% if p.solde_le %}<p class="ligne" id="solde-le">Soldé le {{ p.solde_le }}</p>{% endif %}
+{% if p.dernier_versement_le %}<p class="ligne" id="dernier-versement-le">Dernier versement le {{ p.dernier_versement_le }}</p>{% endif %}
+
+
+{% if p.mois_attestes and not est_recu and not est_aucun %}
+<p class="attestation" id="certification-mois">Le bailleur (ou son représentant) certifie avoir reçu les sommes mentionnées ci-dessus pour les mois {{ liaison_premier_mois(p.mois_attestes) }}<strong>{{ p.mois_attestes }}</strong>.</p>
+{% endif %}
+{% if est_recu %}
+<p class="attestation">Ce document est un reçu de paiement partiel : il ne vaut pas quittance pour les mois qui ne sont pas intégralement acquittés.</p>
+{% endif %}
+
+{% if p.mois_sans_paiement %}
+<p id="mois-sans-paiement" class="ligne">Aucun paiement reçu pour : {{ p.mois_sans_paiement }}.</p>
+{% endif %}
+{% if data.get('mois_sans_loyer') %}
+<p id="mois-sans-loyer" class="ligne">Ce document ne porte pas sur : {{ data.mois_sans_loyer | join(', ') | lower }}.</p>
+{% endif %}
+{% if document.mention_imputation %}
+<p id="imputation-1342-10" class="ligne petit">{{ document.mention_imputation }}</p>
+{% endif %}
+{% for r in document.remboursements %}
+<p class="remboursement-non-couvert ligne petit">Remboursement du {{ r.date }} non couvert : {{ r.montant|montant_fr }} restant dû (hors loyer et charges).</p>
+{% endfor %}
+
+{% if tva and tva.phrase %}<p id="tva-non-calculee" class="ligne petit">{{ tva.phrase }}</p>{% endif %}
+
+<table class="fait-le">
+  <tr>
+    <td>Fait le {{ today }}</td>
+    <td style="text-align:right">Le bailleur : {{ loc['nom_societe'] }}</td>
+  </tr>
+</table>
+
+
+<div id="pied">
+  {% set phrases_pied %}
+  {% if est_aucun %}
+  {% else %}{{ pied_quittance(est_recu, loc['type_lot'], texte_facture, data.pied_pas_facture) }}
+  {% endif %}
+  {% endset %}
+  {{ mentions_legales(loc) }}
+  
+  {% if qr_base64 and not est_aucun and not texte_facture %}
+  <table style="width:17.8cm;"><tr>
+    <td style="width:1.8cm; vertical-align:top;"><img src="data:image/png;base64,{{ qr_base64 }}" alt="QR document" style="width:1.6cm; height:1.6cm;" /></td>
+    <td style="vertical-align:top; text-align:center;">{{ phrases_pied }}<p style="text-align:center; font-size:8pt; color:#444; margin:0.5mm 0 0 0;">Scannez pour consulter les informations de ce document.<br />Code de vérification : {{ code_verification or 'non disponible' }}</p></td>
+    <td style="width:1.8cm;"></td>
+  </tr></table>
+  {% else %}{{ phrases_pied }}{% endif %}
+</div>
+
+
+</body>
+</html>

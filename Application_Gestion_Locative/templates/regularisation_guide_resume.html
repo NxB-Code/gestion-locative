@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Résumé de la saisie groupée{% endblock %}
+{% block page_title %}Régularisations enregistrées — {{ annee }}{% endblock %}
+{% block content %}
+
+
+
+{% set nb_refusees = regularisations | selectattr('refus') | list | length %}
+
+
+{% set alerte = nb_ignorees or nb_refusees or (nb_negatifs | default(0))
+                or (nb_illisibles | default(0)) or (nb_statut_refuses | default(0)) or (nb_payes_refuses | default(0)) %}
+<div class="alert {% if alerte %}alert-warning{% else %}alert-success{% endif %} d-flex align-items-center">
+  <i class="bi {% if alerte %}bi-exclamation-triangle-fill{% else %}bi-check-circle-fill{% endif %} me-2 fs-5"></i>
+  <div>
+    <strong>{{ crees }}</strong> régularisation(s) créée(s), <strong>{{ maj }}</strong> mise(s) à jour pour {{ annee }}.
+    {% if nb_ignorees %}
+      <br><strong>{{ nb_ignorees }}</strong> ligne(s) ignorée(s) (0 € de charges réelles non confirmé) — non enregistrée(s).
+    {% endif %}
+    {% if nb_refusees %}
+      <br><strong>{{ nb_refusees }}</strong> ligne(s) refusée(s) à l'enregistrement — voir le motif dans le tableau ci-dessous.
+    {% endif %}
+    {% if nb_illisibles | default(0) %}
+      <br><strong>{{ nb_illisibles }}</strong> ligne(s) écartée(s) pour montant inexploitable — non enregistrée(s), voir le détail en haut de l'écran.
+    {% endif %}
+    {% if nb_statut_refuses | default(0) %}
+      <br><strong>{{ nb_statut_refuses }}</strong> ligne(s) écartée(s) car leur statut n'est pas proposé dans la liste — non enregistrée(s), voir le détail en haut de l'écran.
+    {% endif %}
+    {% if nb_payes_refuses | default(0) %}
+      <br><strong>{{ nb_payes_refuses }}</strong> ligne(s) écartée(s) car un paiement est noté — non enregistrée(s), voir le détail en haut de l'écran.
+    {% endif %}
+    {% if nb_negatifs | default(0) %}
+      <br><strong>{{ nb_negatifs }}</strong> ligne(s) à charges réelles NÉGATIVES — bien enregistrée(s), à vérifier : avoir ou remboursement exceptionnel, ou erreur de signe ?
+    {% endif %}
+  </div>
+</div>
+
+{% if regularisations %}
+<div class="card">
+  <div class="card-header">
+    <i class="bi bi-list-check me-2"></i>Régularisations traitées
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Locataire</th>
+          <th>Action</th>
+          <th>Prochaine étape</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in regularisations %}
+        <tr>
+          <td class="fw-semibold">{{ r.identite_complete }}</td>
+          
+          <td>
+            {% if r.refus %}
+              <span class="badge bg-danger">Non enregistrée</span>
+            {% elif r.inchange %}
+              <span class="badge bg-secondary">Inchangée</span>
+            {% elif r.cree %}
+              <span class="badge bg-success">Créée</span>
+            {% else %}
+              <span class="badge bg-info text-dark">Mise à jour</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.refus %}
+              <span class="text-danger small">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ r.refus }}
+              </span>
+            {% else %}
+              <a href="{{ nav_url('locatif.regularisation_rapprochement', id_reg=r.id_reg) }}"
+                 class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-link-45deg me-1"></i>Ouvrir le rapprochement
+              </a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="d-flex gap-2 mt-3">
+  <a href="{{ nav_url('locatif.regularisation_guide', annee=annee) }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Retour au workflow guidé
+  </a>
+  <a href="{{ nav_url('locatif.regularisation_liste', annee=annee) }}" class="btn btn-outline-secondary">
+    <i class="bi bi-list-ul me-1"></i>Liste des régularisations
+  </a>
+</div>
+
+{% endblock %}

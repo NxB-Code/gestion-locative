@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Timeline — {{ bien['id_bien'] }}{% endblock %}
+{% block page_title %}Timeline chronologique — {{ bien['id_bien'] }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('biens_liste') }}">Biens</a></li>
+<li class="breadcrumb-item"><a href="{{ url_for('biens_modifier', id_bien=bien['id_bien']) }}">{{ bien['id_bien'] }}</a></li>
+<li class="breadcrumb-item active">Timeline</li>
+{% endblock %}
+
+{% block content %}
+<style>
+  .tl-frise { position: relative; margin-left: 20px; padding-left: 24px;
+              border-left: 3px solid #dee2e6; }
+  .tl-item { position: relative; padding: 10px 0 14px 0; }
+  .tl-item::before {
+    content: '';
+    position: absolute;
+    left: -33px;
+    top: 16px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #6c757d;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 1px #dee2e6;
+  }
+  .tl-item.tl-primary::before   { background: #0d6efd; }
+  .tl-item.tl-warning::before   { background: #ffc107; }
+  .tl-item.tl-success::before   { background: #28a745; }
+  .tl-item.tl-danger::before    { background: #dc3545; }
+  .tl-item.tl-info::before      { background: #0dcaf0; }
+  .tl-item.tl-dark::before      { background: #212529; }
+  .tl-item.tl-secondary::before { background: #6c757d; }
+  .tl-date { font-weight: 600; color: #555; font-size: 0.9em; margin-right: 8px; }
+  .tl-libelle { font-weight: 500; }
+  .tl-details { color: #666; font-size: 0.88em; margin-top: 3px; }
+  .tl-icon { margin-right: 6px; }
+  .tl-empty { color: #999; font-style: italic; padding: 20px; text-align: center;
+              border: 1px dashed #dee2e6; border-radius: 6px; }
+</style>
+
+<div class="mb-3 d-flex gap-2 flex-wrap align-items-center">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ url_for('biens_modifier', id_bien=bien['id_bien']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la fiche
+  </a>{% endif %}
+  <a href="{{ url_for('biens.bien_exporter_dossier', id_bien=bien['id_bien']) }}"
+     class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-archive me-1"></i>Exporter le dossier (ZIP)
+  </a>
+  <span class="text-muted ms-auto small">
+    {{ evenements|length }} événement(s) — Bien : <strong>{{ bien['adresse_complete'] or bien['id_bien'] }}</strong>
+  </span>
+</div>
+
+{% if evenements %}
+<div class="tl-frise">
+  {% for ev in evenements %}
+  <div class="tl-item tl-{{ ev.couleur }}">
+    <div>
+      <span class="tl-date">{{ ev.date_fr }}</span>
+      <span class="tl-icon"><i class="bi {{ ev.icone }}"></i></span>
+      {% if ev.lien %}
+        <a class="tl-libelle" href="{{ ev.lien }}">{{ ev.libelle }}</a>
+      {% else %}
+        <span class="tl-libelle">{{ ev.libelle }}</span>
+      {% endif %}
+    </div>
+    {% if ev.details %}
+    <div class="tl-details">{{ ev.details }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="tl-empty">
+  <i class="bi bi-info-circle me-1"></i>
+  Aucun événement daté enregistré pour ce bien.
+</div>
+{% endif %}
+
+{% endblock %}

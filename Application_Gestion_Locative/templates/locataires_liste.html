@@ -1,0 +1,304 @@
+{% extends 'base.html' %}
+{% block title %}Locataires{% endblock %}
+{% block page_title %}Locataires{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active">Locataires</li>
+{% endblock %}
+{% block content %}
+
+{% if contexte_saisie_guidee %}
+<div class="alert alert-warning mb-3" role="alert" data-testid="bandeau-saisie-guidee">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div>
+      <div class="fw-semibold">
+        <i class="bi bi-signpost-split me-1"></i>{{ contexte_saisie_guidee.action_libelle }}
+        {% if contexte_saisie_guidee.focus_bien %}au bien <code>{{ contexte_saisie_guidee.focus_bien }}</code>{% endif %}
+      </div>
+      {% if contexte_saisie_guidee.nom_societe %}
+      <div class="small text-muted">Société concernée : {{ contexte_saisie_guidee.nom_societe }}</div>
+      {% endif %}
+      <div class="small mt-2">
+        {% for etape in contexte_saisie_guidee.etapes %}
+          <div>{{ loop.index }}. {{ etape }}</div>
+        {% endfor %}
+      </div>
+    </div>
+    <a href="{{ contexte_saisie_guidee.retour or url_for('saisie_guidee') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Retour au parcours guidé
+    </a>
+  </div>
+</div>
+{% endif %}
+
+{% if filtre_bien %}<p class="fiche-resume">Bien <strong>{{ filtre_bien }}</strong> · {{ nb_total }} dossier(s) non archivés. Chaque ligne identifie un dossier distinct. <a href="{{ url_for('parametres.archives_liste') }}">Consulter les archives (toutes entités)</a></p>{% endif %}
+{% if carte_interne %}<details class="fiche-section"><summary>Filtres, recherche et indicateurs</summary>{% endif %}
+{% if carte_interne and (statut_filtre or recherche or filtre_societe) %}<p class="small text-muted">{% if filtre_societe %}Société : {{ filtre_societe }} · {% endif %}Statut : {{ statut_filtre or 'tous' }}{% if recherche %} · Recherche : {{ recherche }}{% endif %}</p>{% endif %}
+
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <form method="get" action="{{ url_for('locataires_liste', id_bien=filtre_bien) if filtre_bien else url_for('locataires_liste') }}" class="row g-2 align-items-end ui-filter-form">
+      {% if filtre_bien %}<input type="hidden" name="id_bien" value="{{ filtre_bien }}">{% endif %}
+      
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold" for="ui-societe"><i class="bi bi-building me-1"></i>Société</label>
+        <select id="ui-societe" name="societe" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold" for="ui-statut">Statut</label>
+        <select id="ui-statut" name="statut" class="form-select form-select-sm">
+          <option value="" {% if not statut_filtre %}selected{% endif %}>Tous</option>
+          <option value="Actif"  {% if statut_filtre == 'Actif' %}selected{% endif %}>Actifs</option>
+          <option value="Sorti"  {% if statut_filtre == 'Sorti' %}selected{% endif %}>Sortis</option>
+        </select>
+      </div>
+      {% if contexte_saisie_guidee %}
+      <input type="hidden" name="origine" value="saisie-guidee">
+      {% if contexte_saisie_guidee.retour %}<input type="hidden" name="retour" value="{{ contexte_saisie_guidee.retour }}">{% endif %}
+      {% if contexte_saisie_guidee.focus_bien %}<input type="hidden" name="focus_bien" value="{{ contexte_saisie_guidee.focus_bien }}">{% endif %}
+      {% if contexte_saisie_guidee.action_code %}<input type="hidden" name="action_code" value="{{ contexte_saisie_guidee.action_code }}">{% endif %}
+      {% endif %}
+      
+      <div class="col-12 col-md-auto ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+        <a href="{{ url_for('locataires_liste', id_bien=filtre_bien) if filtre_bien else url_for('locataires_liste') }}" class="btn btn-outline-secondary btn-sm btn-icon-only" data-reset-filters title="Réinitialiser"><i class="bi bi-x-lg"></i></a>
+      </div>
+      <div class="col-12 col-md-auto ms-md-auto ui-primary-actions">
+        <a href="{{ (url_for('locataires_ajouter', id_bien_affecte=filtre_bien) if filtre_bien else url_for('locataires_ajouter')) if carte_interne else nav_url('locataires.locataires_ajouter', id_bien=filtre_bien or '') }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter un locataire
+        </a>
+      </div>
+    </form>
+    {% set filtre_locataires = namespace(societe='') %}
+    {% for s in societes %}
+      {% if filtre_societe == s.id_societe %}
+        {% set filtre_locataires.societe = s.nom_societe %}
+      {% endif %}
+    {% endfor %}
+    <div class="ui-filter-summary" data-testid="locataires-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtre_societe or statut_filtre %}
+        {% if filtre_societe %}
+          <span class="ui-filter-pill">Société : {{ filtre_locataires.societe or filtre_societe }}</span>
+        {% endif %}
+        {% if statut_filtre %}
+          <span class="ui-filter-pill">Statut: {{ statut_filtre }}</span>
+        {% endif %}
+        <a href="{{ url_for('locataires_liste', id_bien=filtre_bien) if filtre_bien else url_for('locataires_liste') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Tous les locataires</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3" data-ux-section="secondary-kpi">
+  <div class="col-6 col-md">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-people me-1"></i>Total</div>
+        
+        <div class="fs-4 fw-bold">{{ nb_total }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-person-check me-1"></i>Actifs</div>
+        <div class="fs-4 fw-bold text-success">{{ nb_actifs }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-cash me-1"></i>Loyer mensuel</div>
+        <div class="fs-5 fw-bold text-primary">{{ loyer_total|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100 {% if nb_sans_bien > 0 %}border-warning{% endif %}">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Sans bien</div>
+        <div class="fs-4 fw-bold {% if nb_sans_bien > 0 %}text-warning{% else %}text-success{% endif %}">{{ nb_sans_bien }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card h-100 {% if nb_dossiers_incomplets > 0 %}border-danger{% endif %}">
+      <div class="card-body py-3 text-center">
+        <div class="text-muted small mb-1"><i class="bi bi-clipboard-x me-1"></i>Dossiers incomplets</div>
+        <div class="fs-4 fw-bold {% if nb_dossiers_incomplets > 0 %}text-danger{% else %}text-success{% endif %}">
+          {{ nb_dossiers_incomplets }}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% with endpoint='locataires_liste', args=args_recherche %}
+  {% include '_recherche.html' %}
+{% endwith %}
+{% if carte_interne %}</details>{% endif %}
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="locataires-table-responsive">
+    <table class="table table-hover mb-0 sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">ID</th>
+          <th data-col="1">Identité</th>
+          <th data-col="2">Bien</th>
+          <th data-col="3">Société</th>
+          <th data-col="4">Entrée bail</th>
+          <th data-col="5">Expiration</th>
+          <th data-col="6">Loyer HC actuel</th>
+          <th data-col="7">Total actuel</th>
+          <th data-col="8">Statut</th>
+          <th data-col="9">Dossier</th>
+          <th>Solde</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in locataires %}
+        <tr>
+          <td><code>{{ l['id_locataire'] }}</code></td>
+          <td class="fw-semibold" title="{{ l['identite_complete'] or '' }}">
+            
+            {{ l['identite_complete']|truncate(40) if l['identite_complete'] else '—' }}
+            {% if l.get('co_titulaire_nom') %}
+              <div class="small text-muted fw-normal">
+                <i class="bi bi-people me-1"></i>Co-titulaire : {{ l['co_titulaire_nom']|truncate(40) }}
+              </div>
+            {% endif %}
+          </td>
+          <td title="{{ l['adresse_complete'] }}">
+            {% if l['id_bien_affecte'] %}
+              {{ l['id_bien_affecte'] }}
+            {% else %}
+              <a href="{{ url_for('locataires_modifier', id_locataire=l['id_locataire']) if carte_interne else nav_url('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}"
+                 class="badge bg-danger text-decoration-none"
+                 title="Aucun bien affecté — cliquer pour corriger">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>Non lié
+              </a>
+            {% endif %}
+          </td>
+          <td>{{ l['nom_societe'] or '—' }}</td>
+          <td class="ui-date" data-val="{{ l['date_entree_bail'] or '' }}">
+            {% set date_entree = l['date_entree_bail'] or '' %}
+            {% if date_entree|length == 10 and '-' in date_entree %}
+              {{ date_entree[8:10] }}/{{ date_entree[5:7] }}/{{ date_entree[0:4] }}
+            {% else %}
+              {{ date_entree or '—' }}
+            {% endif %}
+          </td>
+          <td class="ui-date" data-val="{{ l['date_expiration_bail'] or '' }}">
+            {% set date_expiration = l['date_expiration_bail'] or '' %}
+            {% if date_expiration|length == 10 and '-' in date_expiration %}
+              {{ date_expiration[8:10] }}/{{ date_expiration[5:7] }}/{{ date_expiration[0:4] }}
+            {% else %}
+              {{ date_expiration or '—' }}
+            {% endif %}
+          </td>
+          <td class="ui-amount" data-val="{{ l['_loyer_actuel'] }}">{{ l['_loyer_actuel']|montant_fr }}</td>
+          <td class="fw-semibold ui-amount" data-val="{{ l['_total_actuel'] }}">
+            {{ l['_total_actuel']|montant_fr }}
+          </td>
+          <td>
+            <span class="badge {% if l['statut_locataire']=='Actif' %}ui-status-green{% else %}ui-status-gray{% endif %}">
+              {{ l['statut_locataire'] }}
+            </span>
+          </td>
+          <td data-val="{{ l['completude']['score'] }}">
+            {% set c = l['completude'] %}
+            {% if c['niveau'] == 'vert' %}
+              <span class="badge ui-status-green" title="Dossier complet">{{ c['score'] }}%</span>
+            {% elif c['niveau'] == 'jaune' %}
+              <span class="badge ui-status-yellow"
+                    title="Manque : {{ c['champs_manquants']|join(', ') }}">{{ c['score'] }}%</span>
+            {% else %}
+              <span class="badge ui-status-red"
+                    title="Manque : {{ c['champs_manquants']|join(', ') }}">{{ c['score'] }}%</span>
+            {% endif %}
+          </td>
+          <td>
+            
+            {% set s = get_solde_locataire(l['id_locataire']) %}
+            {% if s['impaye_echu'] > 0 %}
+              <span class="badge ui-status-red ui-amount" data-testid="solde-liste-{{ l['id_locataire'] }}">{{ s['impaye_echu']|montant_fr }} dû</span>
+            {% elif s['solde_du'] < 0 %}
+              <span class="badge ui-status-yellow ui-amount" data-testid="solde-liste-{{ l['id_locataire'] }}">{{ (-s['solde_du'])|montant_fr }} avance</span>
+            {% elif s['a_echoir'] > 0 %}
+              <span class="badge ui-status-gray ui-amount" data-testid="solde-liste-{{ l['id_locataire'] }}">À échoir : {{ s['a_echoir']|montant_fr }}</span>
+            {% else %}
+              <span class="badge ui-status-green" data-testid="solde-liste-{{ l['id_locataire'] }}">À jour</span>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if carte_interne %}<a href="{{ url_for('locataires_modifier', id_locataire=l['id_locataire'], vue_fiche='lecture') }}" class="btn btn-outline-primary btn-sm">Ouvrir le dossier</a>{% endif %}
+            <div class="row-actions">
+              <a href="{{ url_for('locataires_modifier', id_locataire=l['id_locataire']) if carte_interne else nav_url('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}" class="btn btn-outline-primary btn-action" title="Modifier" aria-label="Modifier"><i class="bi bi-pencil"></i></a>
+              <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-action dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Autres actions" aria-label="Autres actions">
+                  <i class="bi bi-three-dots"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <li><a class="dropdown-item" href="{{ url_for('flux_liste', locataire=l['id_locataire']) }}"><i class="bi bi-cash"></i>Flux</a></li>
+                  <li><a class="dropdown-item" href="{{ url_for('baux_liste', id_locataire=l['id_locataire']) }}"><i class="bi bi-file-earmark-text"></i>Gérer les baux</a></li>
+                  <li><a class="dropdown-item" href="{{ url_for('communications_liste', locataire=l['id_locataire']) }}"><i class="bi bi-chat-dots"></i>Communications</a></li>
+                  {% if l['statut_locataire'] == 'Actif' %}
+                  <li><a class="dropdown-item" href="{{ url_for('locataire_sortie', id_locataire=l['id_locataire']) }}"><i class="bi bi-box-arrow-right"></i>Enregistrer la sortie</a></li>
+                  {% elif l['statut_locataire'] == 'Sorti' %}
+                  <li><a class="dropdown-item" href="{{ url_for('locataires.locataire_sortie_bilan', id_locataire=l['id_locataire']) }}"><i class="bi bi-calculator"></i>Bilan de sortie et solde</a></li>
+                  {% endif %}
+                  <li><hr class="dropdown-divider"></li>
+                  <li>
+                    {% set carte_cle = 'locataires_liste:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (l.id_locataire) %}
+<form method="post" action="{{ url_for('locataires_supprimer', id_locataire=l['id_locataire']) }}" onsubmit="return confirm('Archiver cet élément ? Il sera déplacé dans les archives et pourra être restauré.')" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash"></i>Archiver</button>
+                    </form>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="12" class="text-center text-muted py-4">
+          <i class="bi bi-inbox display-6 d-block mb-2 opacity-25"></i>
+          Aucun locataire
+          {% if filtre_societe or statut_filtre %}
+          — <a href="{{ url_for('locataires_liste', id_bien=filtre_bien) if filtre_bien else url_for('locataires_liste') }}">Effacer les filtres</a>
+          {% endif %}
+          {% if contexte_saisie_guidee %}
+          <div class="mt-3">
+            <a href="{{ (url_for('locataires_ajouter', id_bien_affecte=filtre_bien) if filtre_bien else url_for('locataires_ajouter')) if carte_interne else nav_url('locataires.locataires_ajouter', id_bien=filtre_bien or '') }}" class="btn btn-primary btn-sm">
+              <i class="bi bi-plus-lg me-1"></i>Ajouter un locataire
+            </a>
+          </div>
+          {% endif %}
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% with endpoint='locataires_liste', args=args_pagination %}
+  {% include '_pagination.html' %}
+{% endwith %}
+
+{% endblock %}

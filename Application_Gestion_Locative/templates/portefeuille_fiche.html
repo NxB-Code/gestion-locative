@@ -1,0 +1,128 @@
+{% extends '_portefeuille_layout.html' %}
+{% block portefeuille_title %}{{ locataire.identite_complete if locataire else bien.nom_bien }}{% endblock %}
+{% block portefeuille_content %}
+{% from '_montants_flux.html' import cellule_encaisse, cellule_reste, infobulle_statut %}
+{% macro pastille(etat, libelle) %}<span class="pat-pastille pat-pastille-{{ etat }}">{{ libelle }}</span>{% endmacro %}
+{% set url_bien = url_for('parametres.portefeuille_bien', id_bien=bien.id_bien, id_societe=id_societe_selection) %}
+{% set statut_bien = ('Occupation à vérifier' if bien.locataires_actifs else ('Occupé par un membre de la famille (prêt gratuit)' if bien.statut_occupation == 'famille' else 'Prêté gratuitement')) if pret_gratuit_aujourdhui|default(false) else ('Loué' if bien.statut_occupation == 'occupe' else ('Occupation à vérifier' if bien.statut_occupation == 'anomalie' else ('Occupé par un membre de la famille' if bien.statut_occupation == 'famille' else 'Vacant'))) %}
+<details class="pat-changer-societe"><summary>Changer de société</summary>{% include '_portefeuille_societes.html' %}</details>
+<nav class="pat-chemin" aria-label="Emplacement du dossier">
+  <a href="{{ url_for('parametres.portefeuille_visuel') }}">Patrimoine</a><span aria-hidden="true">›</span>
+  <a href="{{ url_for('parametres.portefeuille_visuel', id_societe=bien.id_societe) }}">{{ bien.nom_societe }}</a><span aria-hidden="true">›</span>
+  <a href="{{ url_bien }}"{% if not locataire %} aria-current="page"{% endif %}>{{ bien.nom_bien }}</a>
+  {% if locataire %}<span aria-hidden="true">›</span><span aria-current="page">{{ locataire.identite_complete }}</span>{% endif %}
+</nav>
+<a class="pat-retour" href="{{ url_for('parametres.portefeuille_visuel', id_societe=id_societe_selection) }}" data-testid="retour-portefeuille">← Retour {{ 'aux biens de ' ~ portefeuille.selection.nom_societe if portefeuille.selection else 'à tous les biens' }}</a>
+<header class="pat-banner">
+  <div class="pat-photo">{% if bien.photo %}<img src="{{ url_miniature(bien.photo) }}" alt="{{ bien.photo.legende or ('Photo du bien ' ~ bien.nom_bien) }}">{% elif bien.illustration %}<img src="{{ url_for('static', filename='img/biens/' ~ bien.illustration) }}" alt="Illustration : {{ bien.type_lot|lower }}"><span class="pat-illustration">Illustration</span>{% else %}<div class="pat-photo-absente">Aucune photo disponible</div>{% endif %}</div>
+  <div class="pat-banner-content"><p class="pat-kicker">{{ ('Dossier locataire · ' ~ locataire.statut_locataire) if locataire else 'Dossier du bien' }} / {{ bien.nom_societe }}</p>
+    <h1>{{ locataire.identite_complete if locataire else bien.nom_bien }}</h1>
+    <div class="pat-banner-meta"><span class="pat-muted">{{ bien.nom_bien if locataire else bien.adresse_complete }} · {{ bien.type_lot or 'Type non renseigné' }}</span><span class="pat-status">{{ locataire.statut_locataire if locataire else statut_bien }}</span></div>
+  </div>
+</header>
+<div class="pat-fiche-outils">
+  <nav class="pat-tabs" aria-label="Rubriques du dossier">
+    <a href="{{ url_bien }}"{% if not locataire and rubrique == 'apercu' %} aria-current="page"{% endif %}>Aperçu</a>
+    <a href="{{ fiche_url('apercu') if locataire else fiche_url('locataire') }}"{% if (locataire and rubrique == 'apercu') or rubrique == 'locataire' %} aria-current="page"{% endif %}>Locataire</a>
+    <a href="{{ fiche_url('loyers') }}"{% if rubrique == 'loyers' %} aria-current="page"{% endif %}>Loyers</a>
+    <a href="{{ fiche_url('documents') }}"{% if rubrique == 'documents' %} aria-current="page"{% endif %}>Documents</a>
+    <a href="{{ fiche_url('proprietaire') }}"{% if rubrique == 'proprietaire' %} aria-current="page"{% endif %}>Propriétaire</a>
+  </nav>
+  <details class="pat-acces"><summary>Modifier et autres accès</summary><nav aria-label="Actions du dossier">
+    {% if locataire %}
+      <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=locataire.id_locataire, **retour_params) }}">Modifier le locataire</a>
+      <a href="{{ nav_url('baux.baux_liste', id_locataire=locataire.id_locataire, **retour_params) }}">Tous les baux</a>
+    {% else %}
+      <a href="{{ nav_url('biens.biens_modifier', id_bien=bien.id_bien, **retour_params) }}">Modifier le bien et ses rattachements</a>
+      <a href="{{ nav_url('biens.bien_photos', id_bien=bien.id_bien, **retour_params) }}">Galerie photos</a>
+      <a href="{{ nav_url('locataires.locataires_liste', id_bien=bien.id_bien, **retour_params) }}">Tous les dossiers et l’historique</a>
+    {% endif %}
+    <a href="{{ nav_url('biens.biens_modifier', id_bien=bien.id_bien, vue_fiche='lecture', **retour_params) }}">Fonctions complètes du bien</a>
+  </nav></details>
+</div>
+{% if rubrique == 'apercu' and locataire %}
+<div class="pat-overview">
+  <section class="pat-section"><h2>Bail du locataire</h2>
+  {% if bail %}<dl class="pat-facts"><div><dt>Statut enregistré</dt><dd>{{ bail.statut }}</dd></div><div><dt>Début du bail</dt><dd>{{ date_affichage(bail.date_debut) }}</dd></div><div><dt>Échéance</dt><dd>{{ date_affichage(bail.date_fin) }}</dd></div><div><dt>Loyer contractuel HC</dt><dd>{{ locataire.loyer_hc_bail|montant_fr if locataire.loyer_hc_bail is not none else 'Non renseigné' }}</dd></div><div><dt>Charges contractuelles</dt><dd>{{ locataire.charges_bail|montant_fr if locataire.charges_bail is not none else 'Non renseignées' }}</dd></div></dl>
+  {% else %}<p>Aucun bail enregistré dans les statuts courants.</p><p class="pat-small pat-muted">Les dates de la fiche locataire ne remplacent pas un dossier de bail.</p>{% endif %}
+  <a class="pat-lien-section" href="{{ nav_url('baux.baux_liste', id_locataire=locataire.id_locataire, **retour_params) }}">Consulter les baux existants</a>
+  </section>
+  <section class="pat-section"><h2>Suivi locatif</h2><p>{{ bien.nom_bien }} · {{ bien.nom_societe }}</p>
+    <div class="pat-follow"><div><p class="pat-money">{{ compte.solde_du|abs|montant_fr }} {{ 'de crédit' if compte.solde_du < 0 else ('à régler' if compte.solde_du > 0 else '· compte soldé') }}</p><p class="pat-small pat-muted">Solde global du compte, reprise d’ouverture comprise</p></div><a class="pat-action" href="{{ fiche_url('loyers') }}">Loyers</a></div>
+    <div class="pat-follow"><div><p>Pièces du locataire</p><p class="pat-small pat-muted">Rattachements à {{ locataire.identite_complete }}</p></div><a class="pat-action" href="{{ fiche_url('documents') }}">Documents</a></div>
+  </section>
+  {% set lignes_frais, du_frais = frais_du_locataire(locataire.id_locataire) %}
+  {% if lignes_frais %}
+  <section class="pat-section" data-testid="frais-avances"><h2>Frais avancés pour ce locataire</h2>
+    {% for f in lignes_frais %}
+    <div class="pat-follow"><div><p>{{ f.nature }} · {{ f.montant|montant_fr }}</p><p class="pat-small pat-muted">Loyer de {{ f.mois_lettres }} · {% if f.date_paiement %}Payé le {{ f.date_paiement[8:10] }}/{{ f.date_paiement[5:7] }}/{{ f.date_paiement[:4] }}{% else %}À payer{% endif %}</p></div><a class="pat-action" href="{{ nav_url('frais_avances.frais_depense', id_depense=f.id_depense) }}">Voir</a></div>
+    {% endfor %}
+    <p data-testid="frais-total-du">Reste dû : {{ du_frais|montant_fr }}</p>
+  </section>
+  {% endif %}
+</div>
+{% elif rubrique == 'apercu' %}
+{% set po = proprietaire %}
+<section class="pat-section pat-bien-bref"><h2>Le bien en bref</h2><dl class="pat-facts"><div><dt>Adresse</dt><dd>{{ bien.adresse_complete or 'Non renseignée' }}</dd></div><div><dt>Propriétaire</dt><dd>{{ bien.nom_societe }}</dd></div><div><dt>Logement</dt><dd>{{ bien.type_lot or 'Type non renseigné' }}{% if bien.surface_m2 %} · {{ bien.surface_m2|string|replace('.', ',') }} m²{% endif %}</dd></div><div><dt>Occupation</dt><dd>{{ statut_bien }}</dd></div>{% if occupants_du_pret %}<div><dt>Occupants</dt><dd>{{ occupants_du_pret|join(', ') }}</dd></div>{% endif %}<div><dt>Gestion</dt><dd>{{ 'Déléguée' if bien.gestion_deleguee else 'Directe' }}</dd></div></dl></section>
+<div class="pat-cotes">
+  <section class="pat-section" data-testid="cote-locataire"><h2>Côté locataire</h2>{% for personne in bien.locataires_actifs %}<div class="pat-follow"><div><p>{{ personne.identite_complete }}</p><p class="pat-small pat-muted">Locataire actif</p></div><a class="pat-action" href="{{ url_for('parametres.portefeuille_locataire', id_locataire=personne.id_locataire, id_societe=id_societe_selection) }}">Voir le locataire</a></div>{% else %}<p>Aucun locataire actif.</p>{% endfor %}
+  <div class="pat-follow"><h3>Pièces rattachées au bien</h3><a class="pat-action" href="{{ fiche_url('documents') }}">Documents</a></div>{% include '_portefeuille_documents.html' %}</section>
+  <section class="pat-section" data-testid="cote-proprietaire"><h2>Côté propriétaire</h2>
+    <dl class="pat-facts">
+      <div><dt>Gestionnaire</dt><dd>{% if po.gestionnaire.actif %}{{ po.gestionnaire.actif.nom }}{% elif po.gestionnaire.incoherent %}<span class="pat-orange">Gestion déléguée, aucun gestionnaire rattaché</span>{% else %}Aucun{% endif %}</dd></div>
+      <div><dt>Syndic</dt><dd>{{ po.syndic.actif.nom if po.syndic.actif else 'Aucun' }}</dd></div>
+      <div><dt>Prochaine échéance</dt><dd>{% if po.contrats.prochain and po.contrats.prochain.date_echeance %}<span{% if po.contrats.prochain.orange %} class="pat-orange"{% endif %}>{{ date_affichage(po.contrats.prochain.date_echeance) }}</span> · {{ po.contrats.prochain.objet or po.contrats.prochain.fournisseur }}{% else %}Aucune{% endif %}</dd></div>
+      <div><dt>Emprunts</dt><dd>{% if po.emprunts.total %}{{ po.emprunts.total }} {{ pastille(po.emprunts.pire, {'orange': 'À vérifier', 'gris': 'À compléter', 'vert': 'Cohérent'}[po.emprunts.pire]) }}{% else %}Aucun{% endif %}</dd></div>
+    </dl>
+    <a class="pat-lien-section" href="{{ fiche_url('proprietaire') }}">Tout voir</a></section>
+</div>
+{% elif rubrique == 'locataire' %}
+<section class="pat-section"><h2>Occupants actuels</h2>
+{% for personne in bien.locataires_actifs %}<div class="pat-follow"><div><p>{{ personne.identite_complete }}</p><p class="pat-small pat-muted">Locataire actif</p></div><a class="pat-action" href="{{ nav_url('parametres.portefeuille_locataire', id_locataire=personne.id_locataire, id_societe=id_societe_selection) }}">Ouvrir le dossier</a></div>{% else %}<p>Aucun locataire actif. {{ 'L’occupation déclarée est à vérifier.' if bien.statut_occupation == 'anomalie' else ('Ce bien est occupé par un membre de la famille.' if bien.statut_occupation == 'famille' else 'Ce bien est vacant.') }}</p>{% endfor %}</section>
+<section class="pat-section pat-historique" data-testid="historique-occupants"><h2>Historique des occupations</h2><p class="pat-small pat-muted">Périodes renseignées pour ce bien.</p>
+{% for occupation in historique_occupants %}<article class="pat-follow"><div><h3>{{ occupation.identite_complete or occupation.id_locataire }}</h3><p>{{ date_affichage(occupation.date_debut) if occupation.date_debut else 'Début non renseigné' }} → {{ date_affichage(occupation.date_fin) if occupation.date_fin else 'Fin non renseignée' }}</p><p class="pat-small pat-muted">{% if occupation.locataire_archive %} Dossier locataire archivé.{% endif %}{% if occupation.id_bien_affecte and occupation.id_bien_affecte != bien.id_bien %} Le dossier est désormais rattaché à un autre bien.{% endif %}</p>{% if occupation.type_bail or occupation.motif_fin %}<p class="pat-small">{{ occupation.type_bail }}{% if occupation.motif_fin %} · {{ occupation.motif_fin }}{% endif %}</p>{% endif %}</div></article>{% else %}<p>Aucun historique d’occupation renseigné.</p>{% endfor %}
+{% if historique_lacunes %}<h3>Dossiers liés · dates d’occupation non renseignées</h3>{% for personne in historique_lacunes %}<p>{{ personne.identite_complete or personne.id_locataire }} · {{ 'Archivé' if personne.archive else personne.statut_locataire }}.</p>{% endfor %}<p class="pat-small pat-muted">Les dates de leur occupation dans ce bien restent à renseigner.</p>{% endif %}</section>
+{% elif rubrique == 'loyers' %}
+<div class="pat-top"><div><h2>Loyers et paiements</h2><p class="pat-small pat-muted">{{ 'Compte de ' ~ locataire.identite_complete if locataire else 'Appels et paiements des dossiers rattachés au bien' }}</p></div>{% if locataire %}<span class="pat-small">Solde global : {{ compte.solde_du|abs|montant_fr }} {{ 'de crédit' if compte.solde_du < 0 else ('à régler' if compte.solde_du > 0 else '· soldé') }}</span>{% endif %}</div>
+<details class="pat-changer-societe" data-testid="options-loyers"><summary>Période et tri · {% if filtres.mois_debut or filtres.mois_fin %}{{ filtres.mois_debut or 'Début' }} → {{ filtres.mois_fin or 'Sans limite' }}{% else %}Toutes périodes{% endif %}</summary>
+<form method="get" class="pat-filtres" aria-label="Période des loyers"><input type="hidden" name="rubrique" value="loyers"><input type="hidden" name="id_societe" value="{{ id_societe_selection }}"><input type="hidden" name="tri" value="{{ filtres.tri }}"><input type="hidden" name="ordre" value="{{ filtres.ordre }}"><label>Du mois<input type="month" name="mois_debut" value="{{ filtres.mois_debut }}"></label><label>Au mois<input type="month" name="mois_fin" value="{{ filtres.mois_fin }}"></label><button type="submit">Appliquer</button><a href="{{ fiche_url('loyers', mois_debut='', mois_fin='', page=1) }}">Toutes périodes</a></form>
+<div class="pat-tris" aria-label="Trier les loyers">Trier : {% for champ,label in [('mois_facturation','Mois'),('appele','Appelé'),('encaisse','Encaissé'),('reste','Reste')] %}<a href="{{ fiche_url('loyers', tri=champ, ordre='ASC' if filtres.tri == champ and filtres.ordre == 'DESC' else 'DESC', page=1) }}">{{ label }}{% if filtres.tri == champ %} {{ '↑' if filtres.ordre == 'ASC' else '↓' }}{% endif %}</a>{% endfor %}</div>
+</details>
+<section class="pat-ledger" aria-label="Appels et paiements">
+{% for ligne in flux %}<article class="pat-rentrow"><div class="pat-period"><strong>{{ ligne.mois_facturation }}</strong>{% if not locataire %}<a class="pat-small" href="{{ url_for('parametres.portefeuille_locataire', id_locataire=ligne.id_locataire, id_societe=id_societe_selection) }}">{{ ligne.identite_complete }}</a>{% endif %}</div><div><span class="pat-cell-label">Appelé</span>{{ ligne.appel_propre|montant_fr }}</div><div><span class="pat-cell-label">Encaissé</span>{{ cellule_encaisse(ligne) }}</div><div><span class="pat-cell-label">Reste</span>{{ cellule_reste(ligne, false) }}</div><div class="pat-rentstatus"{% if infobulle_statut(ligne) %} title="{{ infobulle_statut(ligne) }}"{% endif %}>{{ ligne.vignette_flux or 'État non renseigné' }}</div><div class="pat-rentactions"><a class="pat-action" href="{{ nav_url('flux.flux_modifier', id_transaction=ligne.id_transaction, **retour_params) }}">Détail / modifier</a>{% if not ligne.rapproche %}<a class="pat-action" href="{{ nav_url('flux.flux_enregistrer_paiement', id_transaction=ligne.id_transaction, **retour_params) }}">Paiement</a>{% endif %}</div></article>{% else %}<p class="pat-empty">Aucun flux dans cette période.</p>{% endfor %}
+</section>
+<nav class="pat-pagination" aria-label="Pages des loyers">{% if pagination.a_prec %}<a href="{{ fiche_url('loyers', page=pagination.page-1) }}">← Précédente</a>{% endif %}<span>{{ pagination.total }} flux · page {{ pagination.page }}/{{ pagination.nb_pages }}</span>{% if pagination.a_suiv %}<a href="{{ fiche_url('loyers', page=pagination.page+1) }}">Suivante →</a>{% endif %}</nav>
+{% elif rubrique == 'documents' %}
+<div class="pat-top"><div><h2>{{ 'Documents du locataire' if locataire else 'Documents du bien' }}</h2><p class="pat-small pat-muted">{{ locataire.identite_complete if locataire else bien.nom_bien }} · rattachements directs et partagés</p></div><a class="pat-action" href="{{ nav_url('documents.documents_ajouter', type_entite='locataire' if locataire else 'bien', id_entite=locataire.id_locataire if locataire else bien.id_bien, retour=fiche_url('documents'), **retour_params) }}">Ajouter un document</a></div>
+<section class="pat-section">{% include '_portefeuille_documents.html' %}</section>
+{% elif rubrique == 'proprietaire' %}
+{% set po = proprietaire %}
+<div class="pat-proprio" data-testid="onglet-proprietaire">
+  <section class="pat-section" data-testid="carte-gestionnaire"><h2>Gestionnaire</h2>
+    {% if po.gestionnaire.actif %}<p>{{ po.gestionnaire.actif.nom }}</p><p class="pat-small pat-muted">{{ po.gestionnaire.actif.type_mandat }}{% if po.gestionnaire.actif.depuis %} · depuis le {{ date_affichage(po.gestionnaire.actif.depuis) }}{% endif %}</p>
+    <a class="pat-action" href="{{ nav_url('gestionnaires.gestionnaires_liste', q=po.gestionnaire.actif.nom) }}">Voir</a>
+    {% else %}<p>{% if po.gestionnaire.incoherent %}<span class="pat-orange">Gestion déléguée, aucun gestionnaire rattaché.</span>{% else %}Aucun gestionnaire rattaché.{% endif %}</p>
+    <a class="pat-action" href="{{ nav_url('gestionnaires.gestionnaires_ajouter', id_bien=bien.id_bien, retour='biens_form') }}">Ajouter</a>{% endif %}</section>
+  <section class="pat-section" data-testid="carte-syndic"><h2>Syndic de copropriété</h2>
+    {% if po.syndic.actif %}<p>{{ po.syndic.actif.nom }}</p>{% if po.syndic.actif.depuis %}<p class="pat-small pat-muted">depuis le {{ date_affichage(po.syndic.actif.depuis) }}</p>{% endif %}
+    <a class="pat-action" href="{{ nav_url('syndics.syndics_liste', q=po.syndic.actif.nom) }}">Voir</a>
+    {% else %}<p>Aucun syndic rattaché.</p>
+    <a class="pat-action" href="{{ nav_url('syndics.syndics_ajouter', id_bien=bien.id_bien, retour='biens_form') }}">Ajouter</a>{% endif %}</section>
+  <section class="pat-section" data-testid="carte-contrats"><h2>Contrats et fournisseurs</h2>
+    {% for c in po.contrats.lignes %}<p class="pat-ligne"><span>{{ c.objet or 'Contrat' }} · {{ c.fournisseur }}</span>{% if c.date_echeance %}<span class="pat-small{% if c.orange %} pat-orange{% endif %}" data-orange="{{ 1 if c.orange else 0 }}">{{ date_affichage(c.date_echeance) }}{% if c.preavis_jours %} · préavis {{ c.preavis_jours }} j{% endif %}</span>{% endif %}</p>
+    {% else %}<p>Aucun contrat actif.</p>{% endfor %}
+    {% if po.contrats.autres %}<p class="pat-small pat-muted">et {{ po.contrats.autres }} autre{{ 's' if po.contrats.autres > 1 }}</p>{% endif %}
+    {% if po.contrats.total %}<a class="pat-action" href="{{ nav_url('fournisseurs.fournisseurs_liste', id_fournisseur=po.contrats.id_fournisseur_unique) if po.contrats.id_fournisseur_unique else nav_url('fournisseurs.fournisseurs_liste') }}">Voir</a>
+    {% else %}<a class="pat-action" href="{{ nav_url('fournisseurs.contrats_ajouter') }}">Ajouter</a>{% endif %}</section>
+  <section class="pat-section" data-testid="carte-emprunts"><h2>Emprunts</h2>
+    {% for e in po.emprunts.lignes %}<p class="pat-ligne"><span>{{ e.libelle }} · {{ e.capital|montant_fr }}</span>{{ pastille(e.etat, e.etat_libelle) }}</p>
+    {% else %}<p>Aucun emprunt pour ce bien.</p>{% endfor %}
+    <a class="pat-action" href="{{ nav_url('emprunts.emprunts_liste', societe=bien.id_societe, bien=bien.id_bien) }}">{{ 'Voir' if po.emprunts.total else 'Ajouter' }}</a></section>
+  <section class="pat-section" data-testid="carte-entretien"><h2>Entretien, travaux et sinistres</h2>
+    <p class="pat-ligne"><span>Prochain entretien</span><span>{{ date_affichage(po.entretien.prochain) if po.entretien.prochain else 'Aucun prévu' }}</span></p>
+    <p class="pat-ligne"><a href="{{ nav_url('travaux.travaux_liste', bien=bien.id_bien) }}">Travaux en cours</a><span>{{ po.entretien.travaux_ouverts }}</span></p>
+    <p class="pat-ligne"><a href="{{ nav_url('sinistres.sinistres_liste', bien=bien.id_bien) }}">Sinistres ouverts</a><span>{{ po.entretien.sinistres_ouverts }}</span></p>
+    <a class="pat-action" href="{{ nav_url('biens.bien_entretien', id_bien=bien.id_bien) }}">{{ 'Voir' if po.entretien.prochain else 'Ajouter' }}</a></section>
+</div>
+{% endif %}
+{% endblock %}

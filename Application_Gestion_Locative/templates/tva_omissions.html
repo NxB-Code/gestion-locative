@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+{% block title %}Recettes oubliées{% endblock %}
+{% block page_title %}Recettes oubliées{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('tva_controle.controle', societe=ctx.id_societe, **({'exercice': ctx.exercice.id_exercice} if ctx.exercice else {})) }}" class="text-decoration-none">Contrôle de la TVA</a></li>
+<li class="breadcrumb-item active" aria-current="page">Recettes oubliées</li>
+{% endblock %}
+{% block content %}
+{% set page = 'omissions' %}
+{% set avec_exercice = false %}
+{% set ex = {'exercice': ctx.exercice.id_exercice} if ctx.exercice else {} %}
+{% macro voie_badge(d) %}
+  {% if d.voie == 'simple_precision' %}<span class="badge text-bg-success">Voie simple</span>
+  {% elif d.voie == 'simple_sans_precision' %}<span class="badge text-bg-success">Voie simple, sans précision exigée</span>
+  {% elif d.voie == 'rectificative' %}<span class="badge text-bg-warning">CA3 rectificative</span>
+  {% elif d.voie == 'contribuable' %}<span class="badge text-bg-info">TVA déclarée en trop</span>{% endif %}
+  {% if d.mention %}<span class="badge text-bg-secondary">Lecture prudente</span>{% endif %}
+{% endmacro %}
+<div data-testid="tva-omissions" style="max-width:960px">
+  {% include 'tva_entete.html' %}
+  <p class="text-muted small" data-testid="tva2-guide">{{ rt.PHRASE_GUIDE }}</p>
+  {% if ctx.id_societe and not ctx.concernee %}
+  <div class="alert alert-info" role="status" data-testid="tva2-non-concernee">Non assujettie à la TVA : rien à régulariser. Si elle l'est, cochez la case sur la fiche.
+    <a class="alert-link ms-2" href="{{ url_for('societes.societes_modifier', id_societe=ctx.id_societe) }}#assujetti_tva">Ouvrir la fiche de la société</a></div>
+  {% elif ctx.id_societe %}
+  <form method="post" action="{{ url_for('tva_controle.omissions') }}" class="card card-body mb-4" id="formulaire-omission" data-testid="formulaire-omission">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+    <div class="mb-2" role="group" aria-label="Sens">
+      <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="sens" id="om-sens-tresor" value="tresor"{% if champs.sens in ('', 'tresor') %} checked{% endif %}><label class="form-check-label" for="om-sens-tresor">Recette oubliée</label></div>
+      <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="sens" id="om-sens-contribuable" value="contribuable"{% if champs.sens == 'contribuable' %} checked{% endif %}><label class="form-check-label" for="om-sens-contribuable">TVA déclarée en trop</label></div>
+    </div>
+    <div class="row g-2 mb-2">
+      <div class="col-md-3"><label class="form-label" for="om-debut">Début de la période d'origine</label>
+        <input class="form-control" type="date" id="om-debut" name="periode_debut" value="{{ champs.periode_debut }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="om-fin">Fin de la période d'origine</label>
+        <input class="form-control" type="date" id="om-fin" name="periode_fin" value="{{ champs.periode_fin }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="om-base">Base hors taxe (€)</label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="om-base" name="base" value="{{ champs.base }}" autocomplete="off" required></div>
+      <div class="col-md-3"><label class="form-label" for="om-tva">TVA (€)</label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="om-tva" name="tva" value="{{ champs.tva }}" autocomplete="off" required></div>
+    </div>
+    <div class="mb-2" role="group" aria-label="Taux">
+      {% for pdm, libelle in taux.items() %}
+      <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="taux" id="om-taux-{{ pdm }}" value="{{ pdm }}"{% if champs.taux == pdm|string %} checked{% endif %}><label class="form-check-label" for="om-taux-{{ pdm }}">{{ libelle }}</label></div>
+      {% endfor %}
+    </div>
+    <div class="mb-2"><label class="form-label" for="om-decouverte">Date de découverte</label>
+      <input class="form-control w-auto" type="date" id="om-decouverte" name="date_decouverte" value="{{ champs.date_decouverte }}" required></div>
+    <fieldset class="mb-2" data-testid="om-reponses">
+      <legend class="h6">Si la CA3 de cette période n'est pas au registre, elle était :</legend>
+      {% for cle, libelle in reponses.items() %}
+      <div class="form-check"><input class="form-check-input" type="radio" name="reponse_origine" id="om-rep-{{ cle }}" value="{{ cle }}"{% if champs.reponse_origine == cle %} checked{% endif %}><label class="form-check-label" for="om-rep-{{ cle }}">{{ libelle }}</label></div>
+      {% endfor %}
+    </fieldset>
+    <div class="form-check mb-3">
+      <input type="hidden" name="autre_recette" value="0">
+      <input class="form-check-input" type="checkbox" name="autre_recette" id="om-autre" value="1"{% if autre %} checked{% endif %}><label class="form-check-label" for="om-autre">C'est une autre recette</label></div>
+    <div class="d-flex gap-2">
+      <button type="submit" name="geste" value="voir" class="btn btn-primary" data-testid="om-voir">Voir la voie</button>
+      {% if not (decision and decision.branche == 'B0') %}
+      <button type="submit" name="geste" value="enregistrer" class="btn btn-outline-success" data-testid="om-enregistrer">Enregistrer à faire</button>{% endif %}
+    </div>
+  </form>
+
+  {% if decision and decision.question %}
+  <div class="alert alert-warning" role="status" data-testid="tva2-question">{{ decision.question[1] }} Cochez une des réponses ci-dessus, ou
+    {% if lien_question %}<a class="alert-link" href="{{ lien_question[0] }}" data-testid="tva-issue-question">saisissez-la au registre</a>{% endif %}.</div>
+  {% elif decision and not decision.refus %}
+  <div class="card mb-4" data-testid="tva2-resultat" data-branche="{{ decision.branche }}" data-voie="{{ decision.voie }}" data-mention="{{ decision.mention or '' }}">
+    <div class="card-body">
+      <div class="mb-2">{{ voie_badge(decision) }}
+        {% if decision.voie_changee %}<span class="badge text-bg-dark">voie changée</span>{% endif %}</div>
+      <dl class="row mb-2">
+        <dt class="col-sm-4">Période d'origine</dt><dd class="col-sm-8">{{ etiquette(decision.p_o[0], decision.p_o[1]) }}</dd>
+        {% if decision.branche != 'B0' %}
+        {% set natures = {'debitrice': 'à payer', 'creditrice': 'en crédit', 'nulle': 'à zéro', 'inconnue': 'de nature inconnue'} %}
+        <dt class="col-sm-4">CA3 d'origine</dt><dd class="col-sm-8" data-testid="tva2-origine">{{ natures[decision.nature] }}, {{ 'lue au registre' if decision.source_nature == 'registre' else 'selon votre réponse' }}{% if decision.source_nature == 'registre' and decision.reponse_origine %} (votre réponse est ignorée){% endif %}</dd>
+        <dt class="col-sm-4">CA3 où ajouter</dt><dd class="col-sm-8">{% if decision.voie in ('simple_precision', 'simple_sans_precision') %}{{ etiquette(decision.p_d[0], decision.p_d[1]) }}{% else %}—{% endif %}</dd>
+        <dt class="col-sm-4">Exercice d'origine</dt><dd class="col-sm-8">{{ 'en cours' if decision.en_cours else 'antérieur' }}</dd>
+        <dt class="col-sm-4">Cumul de l'exercice / plafond</dt>
+        <dd class="col-sm-8" data-testid="tva2-cumul">{{ euros(decision.cumul_centimes) }}{% if not decision.en_cours %} / {{ euros(rt.SEUIL_DROITS_EXERCICE_ANTERIEUR_CENTIMES) }}{% else %} (pas de plafond){% endif %}</dd>
+        {% endif %}
+      </dl>
+      {% if decision.avertissements and 'faites_simple_au_dela' in decision.avertissements %}
+      <div class="alert alert-warning py-2" data-testid="tva2-alerte-faites">{{ rt.TEXTE_ALERTE_FAITES % euros(rt.SEUIL_DROITS_EXERCICE_ANTERIEUR_CENTIMES) }}</div>{% endif %}
+      {% if decision.avertissements and 'tva_ecart' in decision.avertissements %}
+      <div class="alert alert-secondary py-2" data-testid="tva2-ecart">La TVA saisie s'écarte de plus d'un centime de la base multipliée par le taux : vérifiez la pièce.</div>{% endif %}
+      {% if decision.doublon_id %}
+      <div class="alert alert-secondary py-2" data-testid="tva2-doublon">Une omission identique est déjà enregistrée (ligne n° {{ decision.doublon_id }}) : s'il s'agit d'une autre recette, cochez « C'est une autre recette ».</div>{% endif %}
+      {% if decision.voie_changee %}<div class="small text-muted mb-2" data-testid="tva2-cause">{{ rt.texte_voie_changee(decision) }}</div>{% endif %}
+      <div data-testid="tva2-texte">{% for ligne in texte_tva(decision).split('\n') %}<p class="mb-1{% if ligne.startswith('Source') %} small text-muted{% endif %}">{{ ligne }}</p>{% endfor %}</div>
+      {% if decision.issue and lien_question %}<p class="mb-1"><a href="{{ lien_question[0] }}" data-testid="tva-issue-carte">{{ lien_question[1] }}</a></p>{% endif %}
+      {% if decision.texte_comptable %}<p class="mt-2 mb-1" data-testid="tva2-comptable">{{ decision.texte_comptable }}</p>{% endif %}
+      <p class="small text-muted mb-0">{{ rt.PHRASE_BONNE_FOI }}</p>
+    </div>
+  </div>
+  {% endif %}
+
+  <div data-testid="tva2-liste">
+    {% if liste %}
+    <h2 class="h5">Reste à régulariser : <span data-testid="tva2-total">{{ sans_centimes(liste.a_faire_centimes) }}</span></h2>
+    {% if not liste.blocs %}<div class="alert alert-info" role="status">Aucune recette oubliée enregistrée pour cette société.</div>{% endif %}
+    {% for bloc in liste.blocs %}
+    <div class="card mb-3" data-testid="tva2-exercice-{{ bloc.exercice.id_exercice if bloc.exercice else 'sans' }}">
+      <div class="card-header">
+        {% if bloc.exercice %}Exercice {{ date_fr(bloc.exercice.date_debut) }} au {{ date_fr(bloc.exercice.date_fin) }} : {{ 'en cours' if bloc.en_cours else 'antérieur' }}{% else %}Exercice inconnu{% endif %}
+        {% if bloc.exercice %}<span class="ms-2 small">Cumul {{ euros(bloc.cumul_centimes) }}{% if bloc.plafond_centimes %} / plafond {{ euros(bloc.plafond_centimes) }}{% endif %}</span>{% endif %}
+        {% if bloc.alerte_faites %}<div class="alert alert-warning py-1 mt-2 mb-0" data-testid="tva2-alerte-faites">{{ rt.TEXTE_ALERTE_FAITES % euros(rt.SEUIL_DROITS_EXERCICE_ANTERIEUR_CENTIMES) }}</div>{% endif %}
+      </div>
+      <ul class="list-group list-group-flush">
+        {% for entree in bloc.lignes %}
+        {% set o = entree.omission %}{% set dec = entree.decision %}
+        <li class="list-group-item" id="ligne-{{ o.id }}" data-testid="tva2-ligne-{{ o.id }}" data-statut="{{ o.statut }}">
+          <div>{{ etiquette(o.periode_debut, o.periode_fin) }} · {{ taux[o.taux_pdm] }} · base {{ euros(o.base_centimes) }} · TVA {{ euros(o.tva_centimes) }}</div>
+          {% if o.statut == 'faite' %}
+          <div class="small">Faite le {{ date_fr(o.faite.date_faite) }}, voie {{ 'simple' if o.faite.voie_suivie == 'simple' else 'rectificative' }}{% if o.faite.reference %}, réf. {{ o.faite.reference }}{% endif %}</div>
+          {% elif dec.refus %}<div class="small text-danger">À revoir : {{ dec.refus[1] }}</div>
+          {% elif dec.question %}<div class="small text-warning" data-testid="tva2-ligne-question-{{ o.id }}">{{ dec.question[1] }}
+            {% set lien_q = lien_de(dec.question[2]) %}{% if lien_q %}<a class="ms-2" href="{{ lien_q[0] }}" data-testid="tva2-ligne-lien-question-{{ o.id }}">{{ lien_q[1] }}</a>{% endif %}
+            <span class="text-muted">Ou annulez cette ligne puis ressaisissez-la en cochant la réponse.</span></div>
+          {% else %}<div>{{ voie_badge(dec) }}{% if dec.voie_changee %} <span class="badge text-bg-dark">voie changée</span>{% endif %}</div>{% endif %}
+          {% set cible_annulation = o.faite.id if o.statut == 'faite' else o.id %}
+          
+          {% set pf = geste_pose if (geste_pose.geste == 'fait' and geste_pose.id_ligne == o.id|string) else {} %}
+          {% set pa = geste_pose if (geste_pose.geste == 'annuler' and geste_pose.id_ligne == cible_annulation|string) else {} %}
+          {% if erreur and (pf or pa) %}<div class="small text-danger mt-1" role="alert" data-testid="tva2-erreur-ligne-{{ o.id }}">{{ erreur }}</div>{% endif %}
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            {% if o.statut == 'a_faire' %}
+            <form method="post" action="{{ url_for('tva_controle.omissions', _anchor='ligne-%d' % o.id) }}" class="d-flex flex-wrap gap-2 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+              <input type="hidden" name="geste" value="fait"><input type="hidden" name="id_ligne" value="{{ o.id }}">
+              <input class="form-control form-control-sm w-auto" type="date" name="date_faite" aria-label="Fait le" value="{{ pf.date_faite or '' }}" required>
+              <span class="form-check form-check-inline"><input class="form-check-input" type="radio" name="voie_suivie" id="vs-s-{{ o.id }}" value="simple"{% if pf.voie_suivie == 'simple' %} checked{% endif %} required><label class="form-check-label" for="vs-s-{{ o.id }}">Voie simple</label></span>
+              <span class="form-check form-check-inline"><input class="form-check-input" type="radio" name="voie_suivie" id="vs-r-{{ o.id }}" value="rectificative"{% if pf.voie_suivie == 'rectificative' %} checked{% endif %}><label class="form-check-label" for="vs-r-{{ o.id }}">CA3 rectificative</label></span>
+              <input class="form-control form-control-sm w-auto" type="text" name="reference" maxlength="200" placeholder="CA3 où portée" aria-label="Référence" value="{{ pf.reference or '' }}">
+              <button type="submit" class="btn btn-sm btn-success">Fait</button>
+            </form>
+            {% endif %}
+            {% if o.statut != 'faite' or o.faite %}
+            <form method="post" action="{{ url_for('tva_controle.omissions', _anchor='ligne-%d' % o.id) }}" class="d-flex flex-wrap gap-2 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+              <input type="hidden" name="geste" value="annuler"><input type="hidden" name="id_ligne" value="{{ cible_annulation }}">
+              <input class="form-control form-control-sm w-auto" type="text" name="motif" placeholder="Motif" aria-label="Motif de l'annulation" value="{{ pa.motif or '' }}" required>
+              <button type="submit" class="btn btn-sm btn-outline-danger">{{ "Annuler le marquage" if o.statut == 'faite' else 'Annuler' }}</button>
+            </form>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+        {% if bloc.annulees %}<li class="list-group-item small text-muted">{{ bloc.annulees }} annulée{{ 's' if bloc.annulees > 1 else '' }}</li>{% endif %}
+      </ul>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Nouvel état des lieux — {{ bien['adresse_complete'] }}{% endblock %}
+{% block page_title %}Nouvel état des lieux{% endblock %}
+{% block content %}
+
+{% if not (carte_interne and fiche_contexte) %}<div class="mb-3">
+  <a href="{{ nav_url('edl.edl_liste', id_bien=bien['id_bien']) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la liste
+  </a>
+</div>{% endif %}
+
+<div class="card" style="max-width:600px">
+{% if not (carte_interne and fiche_contexte) %}  <div class="card-header fw-semibold">
+    <i class="bi bi-clipboard-plus me-2 text-primary"></i>
+    Créer un état des lieux — {{ bien['adresse_complete'] }}
+  </div>
+{% endif %}
+  <div class="card-body">
+    <form method="post" action="{{ fiche_action }}" data-nav-formulaire="{{ fiche_cle }}" data-carte-formulaire="{{ fiche_cle }}" data-carte-etat-saisie="propre" enctype="multipart/form-data" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="ui-type_edl">Type d'état des lieux *</label>
+        <select id="ui-type_edl" name="type_edl" class="form-select" required>
+          <option value="Entree">Entrée</option>
+          <option value="Sortie">Sortie</option>
+        </select>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="ui-id_locataire">Locataire *</label>
+        {% if locataires %}
+        <select id="ui-id_locataire" name="id_locataire" class="form-select" required>
+          <option value="">— Sélectionner —</option>
+          {% for l in locataires %}
+          <option value="{{ l['id_locataire'] }}">{{ l['identite_complete'] }} · {{ l['id_locataire'] }} · {{ l.get('date_entree_bail') or 'Date non renseignée' }}</option>
+          {% endfor %}
+        </select>
+        {% else %}
+        <div class="alert alert-warning py-2 mb-0">
+          Aucun locataire actif rattaché à ce bien.
+          Créez d'abord sa fiche (Patrimoine, puis le bouton d'ajout d'un locataire), ou choisissez ce bien sur sa fiche.
+        </div>
+        <input type="hidden" name="id_locataire" value="">
+        {% endif %}
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="ui-date_edl">Date de l'état des lieux *</label>
+        <input id="ui-date_edl" type="date" name="date_edl" class="form-control" required
+               value="{{ now.strftime('%Y-%m-%d') }}">
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="ui-realise_par">Réalisé par</label>
+        <input id="ui-realise_par" type="text" name="realise_par" class="form-control"
+               placeholder="Nom du gestionnaire ou de l'huissier">
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="ui-document_edl">Document de l'état des lieux <span class="text-danger">*</span></label>
+        <input id="ui-document_edl" type="file" name="document_edl" class="form-control" required
+               accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+        <div class="form-text">PV d'état des lieux signé (PDF, photo ou document Word)</div>
+      </div>
+
+      <div class="ux-form-actions d-flex gap-2">
+        <button type="submit" class="btn btn-primary"
+                {% if not locataires %}disabled{% endif %}>
+          <i class="bi bi-check2 me-1"></i>Créer et compléter
+        </button>
+        <a href="{{ nav_url('edl.edl_liste', id_bien=bien['id_bien']) }}"
+           class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

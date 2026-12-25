@@ -1,0 +1,1138 @@
+{% extends 'base.html' %}
+{% block title %}Synthèse fiscale {{ annee }}{% endblock %}
+
+{% block page_title %}Synthèse fiscale{% if regime_soc not in ['LMNP', 'LMP', 'IS'] %} — Déclaration {{ formulaire_ir }}{% endif %}{% endblock %}
+{% block content %}
+{% include '_vc05_impression.html' %}
+
+<div class="card mb-3 ui-filter-card no-print" data-ux-section="primary-daily-action">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-auto">
+        <label for="annee-fiscale" class="form-label small mb-1">Exercice</label>
+        <select id="annee-fiscale" name="annee" class="form-select form-select-sm"
+                onchange="this.form.submit()">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a==annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+          {% if annee not in annees %}
+            <option value="{{ annee }}" selected>{{ annee }}</option>
+          {% endif %}
+        </select>
+      </div>
+      {% if id_societe %}
+        <input type="hidden" name="societe" value="{{ id_societe }}">
+      {% endif %}
+      <div class="col-auto ms-auto">
+        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-primary no-print">
+          <i class="bi bi-printer me-1"></i>Imprimer / PDF
+        </button>
+      </div>
+    </form>
+    <div class="ui-filter-summary" data-testid="fiscal-synthese-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      <span class="ui-filter-pill">Exercice <span class="ui-date ms-1">{{ annee }}</span></span>
+      {% if id_societe %}
+        <span class="ui-filter-pill">Societe {{ id_societe }}</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="alert alert-info small no-print">
+  <i class="bi bi-info-circle me-1"></i>
+  {% if regime_soc in ['LMNP', 'LMP', 'IS'] %}Cette page récapitule les données utiles à la déclaration de l'entité sélectionnée (ni 2044 ni revenus fonciers).
+  {% else %}Ce tableau récapitule les données utiles à la déclaration <strong>2044 (revenus fonciers)</strong>.
+  {% endif %}Les chiffres s'appuient sur vos flux, travaux et paramètres financiers renseignés par bien.
+  Vérifiez toujours les montants avec votre conseiller fiscal.
+</div>
+
+
+{% set nom_vue = "synthèse 2044" %}
+{% include '_bandeau_fiscal_qualite.html' with context %}
+
+{% if carte_interne %}<details class="fiche-section mb-2" id="vc05-fiscal-global" {% if biens_champs_manquants %}open{% endif %}><summary>Vue globale — toutes sociétés{% if biens_champs_manquants %} · paramètres manquants à vérifier{% endif %}</summary>{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+      <div class="number">{{ cartes_synthese.recettes_imposables|montant_fr }}</div>
+      <div class="label"><i class="bi bi-house me-1"></i>Recettes imposables <small>(assiette déclarée)</small></div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="background:{% if cartes_synthese.net_imposable < 0 %}linear-gradient(135deg,#ff6b6b,#ee0979){% else %}linear-gradient(135deg,#667eea,#764ba2){% endif %}">
+      <div class="number">{{ cartes_synthese.net_imposable|montant_fr }}</div>
+      <div class="label"><i class="bi bi-calculator me-1"></i>Net imposable</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card" style="background:{% if cartes_synthese.impayes > 0 %}linear-gradient(135deg,#f093fb,#f5576c){% else %}linear-gradient(135deg,#11998e,#38ef7d){% endif %}">
+      <div class="number">{{ cartes_synthese.impayes|montant_fr }}</div>
+      <div class="label"><i class="bi bi-exclamation-triangle me-1"></i>Impayés <small>(appelés non encaissés · année civile {{ annee }})</small></div>
+    </div>
+  </div>
+</div>
+
+
+<div class="alert alert-info small no-print" data-testid="fiscal-synthese-note-retroactivite">
+  <i class="bi bi-info-circle me-1"></i>
+  Indicateurs alignés le 18/07 sur les assiettes déclarées (2044 part loyer / v2 par régime) —
+  les exercices passés affichés suivent la même règle ; l'ancien « net » mêlait appelés HC et encaissés TTC.
+</div>
+
+
+
+<div class="alert alert-secondary d-flex align-items-start gap-2 py-2 mb-3 small force-print">
+  <i class="bi bi-info-circle-fill text-secondary mt-1 flex-shrink-0"></i>
+  <div>
+    <strong>Loyers appelés (informatif) :</strong>
+    {{ synthese.total_loyers_appeles|montant_fr }}
+    {% if cartes_synthese.impayes > 0 %}
+    &nbsp;—&nbsp;
+    <span class="text-danger fw-semibold">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Impayés (appelés non encaissés) : {{ cartes_synthese.impayes|montant_fr }}
+    </span>
+    
+    <em class="text-muted">{% if regime_soc == 'IR' %}(base caisse : un impayé n'est pas imposable){% elif regime_soc in ['LMNP', 'LMP', 'IS'] %}(un loyer dû reste imposable, même impayé){% else %}(en revenus fonciers, base caisse : un impayé n'est pas imposable ; en BIC et à l'IS, un loyer dû reste imposable même impayé){% endif %}</em>
+    {% else %}
+    <span class="text-success ms-1"><i class="bi bi-check-circle me-1"></i>Aucun impayé sur cet exercice.</span>
+    {% endif %}
+  </div>
+</div>
+
+
+{% macro montant_ou_tiret(valeur) %}{% if valeur is none %}<span class="text-muted">—</span>{% else %}{{ valeur|montant_fr }}{% endif %}{% endmacro %}
+
+{% macro montant_ou_a_servir(valeur, a_servir, testid, prefixe='') %}<span data-testid="{{ testid }}"{% if a_servir %} data-etat="a_servir">à renseigner{% else %}>{{ prefixe }}{{ valeur|montant_fr }}{% endif %}</span>{% endmacro %}
+{% macro revenu_net_cellule(valeur, note='') %}<td class="text-end ui-amount fw-bold{% if valeur is not none %} {{ 'detail-neg' if valeur < 0 else 'detail-pos' }}{% endif %}">{{ montant_ou_tiret(valeur) }}{% if note and valeur is not none %}<small class="d-block fw-normal col-info">{{ note }}</small>{% endif %}</td>{% endmacro %}
+
+{% macro cellules_fiscales(cases, revenu_net, colonnes, etiquette='', note_revenu='') %}
+          <td class="text-end ui-amount fw-semibold">{{ montant_ou_tiret(cases['211']) }}{% if etiquette %}<small class="d-block fw-normal col-info">{{ etiquette }}</small>{% endif %}</td>
+          <td class="text-end ui-amount">{{ montant_ou_tiret(cases['221']) }}</td>
+          {% if '222' in colonnes %}<td class="text-end ui-amount">{{ montant_ou_tiret(cases['222']) }}</td>{% endif %}
+          <td class="text-end ui-amount">{{ montant_ou_tiret(cases['223']) }}</td>
+          <td class="text-end ui-amount">{{ montant_ou_tiret(cases['224']) }}</td>
+          {% if '225' in colonnes %}<td class="text-end ui-amount">{{ montant_ou_tiret(cases['225']) }}</td>{% endif %}
+          <td class="text-end ui-amount">{{ montant_ou_tiret(cases['227']) }}</td>
+          {% if '229' in colonnes %}<td class="text-end ui-amount">{{ montant_ou_tiret(cases['229']) }}</td>{% endif %}
+          {% if '230' in colonnes %}<td class="text-end ui-amount">{{ montant_ou_tiret(cases['230']) }}</td>{% endif %}
+          <td class="text-end ui-amount">{{ montant_ou_tiret(cases['250']) }}</td>
+          {% if 'recup' in colonnes %}<td class="text-end ui-amount">{{ montant_ou_tiret(cases['recup']) }}</td>{% endif %}
+          {% if 'autres' in colonnes %}<td class="text-end ui-amount">{{ montant_ou_tiret(cases['autres']) }}</td>{% endif %}
+          {{ revenu_net_cellule(revenu_net, note_revenu) }}
+{% endmacro %}
+{% set colonnes_optionnelles = synthese.colonnes_visibles or [] %}
+{% set nb_colonnes = 11 + colonnes_optionnelles|length %}
+<style>
+  .detail-bien .detail-pos { color:var(--gl-succes); }
+  .detail-bien .detail-neg { color:var(--gl-erreur); }
+  .detail-bien .col-info { color:var(--gl-discret); font-size:.85em; }
+  .detail-bien th.col-info-debut, .detail-bien td.col-info-debut { border-left:1px solid var(--gl-border); }
+</style>
+
+{% set exo_bic = synthese_v2.libelle_exercice if (synthese_v2 and synthese_v2.exercice and not synthese_v2.exercice.civil) else '' %}
+{% set solo_bic = (synthese.societes|selectattr('source', 'equalto', 'bic')|list|length == 1 and synthese.societes|rejectattr('source', 'in', ['bic', 'tresorerie'])|list|length == 0) %}
+{% set periode_detail = exo_bic if (exo_bic and solo_bic) else annee %}
+<div class="card ui-table-card detail-bien">
+  <div class="card-header"><i class="bi bi-list-columns-reverse me-2"></i>Détail par bien de la déclaration — {{ periode_detail }}</div>
+  <div class="card-body p-0">
+    <p class="small text-muted mb-0 px-3 pt-2" data-testid="fiscal-synthese-note-detail">
+      Montants de la déclaration, bien par bien, société par société. Colonnes grisées : trésorerie, à titre d'information.
+      {% if synthese.societes|selectattr('source', 'equalto', 'bic')|list %}BIC : recettes = loyers et charges dus pour les mois de l'exercice, payés ou non (créances acquises) ; charges appelées déduites, avant amortissement.{% endif %}
+      {% if synthese.societes|selectattr('source', 'equalto', 'micro')|list %}Micro-foncier : loyers (4BE) ; revenu imposable après abattement de 30 %, au total de la société.{% endif %}
+    </p>
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-biens-table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <caption class="visually-hidden">Détail par bien de la déclaration {{ periode_detail }}, montants en euros</caption>
+      <thead>
+        <tr>
+          <th scope="col">Bien</th>
+          <th scope="col" class="text-end">Loyers <small>211</small></th>
+          <th scope="col" class="text-end">Gestion <small>221</small></th>
+          {% if '222' in colonnes_optionnelles %}<th scope="col" class="text-end">Forfait <small>222</small></th>{% endif %}
+          <th scope="col" class="text-end">Assurance <small>223</small></th>
+          <th scope="col" class="text-end">Travaux <small>224</small></th>
+          {% if '225' in colonnes_optionnelles %}<th scope="col" class="text-end">Non récupérées <small>225</small></th>{% endif %}
+          <th scope="col" class="text-end">Taxe foncière <small>227</small></th>
+          {% if '229' in colonnes_optionnelles %}<th scope="col" class="text-end">Copropriété <small>229</small></th>{% endif %}
+          {% if '230' in colonnes_optionnelles %}<th scope="col" class="text-end">Régul. copro N-1 <small>230</small></th>{% endif %}
+          <th scope="col" class="text-end">Intérêts <small>250</small></th>
+          {% if 'recup' in colonnes_optionnelles %}<th scope="col" class="text-end">Charges récup. <small>BIC</small></th>{% endif %}
+          {% if 'autres' in colonnes_optionnelles %}<th scope="col" class="text-end">Autres charges <small>BIC</small></th>{% endif %}
+          <th scope="col" class="text-end fw-bold">Revenu net</th>
+          <th scope="col" class="text-end col-info col-info-debut">Loyers appelés <small>(info)</small><small class="d-block fw-normal">{% if exo_bic and solo_bic %}des mois facturés de l'{{ exo_bic|lower }}{% else %}des mois facturés {{ annee }}{% if exo_bic %} (année civile) · {{ id_societe }} : {{ exo_bic }}{% endif %}{% endif %}</small></th>
+          <th scope="col" class="text-end col-info">Encaissé TTC <small>(info)</small><small class="d-block fw-normal">{% if exo_bic and solo_bic %}des mois facturés de l'{{ exo_bic|lower }}{% else %}des mois facturés {{ annee }}{% if exo_bic %} (année civile) · {{ id_societe }} : {{ exo_bic }}{% endif %}{% endif %}</small></th>
+          <th scope="col" class="text-end col-info">Charges appelées <small>(info)</small><small class="d-block fw-normal">{% if exo_bic and solo_bic %}des mois facturés de l'{{ exo_bic|lower }}{% else %}des mois facturés {{ annee }}{% if exo_bic %} (année civile) · {{ id_societe }} : {{ exo_bic }}{% endif %}{% endif %}</small></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for g in synthese.societes %}
+        {% for l in g.lignes %}
+        <tr{% if l.est_part_societe %} data-testid="fiscal-synthese-part-societe"{% endif %}>
+          <td>
+            {% if l.est_part_societe %}
+              <span class="fw-bold">Part société</span>
+            {% else %}
+              <a href="{{ url_for('biens_modifier', id_bien=l['id_bien']) }}" class="fw-bold" data-testid="fiscal-synthese-bien-lien">{{ l['id_bien'] }}</a>
+            {% endif %}
+            {% if l.pret_gratuit %}<span class="badge bg-secondary ms-1" data-testid="fiscal-synthese-badge-prete">Prêté</span>{% endif %}
+            {% if l.pret_gratuit_partiel %}<span class="badge bg-light border ms-1" data-testid="fiscal-synthese-badge-pret-partiel">Prêté une partie de l'année</span>{% endif %}
+            {% if l.meuble_hors_2044 %}<span class="badge bg-secondary ms-1" data-testid="fiscal-synthese-badge-meuble" title="Location meublée : BIC, hors 2044 (art. 35 CGI)">Meublé (BIC)</span>{% endif %}
+            <br><small class="text-muted">{{ l['societe'] or '' }}{% if l.source == 'bic' or l.source == 'micro' %} · {{ l.regime }}{% endif %}</small>
+          </td>
+          {% if l.declaree %}
+          {{ cellules_fiscales(l.cases, l.revenu_net, colonnes_optionnelles, 'BIC TTC' if (l.source == 'bic' and not l.est_part_societe) else '', ('charges payées ' ~ (l.charges_payees_pret|montant_fr) ~ ' (non déductibles)') if l.pret_gratuit else (('charges non déductibles ' ~ (l.charges_non_deductibles_pret|montant_fr) ~ ' (' ~ l.pret_gratuit_partiel.jours ~ ' jours sur ' ~ l.pret_gratuit_partiel.jours_annee ~ ')') if l.pret_gratuit_partiel else (('frais bancaires ' ~ (l.frais_bancaires_forfait|montant_fr) ~ ' (non déductibles : forfait)') if l.frais_bancaires_forfait else ''))) }}
+          {% else %}
+          <td class="text-center text-muted small" colspan="{{ nb_colonnes - 4 }}">Bien sans société : aucune déclaration</td>
+          {% endif %}
+          <td class="text-end ui-amount col-info col-info-debut">{{ l['loyers_appeles']|montant_fr }}</td>
+          <td class="text-end ui-amount col-info">{{ l['loyers_encaisses']|montant_fr }}</td>
+          <td class="text-end ui-amount col-info">{{ l['charges_encaissees']|montant_fr }}</td>
+        </tr>
+        {% endfor %}
+        {% if synthese.societes|length > 1 and g.source != 'tresorerie' %}
+        <tr class="table-light fw-semibold" data-testid="fiscal-synthese-sous-total" data-societe="{{ g.id_societe }}">
+          <th scope="row">Total {{ g.nom_societe or g.id_societe }}</th>
+          {{ cellules_fiscales(g.total.cases, g.total.revenu_net, colonnes_optionnelles, '', 'après abattement de 30 %' if g.source == 'micro' else '') }}
+          <td class="text-end ui-amount col-info col-info-debut">{{ g.total.loyers_appeles|montant_fr }}</td>
+          <td class="text-end ui-amount col-info">{{ g.total.loyers_encaisses|montant_fr }}</td>
+          <td class="text-end ui-amount col-info">{{ g.total.charges_encaissees|montant_fr }}</td>
+        </tr>
+        {% endif %}
+      {% else %}
+        <tr><td colspan="{{ nb_colonnes }}" class="text-center text-muted py-3">Aucune donnée</td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-bold" data-testid="fiscal-synthese-total">
+        <tr>
+          {% if synthese.total_fiscal %}
+          <th scope="row">TOTAL {{ periode_detail }}</th>
+          {{ cellules_fiscales(synthese.total.cases, synthese.total.revenu_net, colonnes_optionnelles) }}
+          {% else %}
+          <th scope="row">Total trésorerie {{ annee }}{% if exo_bic %} (année civile) · {{ id_societe }} : {{ exo_bic }}{% endif %}</th>
+          <td class="text-center small col-info" colspan="{{ nb_colonnes - 4 }}" data-testid="fiscal-synthese-pas-de-total">Pas de total : les régimes ne s'additionnent pas (voir Net imposable en haut).</td>
+          {% endif %}
+          <td class="text-end ui-amount col-info col-info-debut">{{ synthese.total.loyers_appeles|montant_fr }}</td>
+          <td class="text-end ui-amount col-info">{{ synthese.total.loyers_encaisses|montant_fr }}</td>
+          <td class="text-end ui-amount col-info">{{ synthese.total.charges_encaissees|montant_fr }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</div>
+
+
+{% if biens_champs_manquants %}
+<div class="alert alert-warning small no-print" data-testid="fiscal-synthese-champs-manquants">
+  <i class="bi bi-exclamation-circle me-1"></i>
+  <strong>Paramètres manquants sur {{ biens_champs_manquants|length }} bien{{ 's' if biens_champs_manquants|length > 1 else '' }} :</strong>
+  <ul class="mb-0 mt-1">
+    {% for b in biens_champs_manquants %}
+      <li>
+        Il manque {{ b.champs_manquants|join(' et ') }} sur
+        <strong>{{ b.adresse or b.id_bien }}</strong>
+        — <a href="{{ nav_url('biens.biens_modifier', id_bien=b.id_bien) }}">Compléter la fiche du bien →</a>
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if societes %}
+<div class="card mb-3 ui-filter-card no-print">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      <input type="hidden" name="annee" value="{{ annee }}">
+      <div class="col-auto">
+        <label for="societe-fiscale" class="form-label small mb-1">Société pour l'analyse 2044</label>
+        {% if carte_interne and vc05_societe_fixe %}<input type="hidden" name="societe" value="{{ vc05_societe.id_societe }}"><span class="form-control-plaintext py-0">{{ vc05_societe.nom_societe or vc05_societe.id_societe }}</span>{% else %}<select id="societe-fiscale" name="societe" class="form-select form-select-sm"
+                onchange="this.form.submit()">
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if s.id_societe == id_societe %}selected{% endif %}>
+            {{ s.nom_societe }} ({{ s.id_societe }})
+          </option>
+          {% endfor %}
+        </select>{% endif %}
+      </div>
+    </form>
+    <div class="ui-filter-summary" data-testid="fiscal-synthese-societe-filtres-actifs">
+      <span class="ui-filter-summary-label">Analyse 2044</span>
+      <span class="ui-filter-pill">Societe {{ id_societe }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if synthese_2044 %}
+
+
+{% if regime_info %}
+<div class="alert alert-{{ regime_info.type }} d-flex align-items-center mb-4 force-print">
+  <i class="bi bi-info-circle me-2 fs-5"></i>
+  <div>{{ regime_info.message }}</div>
+</div>
+{% endif %}
+
+
+{% if synthese_2044.flux_sans_bien and synthese_2044.flux_sans_bien.nb_locataires %}
+<div class="alert alert-warning small mb-3 force-print" data-testid="fiscal-synthese-flux-sans-bien">
+  <strong>Attention</strong>
+  <span class="text-muted">(contrôle global, identique sur toutes vos sociétés)</span> :
+  {{ synthese_2044.flux_sans_bien.nb_locataires }} locataire(s) sans bien affecté —
+  {{ synthese_2044.flux_sans_bien.loyers_bruts|montant_fr }} de loyers qui
+  n'entrent dans les recettes imposables (ligne 211) d'<strong>aucune</strong>
+  société :
+  {%- for loc in synthese_2044.flux_sans_bien.locataires %}
+  <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=loc.id_locataire) }}">{{ loc.identite_complete }}</a>{%- if not loop.last %},{% endif %}
+  {%- endfor -%}.
+  Affectez ce ou ces locataires à un bien pour que leurs loyers entrent dans
+  une déclaration.
+</div>
+{% endif %}
+
+
+<div class="card shadow-sm mb-4 ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-file-earmark-text me-2"></i>Formulaire {{ formulaire_ir }} — Déclaration des revenus fonciers {{ annee }}
+    <small class="text-muted ms-2">({{ id_societe }}){% if formulaire_ir != '2044' %} — lignes numérotées comme sur la 2044{% endif %}</small>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-2044-table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3" style="width:80px">Ligne</th>
+          <th>Libellé</th>
+          <th class="text-end pe-3" style="width:140px">Montant</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for num, ligne in synthese_2044.lignes.items() %}
+        <tr class="{{ 'table-primary fw-bold' if num == '261' else ('table-light fw-semibold' if num == '240' else '') }}">
+          <td class="ps-3 text-muted small">{{ num }}</td>
+          <td>{{ ligne.label }}</td>
+          <td class="text-end pe-3 ui-amount {{ 'text-danger' if ligne.montant < 0 else '' }}">
+            {{ ligne.montant|montant_fr }}
+          </td>
+        </tr>
+        
+        {% if num == '211' and synthese_2044.gestion_deleguee and synthese_2044.gestion_deleguee.nb_versements %}
+        <tr data-testid="fiscal-synthese-part-gestionnaire">
+          <td class="ps-4 text-muted small">211</td>
+          <td class="small">dont encaissé par le gestionnaire ({{ synthese_2044.gestion_deleguee.nb_versements }} versement(s))
+            </td>
+          <td class="text-end pe-3 small ui-amount" data-testid="fiscal-synthese-montant-gestionnaire">{{ synthese_2044.gestion_deleguee.loyers_bruts|montant_fr }}</td>
+        </tr>
+        {% endif %}
+        
+        {% if num == '211' and synthese_2044.flux_couverts_par_gestionnaire and synthese_2044.flux_couverts_par_gestionnaire.nb %}
+        <tr data-testid="fiscal-synthese-flux-couverts-ligne">
+          <td class="ps-4 text-muted small">211</td>
+          <td class="small text-muted" colspan="2"><span data-testid="fiscal-synthese-flux-couverts">{{ synthese_2044.flux_couverts_par_gestionnaire.nb }} loyer(s) saisi(s)
+            ({{ synthese_2044.flux_couverts_par_gestionnaire.montant|montant_fr }}) déjà inclus dans les versements du gestionnaire, non recomptés</span></td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    
+    {% if synthese_2044.note_assiette %}
+    <div class="alert alert-info small mb-0 rounded-0 force-print">
+      <i class="bi bi-info-circle me-1"></i>
+      {{ synthese_2044.note_assiette }}
+    </div>
+    {% endif %}
+    
+    {% set conf = synthese_2044.encaissements_a_confirmer %}
+    {% if conf and conf.nb %}
+    <div class="alert alert-warning small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-encaissements-a-confirmer">
+      <strong>Attention</strong> :
+      {{ conf.nb }} loyer(s) ({{ conf.montant|montant_fr }}, mois facturés :
+      {{ conf.mois|join(', ') }}) gardé(s) dans l'année du mois facturé, faute de
+      preuve de paiement
+      {%- if conf.motifs.date_non_prouvee %} — {{ conf.motifs.date_non_prouvee }} avec une date
+      d'encaissement d'une autre année (date non confirmée){% endif %}
+      {%- if conf.motifs.montant_different %} — {{ conf.motifs.montant_different }} dont le montant
+      rapproché ou saisi est différent de l'encaissé{% endif %}.
+      <span data-testid="fiscal-synthese-geste-a-confirmer">Pour chaque loyer : importez le relevé bancaire
+      (rapprochement automatique) ou ouvrez « Détail paiements » du loyer :
+      datez le paiement « sans date confirmée », ou corrigez la ligne dont le
+      montant diffère de l'encaissé. Un rapprochement approché s'annule d'abord
+      (Rapprochement, récapitulatif de l'import).</span>
+    </div>
+    {% endif %}
+    
+    {% if synthese_2044.encaissements_sans_date and synthese_2044.encaissements_sans_date.nb %}
+    <div class="alert alert-warning small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-encaissements-sans-date">
+      <strong>Attention</strong> :
+      {{ synthese_2044.encaissements_sans_date.nb }} loyer(s) sans date de paiement fiable
+      ({{ synthese_2044.encaissements_sans_date.montant|montant_fr }}, mois facturés :
+      {{ synthese_2044.encaissements_sans_date.mois|join(', ') }}) comptés dans l'année du
+      mois facturé. Rapprochez-les de la banque ou saisissez la date de paiement.
+    </div>
+    {% endif %}
+    {% set hors = synthese_2044.encaissements_hors_annee %}
+    {% if hors and (hors.factures_payes_ailleurs.nb or hors.payes_ici_factures_ailleurs.nb) %}
+    <div class="alert alert-info small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-encaissements-hors-annee">
+      <i class="bi bi-info-circle me-1"></i>
+      Écart attendu avec un calcul au mois facturé :
+      {{ hors.factures_payes_ailleurs.nb }} loyer(s) facturé(s) en {{ annee }} mais payé(s) une autre année
+      ({{ hors.factures_payes_ailleurs.montant|montant_fr }}) ;
+      {{ hors.payes_ici_factures_ailleurs.nb }} loyer(s) facturé(s) une autre année mais payé(s) en {{ annee }}
+      ({{ hors.payes_ici_factures_ailleurs.montant|montant_fr }}).
+    </div>
+    {% endif %}
+    {% if synthese_2044.trop_percus and synthese_2044.trop_percus.nb %}
+    <div class="alert alert-info small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-trop-percus">
+      <i class="bi bi-info-circle me-1"></i>
+      {{ synthese_2044.trop_percus.nb }} loyer(s) encaissé(s) au-delà de ce qui était appelé
+      ({{ synthese_2044.trop_percus.excedent|montant_fr }} en plus) : compté(s) en totalité.
+    </div>
+    {% endif %}
+    
+    {% macro liens_versements_gd(liste) -%}
+    {%- for v in liste %}<a href="{{ url_for('flux.versement_gestionnaire_modifier', id_versement=v.id_versement) }}" data-testid="fiscal-synthese-lien-versement-gd">{{ (v.date[8:10] ~ '/' ~ v.date[5:7] ~ '/' ~ v.date[:4]) if v.date else 'sans date' }}</a>{% if not loop.last %}, {% endif %}{% endfor -%}
+    {%- endmacro %}
+    {% set gdv = synthese_2044 %}
+    {% if gdv.versements_sans_periode.nb or gdv.versements_a_cheval.nb or gdv.versements_sans_date.nb or gdv.doublon_possible.nb or gdv.recette_superieure_au_brut.nb or gdv.provisions_probables.nb %}
+    <div class="alert alert-warning small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-gestion-deleguee-a-verifier">
+      <strong>Attention</strong> : loyers encaissés par un gestionnaire, à vérifier.
+      <ul class="mb-0">
+        {% if gdv.versements_sans_periode.nb %}
+        <li data-testid="fiscal-synthese-versements-sans-periode">
+          {{ gdv.versements_sans_periode.nb }} versement(s) sans période ({{ gdv.versements_sans_periode.montant|montant_fr }})
+          comptés dans l'année du virement, qui n'est pas celle de l'encaissement par le gestionnaire :
+          ouvrez le versement du {{ liens_versements_gd(gdv.versements_sans_periode.versements) }} et indiquez la période couverte.
+        </li>
+        {% endif %}
+        {% if gdv.versements_a_cheval.nb %}
+        <li data-testid="fiscal-synthese-versements-a-cheval">
+          {{ gdv.versements_a_cheval.nb }} versement(s) à cheval sur deux années ({{ gdv.versements_a_cheval.montant|montant_fr }})
+          comptés dans l'année de la fin de leur période : {{ liens_versements_gd(gdv.versements_a_cheval.versements) }}.
+        </li>
+        {% endif %}
+        {% if gdv.versements_sans_date.nb %}
+        <li data-testid="fiscal-synthese-versements-sans-date">
+          {{ gdv.versements_sans_date.nb }} versement(s) sans date lisible ({{ gdv.versements_sans_date.montant|montant_fr }})
+          comptés dans AUCUNE année (contrôle global, identique sur toutes les années) : corrigez leur date ou leur période
+          ({{ liens_versements_gd(gdv.versements_sans_date.versements) }}).
+        </li>
+        {% endif %}
+        {% if gdv.doublon_possible.nb %}
+        <li data-testid="fiscal-synthese-doublon-possible">
+          Double compte possible :
+          {%- for b in gdv.doublon_possible.biens %}
+          {{ b.adresse or b.id_bien }} ({{ b.montant|montant_fr }} de loyers payés cette année, saisis)
+          — versement du {{ liens_versements_gd(b.versements) }}{%- if not loop.last %} ;{% endif %}
+          {%- endfor %}
+          — le versement n'a pas de période complète, donc aucun loyer saisi n'est exclu.
+          Indiquez le début et la fin de sa période.
+        </li>
+        {% endif %}
+        {% if gdv.recette_superieure_au_brut.nb %}
+        <li data-testid="fiscal-synthese-recette-superieure">
+          Recette supérieure au brut saisi (garantie de loyer ?) : {{ gdv.recette_superieure_au_brut.nb }} versement(s),
+          {{ gdv.recette_superieure_au_brut.montant|montant_fr }} de plus que le brut saisi
+          (le net reçu, plus les honoraires et les retenues, dépasse le brut) — c'est cette somme qui est comptée.
+          Vérifiez le versement du {{ liens_versements_gd(gdv.recette_superieure_au_brut.versements) }}.
+        </li>
+        {% endif %}
+        {% if gdv.provisions_probables.nb %}
+        <li data-testid="fiscal-synthese-provisions-probables">
+          Le brut saisi semble inclure des provisions de charges (elles ne sont pas des loyers) :
+          {%- for x in gdv.provisions_probables.versements %}
+          brut {{ x.brut|montant_fr }} pour un loyer hors charges de {{ x.loyer_periode|montant_fr }} sur la période
+          (versement du {{ liens_versements_gd([x]) }}){%- if not loop.last %} ;{% endif %}
+          {%- endfor %}.
+          Corrigez le brut (hors charges), ou saisissez la garantie de loyer.
+        </li>
+        {% endif %}
+      </ul>
+    </div>
+    {% endif %}
+    
+    {% if gdv.frais_gestion_double.nb %}
+    <div class="alert alert-info small mb-0 rounded-0 no-print" data-testid="fiscal-synthese-frais-gestion-double">
+      <i class="bi bi-info-circle me-1"></i>
+      Les honoraires du gestionnaire sont déjà ajoutés aux frais de gestion par ses versements, et
+      {{ gdv.frais_gestion_double.montant|montant_fr }} de dépenses « Frais de gestion » sont aussi saisis :
+      {%- for d in gdv.frais_gestion_double.depenses %}
+      <a href="{{ url_for('depenses.depense_modifier', id_depense=d.id_depense) }}" data-testid="fiscal-synthese-lien-depense-gd">{{ d.adresse or d.id_bien }} ({{ d.montant|montant_fr }})</a>{%- if not loop.last %},{% endif %}
+      {%- endfor %}.
+      S'il s'agit de la même somme, supprimez l'une des deux ; sinon, ignorez ce message.
+    </div>
+    {% endif %}
+    
+    {% if gdv.provisions_possibles.nb %}
+    <div class="alert alert-info small mb-0 rounded-0 no-print" data-testid="fiscal-synthese-provisions-possibles">
+      <i class="bi bi-info-circle me-1"></i>
+      Vérifiez que le brut saisi exclut les provisions de charges (elles ne sont pas des loyers) :
+      {%- for b in gdv.provisions_possibles.biens %}
+      {{ b.adresse or b.id_bien }} (versement du {{ liens_versements_gd(b.versements) }}){%- if not loop.last %},{% endif %}
+      {%- endfor %}
+      a des charges au bail ou dans ses loyers.
+    </div>
+    {% endif %}
+    {% if synthese_2044.categories_non_mappees %}
+    <div class="alert alert-warning small mb-0 rounded-0 force-print">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Dépenses hors calcul 2044 (exclues du total) :
+      {% for c in synthese_2044.categories_non_mappees %}
+        {% if c.versements %}
+        <strong data-testid="fiscal-synthese-retenues-gestionnaire">{{ c.categorie }}</strong> ({{ c.nombre }} versement(s) · {{ c.montant|montant_fr }}) —
+        saisissez la retenue en dépense (la bonne catégorie), puis ramenez la retenue du versement à 0 en indiquant le motif :
+        ouvrez le versement du
+        {% for v in c.versements %}<a href="{{ url_for('flux.versement_gestionnaire_modifier', id_versement=v.id_versement) }}" data-testid="fiscal-synthese-lien-versement">{{ v.date[8:10] }}/{{ v.date[5:7] }}/{{ v.date[:4] }}</a>{{ ", " if not loop.last }}{% endfor %}{{ ", " if not loop.last }}
+        {% else %}
+        <a href="{{ url_for('depenses.depenses_liste') }}?categorie={{ c.filtre|urlencode }}&id_societe={{ id_societe|urlencode }}&annee={{ annee }}" data-testid="fiscal-synthese-lien-categorie"><strong>{{ c.categorie }}</strong></a> ({{ c.montant|montant_fr }}){{ ", " if not loop.last }}
+        {% endif %}
+      {% endfor %}
+      {% if synthese_2044.categories_non_mappees|rejectattr('versements')|list %}
+      — ouvrez Dépenses, filtrez la catégorie, et choisissez la bonne catégorie
+      (une charge, ou une catégorie « non déductible »).
+      {% endif %}
+    </div>
+    {% endif %}
+    
+    {% for al in synthese_2044.alertes_emprunt or [] %}
+    <div class="alert alert-warning small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-alerte-emprunt" data-alerte="{{ al.code }}">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      {{ al.message }}
+      {% if al.lien %}<a href="{{ al.lien }}" class="no-print" data-testid="fiscal-synthese-lien-emprunt">Ouvrir les emprunts</a>{% endif %}
+      {%- if al.lien_depenses %} <a href="{{ al.lien_depenses }}" class="no-print" data-testid="fiscal-synthese-lien-depenses-emprunt">Voir ces dépenses</a>{% endif %}
+    </div>
+    {% endfor %}
+    
+    {% for al in points_provisoires_ir or [] %}
+    <div class="alert alert-warning small mb-0 rounded-0 force-print" data-testid="fiscal-synthese-alerte-provisoire" data-alerte="{{ al.code }}">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      {{ al.message }}
+      {% if al.lien %}<a href="{{ al.lien }}" class="no-print" data-testid="fiscal-synthese-lien-provisoire">{{ al.libelle_lien }}</a>{% endif %}
+    </div>
+    {% endfor %}
+    
+    {% for pt in synthese_2044.points_information or [] %}
+    <div class="small text-muted px-3 py-1" data-testid="fiscal-synthese-point-information" data-alerte="{{ pt.code }}">
+      <i class="bi bi-info-circle me-1"></i>
+      {{ pt.message }}
+      {% if pt.lien %}<a href="{{ pt.lien }}" class="no-print" data-testid="fiscal-synthese-lien-point-information">{{ pt.libelle_lien }}</a>{% endif %}
+    </div>
+    {% endfor %}
+    {% set remp = synthese_2044.interets_remplacees %}
+    {% if remp and remp.nb %}
+    <div class="small text-muted px-3 py-1" data-testid="fiscal-synthese-interets-remplacees">
+      <i class="bi bi-info-circle me-1"></i>
+      {{ remp.nb }} dépense(s) ({{ remp.montant|montant_fr }}) remplacée(s) par le tableau d'emprunt :
+      <ul class="mb-0">
+        {%- for l in remp.biens %}
+        <li data-testid="fiscal-synthese-remplacee-ligne">{{ l.adresse }} : {{ l.nombre }} dépense(s) « {{ l.categorie }} » ({{ l.montant|montant_fr }}) —
+          <a href="{{ url_for('depenses.depenses_liste') }}?categorie={{ l.categorie|urlencode }}&id_societe={{ id_societe|urlencode }}{% if l.cle_bien %}&id_bien={{ l.cle_bien|urlencode }}{% endif %}&annee={{ annee }}" data-testid="fiscal-synthese-lien-interets-remplacees">voir ces dépenses</a></li>
+        {%- endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    
+    {% set rp = synthese_2044.recuperables_payees %}
+    {% if rp and rp.montant %}
+    <div class="small text-muted px-3 py-1" data-testid="fiscal-synthese-recuperables-neutres">
+      <i class="bi bi-info-circle me-1"></i>
+      Charges récupérables payées pour le compte des locataires : {{ rp.montant|montant_fr }}
+      (neutres, art. 29 CGI ; déductibles seulement au départ du locataire, art. 31, I, 1°, a ter, ou en vacance, ligne 225).
+    </div>
+    {% endif %}
+    {% if synthese_2044.depenses_non_deductibles %}
+    <div class="small text-muted px-3 py-1" data-testid="fiscal-synthese-depenses-non-deductibles">
+      <i class="bi bi-info-circle me-1"></i>
+      Non déductibles :
+      
+      {% for c in synthese_2044.depenses_non_deductibles %}
+        {{ c.categorie }} ({{ c.nombre }} · {{ c.montant|montant_fr }}){% if c.categorie in categories_nd_forfait %} (couvert par le forfait de 20 € par local){% endif %}{{ ", " if not loop.last }}
+      {% endfor %}
+    </div>
+    {% endif %}
+    </div>
+  </div>
+</div>
+
+
+
+{% if regime_info and regime_info.get('regime_optimal') %}
+<div class="card shadow-sm mb-4 ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-calculator me-2"></i>Comparaison des régimes fiscaux
+  </div>
+  <div class="card-body">
+    <div class="row text-center">
+      <div class="col-md-5">
+        <div class="border rounded p-3 {{ 'border-success border-2' if regime_info.get('regime_optimal') == 'micro-foncier' else '' }}">
+          <h6 class="text-muted">Micro-foncier</h6>
+          <p class="small mb-1">Abattement 30% : {{ regime_info.abattement_micro|montant_fr }}</p>
+          <p class="fs-4 fw-bold mb-0">{{ regime_info.imposable_micro|montant_fr }}</p>
+          <small class="text-muted">Revenu imposable</small>
+          {% if regime_info.get('regime_optimal') == 'micro-foncier' %}
+          <div class="mt-2"><span class="badge ui-status-green">Recommandé</span></div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-md-2 d-flex align-items-center justify-content-center">
+        <span class="fs-4 text-muted">vs</span>
+      </div>
+      <div class="col-md-5">
+        <div class="border rounded p-3 {{ 'border-success border-2' if regime_info.get('regime_optimal') == 'réel' else '' }}">
+          <h6 class="text-muted">Régime réel</h6>
+          <p class="small mb-1">Charges déduites : {{ regime_info.charges_deduites|montant_fr }}</p>
+          <p class="fs-4 fw-bold mb-0">{{ regime_info.imposable_reel|montant_fr }}</p>
+          <small class="text-muted">Revenu imposable</small>
+          {% if regime_info.get('regime_optimal') == 'réel' %}
+          <div class="mt-2"><span class="badge ui-status-green">Recommandé</span></div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endif %}
+
+
+
+{% if synthese_v2 and synthese_v2.regime_a_verifier %}
+
+<div class="alert alert-warning d-flex align-items-start py-2 mb-2 force-print" data-testid="regime-a-verifier">
+  <i class="bi bi-exclamation-triangle me-2 mt-1"></i>
+  <div class="small">{{ synthese_v2.regime_a_verifier.message }}
+    <a class="ms-2" href="{{ url_for('societes.societes_modifier', id_societe=synthese_v2.id_societe) }}">{{ synthese_v2.regime_a_verifier.libelle_lien }}</a></div>
+</div>
+{% elif synthese_v2 %}
+{% set lf = synthese_v2.lignes_formulaire %}
+{% set regime_v2 = synthese_v2.regime_fiscal %}
+
+
+{% for alerte in synthese_v2.alertes %}
+<div class="alert alert-warning d-flex align-items-start py-2 mb-2 force-print">
+  <i class="bi bi-exclamation-triangle me-2 mt-1"></i>
+  <div class="small">{{ alerte }}</div>
+</div>
+{% endfor %}
+
+{% if synthese_v2.depenses_non_deductibles %}
+<div class="small text-muted mb-3" data-testid="fiscal-synthese-v2-depenses-non-deductibles">
+  <i class="bi bi-info-circle me-1"></i>
+  Non déductibles :
+  {% for c in synthese_v2.depenses_non_deductibles %}
+    {{ c.categorie }} ({{ c.nombre }} · {{ c.montant|montant_fr }}){% if c.categorie in categories_nd_forfait %} (couvert par le forfait de 20 € par local){% endif %}{{ ", " if not loop.last }}
+  {%- endfor %}.
+</div>
+{% endif %}
+
+
+{% if synthese_v2.estimations %}
+<div class="small text-muted mb-3" data-testid="fiscal-synthese-estimations">
+  <i class="bi bi-info-circle me-1"></i>
+  <strong>Montants estimés</strong> depuis la fiche du bien (aucune dépense saisie dans la catégorie en {{ annee }}) :
+  {% for e in synthese_v2.estimations %}
+    {{ e.label }} — {{ e.adresse or e.id_bien }} : {{ e.montant|montant_fr }}{{ " ; " if not loop.last else "." }}
+  {%- endfor %}
+</div>
+{% endif %}
+
+{% if regime_v2 in ('LMNP', 'LMP') %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+      <div class="number">{{ lf.recettes_bic|montant_fr }}</div>
+      <div class="label"><i class="bi bi-house me-1"></i>Recettes BIC</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#f093fb,#f5576c)">
+      <div class="number">{{ lf.charges_bic|montant_fr }}</div>
+      <div class="label"><i class="bi bi-receipt me-1"></i>Charges</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)">
+      <div class="number">{{ montant_ou_a_servir(lf.amortissements_bic, synthese_v2.totaux.amortissements_a_servir, 'fiscal-bic-amortissements-carte') }}</div>
+      <div class="label"><i class="bi bi-building-down me-1"></i>Amortissements</div>
+      
+      {% if lf.differe_39c_annee > 0 %}
+      <small style="opacity:.85">dont {{ lf.differe_39c_annee|montant_fr }} différé</small>
+      {% endif %}
+      {% if lf.stock_39c_final > 0 %}
+      <small style="opacity:.85">stock 39 C restant : {{ lf.stock_39c_final|montant_fr }}</small>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:{% if lf.resultat_bic < 0 %}linear-gradient(135deg,#ff6b6b,#ee0979){% else %}linear-gradient(135deg,#667eea,#764ba2){% endif %}">
+      <div class="number">{{ lf.resultat_bic|montant_fr }}</div>
+      <div class="label"><i class="bi bi-calculator me-1"></i>Résultat BIC{% if synthese_v2.exercice_incomplet %} (estimation partielle){% endif %}</div>
+      <small style="opacity:.7">{{ synthese_v2.formulaire }}</small>
+    </div>
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4 ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-file-earmark-text me-2"></i>Synthèse {{ regime_v2 }} — {{ synthese_v2.libelle_exercice or annee }}
+    <small class="text-muted ms-2">({{ id_societe }})</small>
+    
+    {% set points_prov = (synthese_v2.alertes_provisoires or [])|selectattr('rend_provisoire')|list %}
+    {% if points_prov %}
+    <span class="badge bg-warning text-dark ms-2" data-testid="fiscal-bic-provisoire">PROVISOIRE</span>
+    {% if synthese_v2.exercice_incomplet %}<span class="badge bg-secondary ms-1" data-testid="fiscal-bic-estimation-partielle">estimation partielle</span>{% endif %}
+    {% for p in points_prov if p.lien %}
+    <a href="{{ p.lien }}" class="btn btn-sm btn-outline-primary ms-2 no-print" data-testid="fiscal-synthese-point-lien" data-alerte="{{ p.code }}">{{ p.libelle_lien }}</a>
+    {% endfor %}
+    {% endif %}
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-bic-table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Poste</th>
+          <th class="text-end pe-3" style="width:160px">Montant</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="ps-3">Recettes brutes</td>
+          <td class="text-end pe-3 ui-amount">{{ lf.recettes_bic|montant_fr }}</td>
+        </tr>
+        <tr>
+          <td class="ps-3">Charges déductibles</td>
+          <td class="text-end pe-3 ui-amount">- {{ lf.charges_bic|montant_fr }}</td>
+        </tr>
+        <tr class="table-light">
+          <td class="ps-3 fw-semibold">Résultat avant amortissement</td>
+          <td class="text-end pe-3 fw-semibold ui-amount">{{ lf.resultat_avant_amort|montant_fr }}</td>
+        </tr>
+        <tr>
+          <td class="ps-3">Dotation aux amortissements (total)</td>
+          <td class="text-end pe-3 ui-amount">{{ montant_ou_a_servir(lf.amortissements_bic, synthese_v2.totaux.amortissements_a_servir, 'fiscal-bic-dotation-total') }}</td>
+        </tr>
+        <tr>
+          <td class="ps-3 ps-4 small">Amortissement déductible</td>
+          <td class="text-end pe-3 small ui-amount">{{ montant_ou_a_servir(lf.amort_deductible, synthese_v2.totaux.amortissements_a_servir, 'fiscal-bic-amort-deductible', '- ') }}</td>
+        </tr>
+        
+        {% if lf.differe_39c_annee > 0 %}
+        <tr>
+          <td class="ps-3 ps-4 small text-warning">Amortissement différé (art. 39C)</td>
+          <td class="text-end pe-3 small text-warning ui-amount">{{ lf.differe_39c_annee|montant_fr }}</td>
+        </tr>
+        {% endif %}
+        {% if lf.stock_39c_final > 0 %}
+        <tr>
+          <td class="ps-3 ps-4 small text-warning">Stock 39 C restant</td>
+          <td class="text-end pe-3 small text-warning ui-amount">{{ lf.stock_39c_final|montant_fr }}</td>
+        </tr>
+        {% endif %}
+        <tr class="table-primary fw-bold" style="font-size:1.05em">
+          <td class="ps-3">Résultat fiscal BIC</td>
+          <td class="text-end pe-3 ui-amount {{ 'text-danger' if lf.resultat_bic < 0 else 'text-success' }}">
+            {{ lf.resultat_bic|montant_fr }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+
+{% if gestion_deleguee_fiscal %}
+<div class="card shadow-sm mb-4 border-primary ui-table-card">
+  <div class="card-header bg-primary bg-opacity-10 text-primary fw-semibold">
+    <i class="bi bi-building-gear me-2"></i>Détail gestion déléguée — {{ annee }}
+    <small class="text-muted ms-2" data-testid="fiscal-synthese-gestion-deleguee-statut">(information — pour une SCI à l'IR, les versements saisis sont comptés dans la 2044 et la 2072 ; pas encore dans les autres régimes)</small>
+    {% if gestion_deleguee_fiscal.source == 'reel' %}
+    <span class="badge bg-success ms-2">Réel (versements saisis)</span>
+    {% else %}
+    <span class="badge bg-secondary ms-2">Aucun versement saisi</span>
+    {% endif %}
+  </div>
+  {% if gestion_deleguee_fiscal.source == 'aucun' %}
+  <div class="card-body small" data-testid="fiscal-synthese-gestion-deleguee-aucun">
+    
+    Aucun versement saisi en {{ annee }}.
+  </div>
+  {% else %}
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-gestion-deleguee-table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Bien</th>
+          <th>Exploitant</th>
+          <th class="text-end">Loyer garanti mensuel</th>
+          <th class="text-end">Commission %</th>
+          <th class="text-end pe-3">Commission annuelle</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for bg in gestion_deleguee_fiscal.biens %}
+        <tr>
+          <td class="ps-3">{{ bg['adresse_complete'] or bg['id_bien'] }}</td>
+          <td>{{ bg['gestionnaire_nom'] }}</td>
+          <td class="text-end ui-amount">{{ (bg['gestionnaire_loyer_garanti'] or 0)|montant_fr }}</td>
+          <td class="text-end ui-amount">{{ "%.1f"|format(bg['gestionnaire_commission_pct'] or 0) }} %</td>
+          <td class="text-end pe-3 ui-amount">{{ (((bg['gestionnaire_loyer_garanti'] or 0) * (bg['gestionnaire_commission_pct'] or 0) / 100 * 12))|montant_fr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-semibold">
+        <tr>
+          
+          <td class="ps-3" colspan="2">Total réel — {{ gestion_deleguee_fiscal.nb_versements }} versement(s) saisi(s) en {{ annee }} (loyers bruts encaissés)</td>
+          <td class="text-end ui-amount">{{ gestion_deleguee_fiscal.total_loyers_garantis|montant_fr }}</td>
+          <td></td>
+          <td class="text-end pe-3 ui-amount">- {{ gestion_deleguee_fiscal.total_commissions|montant_fr }}</td>
+        </tr>
+        <tr class="table-primary">
+          
+          <td class="ps-3" colspan="4">Net réellement reçu du gestionnaire (versements saisis)</td>
+          <td class="text-end pe-3 fw-bold ui-amount">{{ gestion_deleguee_fiscal.total_net_recu|montant_fr }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% for av in gestion_deleguee_fiscal.avertissements %}
+<div class="alert alert-warning d-flex align-items-start py-2 mb-2 force-print" data-testid="fiscal-synthese-gestion-deleguee-ecart">
+  <i class="bi bi-exclamation-triangle me-2 mt-1"></i>
+  <div class="small">{{ av }}</div>
+</div>
+{% endfor %}
+{% endif %}
+
+
+{% if tva_lmnp and tva_lmnp.regime_tva == 'LMNP' %}{% include '_carte_tva_collectee.html' %}{% endif %}
+
+{% elif regime_v2 == 'IS' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+      <div class="number">{{ synthese_v2.totaux.loyers_bruts|montant_fr }}</div>
+      <div class="label"><i class="bi bi-house me-1"></i>Recettes</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)">
+      <div class="number">{{ montant_ou_a_servir(lf.amortissements_is, synthese_v2.totaux.amortissements_a_servir, 'fiscal-is-amortissements-carte') }}</div>
+      <div class="label"><i class="bi bi-building-down me-1"></i>Amortissements</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:{% if lf.resultat_fiscal_is < 0 %}linear-gradient(135deg,#ff6b6b,#ee0979){% else %}linear-gradient(135deg,#667eea,#764ba2){% endif %}">
+      <div class="number">{{ lf.resultat_fiscal_is|montant_fr }}</div>
+      <div class="label"><i class="bi bi-calculator me-1"></i>Résultat IS</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#ff9a9e,#fad0c4)">
+      <div class="number">{{ lf.is_total|montant_fr }}</div>
+      <div class="label"><i class="bi bi-bank me-1"></i>IS estimé{% if synthese_v2.exercice_incomplet %} (estimation partielle){% endif %}</div>
+    </div>
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4 ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-file-earmark-text me-2"></i>Synthèse IS — {{ synthese_v2.libelle_exercice or annee }}
+    <small class="text-muted ms-2">({{ id_societe }})</small>
+    
+    {% set points_prov = (synthese_v2.alertes_provisoires or [])|selectattr('rend_provisoire')|list %}
+    {% if points_prov %}
+    <span class="badge bg-warning text-dark ms-2" data-testid="fiscal-is-provisoire">PROVISOIRE</span>
+    {% if synthese_v2.exercice_incomplet %}<span class="badge bg-secondary ms-1" data-testid="fiscal-is-estimation-partielle">estimation partielle</span>{% endif %}
+    {% for p in points_prov if p.lien %}
+    <a href="{{ p.lien }}" class="btn btn-sm btn-outline-primary ms-2 no-print" data-testid="{{ 'fiscal-is-saisir-deficits' if p.code == 'deficits_is_a_confirmer' else 'fiscal-synthese-point-lien' }}" data-alerte="{{ p.code }}">{{ p.libelle_lien }}</a>
+    {% endfor %}
+    {% endif %}
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-is-table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Poste</th>
+          <th class="text-end pe-3" style="width:160px">Montant</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="ps-3">Résultat avant amortissement</td>
+          <td class="text-end pe-3 ui-amount">{{ lf.resultat_avant_amort_is|montant_fr }}</td>
+        </tr>
+        <tr>
+          <td class="ps-3">Dotation aux amortissements</td>
+          <td class="text-end pe-3 ui-amount">{{ montant_ou_a_servir(lf.amortissements_is, synthese_v2.totaux.amortissements_a_servir, 'fiscal-is-dotation-ligne', '- ') }}</td>
+        </tr>
+        <tr>
+          <td class="ps-3">Résultat fiscal</td>
+          <td class="text-end pe-3 ui-amount {{ 'text-danger' if lf.resultat_is_avant_imputation < 0 else '' }}" data-testid="fiscal-is-resultat-avant-imputation">
+            {{ lf.resultat_is_avant_imputation|montant_fr }}
+          </td>
+        </tr>
+        <tr>
+          <td class="ps-3">Déficits antérieurs disponibles</td>
+          <td class="text-end pe-3 ui-amount" data-testid="fiscal-is-deficits-disponibles">{{ lf.deficits_anterieurs_disponibles|montant_fr }}</td>
+        </tr>
+        <tr>
+          <td class="ps-3">Déficits imputés</td>
+          <td class="text-end pe-3 ui-amount" data-testid="fiscal-is-deficits-imputes">- {{ lf.deficits_anterieurs_imputes|montant_fr }}</td>
+        </tr>
+        <tr class="table-primary fw-bold">
+          <td class="ps-3">Résultat fiscal après imputation</td>
+          <td class="text-end pe-3 ui-amount {{ 'text-danger' if lf.resultat_fiscal_is < 0 else 'text-success' }}" data-testid="fiscal-is-resultat-apres-imputation">
+            {{ lf.resultat_fiscal_is|montant_fr }}
+          </td>
+        </tr>
+        <tr class="table-light">
+          <td class="ps-3">IS tranche réduite (15%)</td>
+          <td class="text-end pe-3 ui-amount">{{ lf.is_tranche_reduite|montant_fr }}</td>
+        </tr>
+        <tr class="table-light">
+          <td class="ps-3">IS tranche normale (25%)</td>
+          <td class="text-end pe-3 ui-amount">{{ lf.is_tranche_normale|montant_fr }}</td>
+        </tr>
+        <tr class="fw-bold" style="font-size:1.05em">
+          <td class="ps-3">IS total estimé{% if synthese_v2.exercice_incomplet %} — estimation partielle{% endif %}</td>
+          <td class="text-end pe-3 text-danger ui-amount">{{ lf.is_total|montant_fr }}</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+{% if synthese_v2.depenses_hors_banque %}
+<div class="card shadow-sm mb-4" data-testid="fiscal-hors-banque">
+  <div class="card-header bg-white fw-semibold"><i class="bi bi-wallet2 me-2"></i>Payées hors banque</div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0">
+      <tbody>
+      {% for h in synthese_v2.depenses_hors_banque %}
+        <tr data-testid="fiscal-hors-banque-ligne" data-depense="{{ h.id_depense }}">
+          <td class="ps-3">
+            <strong>{{ h.montant|montant_fr }}</strong>
+            <span class="small text-muted">· service {{ (h.date_service[8:10] ~ '/' ~ h.date_service[5:7] ~ '/' ~ h.date_service[:4]) if h.date_service else 'non saisi' }}
+              · payée le {{ (h.date_paiement[8:10] ~ '/' ~ h.date_paiement[5:7] ~ '/' ~ h.date_paiement[:4]) if h.date_paiement else '?' }}</span>
+            <div class="small">Payeur : {{ h.payeur }} · facture au nom de : {{ h.nom_porte }} · part de l'exercice : {{ h.part|montant_fr }} · charge retenue : {{ h.retenu|montant_fr }}</div>
+            {% if h.contrepartie %}
+            <div class="small" data-testid="fiscal-hors-banque-contrepartie">Contrepartie proposée : <strong>{{ h.contrepartie.compte or '(à créer)' }}</strong> {{ h.contrepartie.libelle }}
+              ({{ {'propose': 'proposé', 'a_servir': 'à renseigner', 'a_confirmer': 'à confirmer'}[h.contrepartie.statut] }}{% if h.contrepartie.question %}, à vérifier avec votre cabinet{% endif %})</div>
+            {% elif h.information %}<div class="small text-muted">{{ h.information }}</div>{% endif %}
+            {% if h.texte_tva %}<div class="small text-muted" data-testid="fiscal-hors-banque-tva">{{ h.texte_tva }}</div>{% endif %}
+            {% if h.proposition %}
+            <div class="small mt-1" data-testid="fiscal-hors-banque-ecriture">
+              <em>Écriture proposée (rien n'est écrit dans la comptabilité){% if h.proposition.survenance %} · survenance le {{ h.proposition.survenance[8:10] ~ '/' ~ h.proposition.survenance[5:7] ~ '/' ~ h.proposition.survenance[:4] }}{% endif %}</em>
+              {% if h.proposition.statut == 'a_servir' %}<div>{{ h.proposition.message }}</div>{% endif %}
+              {% if h.proposition.message and h.proposition.statut != 'a_servir' %}<div class="text-muted">{{ h.proposition.message }}</div>{% endif %}
+              {% for e in h.proposition.ecritures %}
+              <table class="table table-sm table-borderless w-auto mb-1"><caption class="small text-muted caption-top py-0">Le {{ e.date[8:10] ~ '/' ~ e.date[5:7] ~ '/' ~ e.date[:4] }}</caption>
+                {% for l in e.lignes %}<tr><td>{{ 'Débit' if l.sens == 'debit' else 'Crédit' }}</td><td>{{ l.compte or '(à choisir)' }}</td><td class="small">{{ l.libelle }}</td><td class="text-end">{{ l.montant|montant_fr }}</td></tr>{% endfor %}
+              </table>
+              {% endfor %}
+              {% if h.proposition.variantes_compte %}<ul class="mb-1" data-testid="fiscal-hors-banque-variantes">{% for v in h.proposition.variantes_compte %}<li>{{ v }}</li>{% endfor %}</ul>{% endif %}
+              {% for m in h.proposition.mentions %}<div class="text-muted">{{ m }}</div>{% endfor %}
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% if synthese_v2.corrections_proposees %}
+<div class="card shadow-sm mb-4" data-testid="fiscal-corrections-proposees">
+  <div class="card-header bg-white fw-semibold"><i class="bi bi-arrow-repeat me-2"></i>Corrections proposées dans cet exercice</div>
+  <div class="card-body small">
+    <p class="mb-1">Charges d'un exercice clos, écrites dans cet exercice : si l'écriture passe en 678, ce montant s'y RÉINTÈGRE (proposition ; DEC-3a et DEC-4 lisent le 678 réellement passé).</p>
+    <ul class="mb-1">{% for e in synthese_v2.corrections_proposees.entrees %}<li>{{ e.a_reintegrer_si_678|montant_fr }} · survenance le {{ e.date_survenance[8:10] ~ '/' ~ e.date_survenance[5:7] ~ '/' ~ e.date_survenance[:4] }} · exercice d'origine du {{ e.exercice_origine[0][8:10] ~ '/' ~ e.exercice_origine[0][5:7] ~ '/' ~ e.exercice_origine[0][:4] }} au {{ e.exercice_origine[1][8:10] ~ '/' ~ e.exercice_origine[1][5:7] ~ '/' ~ e.exercice_origine[1][:4] }}</li>{% endfor %}</ul>
+    <strong>Total à réintégrer si 678 : {{ synthese_v2.corrections_proposees.total|montant_fr }}</strong>
+  </div>
+</div>
+{% endif %}
+{% if synthese_v2.informations_rattachement %}
+<div class="alert alert-info small no-print" data-testid="fiscal-rattachement-info">
+  <strong>Informations sur le rattachement des dépenses</strong>
+  <ul class="mb-0">
+  {% for i in synthese_v2.informations_rattachement %}
+    <li data-info="{{ i.code }}">{{ i.message }} <a href="{{ i.lien }}" class="no-print">{{ i.libelle_lien }}</a></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+
+{% if synthese_v2.totaux.amortissements > 0 or synthese_v2.totaux.amortissements_a_servir %}
+<div class="card shadow-sm mb-4 ui-table-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-building-down me-2"></i>Amortissements par bien — {{ synthese_v2.libelle_exercice or annee }}
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-amortissements-table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Bien</th>
+          <th class="text-end pe-3">Dotation {{ synthese_v2.libelle_exercice or annee }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in synthese_v2.lignes %}
+        {% if l.amortissements > 0 or l.amortissements_a_servir %}
+        <tr>
+          <td class="ps-3">
+            <strong>{{ l.id_bien }}</strong>
+            <small class="text-muted ms-2">{{ l.adresse[:40] if l.adresse else '' }}</small>
+          </td>
+          <td class="text-end pe-3 ui-amount">{{ montant_ou_a_servir(l.amortissements, l.amortissements_a_servir, 'fiscal-amortissements-bien') }}</td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-bold">
+        <tr>
+          <td class="ps-3">TOTAL</td>
+          <td class="text-end pe-3 ui-amount">{{ montant_ou_a_servir(synthese_v2.totaux.amortissements, synthese_v2.totaux.amortissements_a_servir, 'fiscal-amortissements-total') }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+{% if tva_lmnp and tva_lmnp.regime_tva == 'IS' %}{% include '_carte_tva_collectee.html' %}{% endif %}
+
+
+{% if crl and crl.applicable %}
+<div class="card shadow-sm mb-4 ui-table-card" data-testid="fiscal-synthese-crl-card">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-bank2 me-2"></i>CRL — Contribution sur les Revenus Locatifs ({{ crl.taux_pct }} %) — {{ annee }}
+  </div>
+  <div class="card-body">
+    <p class="small text-muted mb-3">
+      La CRL (art. 234 nonies et s. du CGI) est due, pour les sociétés soumises à l'IS,
+      sur les recettes nettes perçues des locaux d'immeubles achevés depuis 15 ans au moins au 1er janvier
+      de l'année d'imposition (art. 234 duodecies). Ce calcul ne télédéclare rien.
+    </p>
+
+    {% for alerte in crl.avertissements %}
+    <div class="alert alert-warning d-flex align-items-start py-2 mb-2 force-print">
+      <i class="bi bi-exclamation-triangle me-2 mt-1"></i>
+      <div class="small">{{ alerte }}</div>
+    </div>
+    {% endfor %}
+
+    {% if crl.lignes %}
+    <div class="table-responsive ui-table-scroll" data-testid="fiscal-synthese-crl-table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Bien</th>
+          <th class="text-end">Achèvement</th>
+          <th class="text-end">Assiette (loyers courus)</th>
+          <th class="text-end pe-3">CRL ({{ crl.taux_pct }} %)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in crl.lignes %}
+        <tr>
+          <td class="ps-3">
+            <strong>{{ l.id_bien }}</strong>
+            <small class="text-muted ms-2">{{ l.adresse[:40] if l.adresse else '' }}</small>
+          </td>
+          <td class="text-end">{{ l.annee_construction }} ({{ l.age_ans }} ans)</td>
+          <td class="text-end ui-amount">{{ l.assiette|montant_fr }}</td>
+          <td class="text-end pe-3 ui-amount fw-bold">{{ l.crl|montant_fr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-bold">
+        <tr>
+          <td class="ps-3" colspan="2">TOTAL</td>
+          <td class="text-end ui-amount">{{ crl.total_assiette|montant_fr }}</td>
+          <td class="text-end pe-3 ui-amount">{{ crl.total_crl|montant_fr }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+    {% endif %}
+
+    {% if crl.biens_non_eligibles %}
+    <div class="small text-muted mt-3" data-testid="fiscal-synthese-crl-non-eligibles">
+      <strong>Biens hors champ de la CRL :</strong>
+      {% for b in crl.biens_non_eligibles %}
+        {{ b.adresse or b.id_bien }} ({{ b.motif }}){{ " ; " if not loop.last else "." }}
+      {%- endfor %}
+    </div>
+    {% endif %}
+
+    {% if not crl.lignes and not crl.biens_a_renseigner and not crl.biens_non_eligibles %}
+    <div class="small text-muted" data-testid="fiscal-synthese-crl-aucun-bien">
+      Aucun bien dans le champ de la CRL.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% endif %}
+
+
+
+{% if carte_2072 == 'societe' %}
+<div class="card shadow-sm mb-4 border-info" data-testid="carte-2072">
+  <div class="card-body d-flex align-items-center justify-content-between gap-3 flex-wrap">
+    <div>
+      <i class="bi bi-file-earmark-ruled me-2 text-info fs-5"></i>
+      <strong>{{ soc_carte.nom_societe }}</strong> est une SCI à l'IR — la déclaration <strong>2072</strong> est disponible.
+    </div>
+    <div class="row-actions">
+      <a href="{{ nav_url('fiscal.fiscal_2072', id_societe=id_societe, annee=annee) }}"
+         class="btn btn-primary text-white no-print">
+        <i class="bi bi-arrow-right-circle me-1"></i>Voir la déclaration 2072
+      </a>
+    </div>
+  </div>
+</div>
+{% elif carte_2072 == 'complements' %}
+<div class="card shadow-sm mb-4 border-info" data-testid="carte-2044-complements">
+  <div class="card-body d-flex align-items-center justify-content-between gap-3 flex-wrap">
+    <div>
+      <i class="bi bi-file-earmark-plus me-2 text-info fs-5"></i>
+      <strong>{{ soc_carte.nom_societe }}</strong> déclare ses revenus fonciers sur la 2044
+    </div>
+    <div class="row-actions">
+      <a href="{{ nav_url('fiscal.fiscal_2072', id_societe=id_societe, annee=annee) }}"
+         class="btn btn-primary text-white no-print">
+        <i class="bi bi-arrow-right-circle me-1"></i>Compléments 2044
+      </a>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

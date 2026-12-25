@@ -1,0 +1,136 @@
+
+{% extends 'base.html' %}
+{% block title %}Alertes bail expirant{% endblock %}
+{% block page_title %}Alertes — Baux expirants{% endblock %}
+{% block content %}
+
+
+<form class="row g-2 mb-3 align-items-end" method="get">
+  <div class="col-auto">
+    <label class="form-label mb-0">Horizon d'alerte</label>
+    <select name="jours" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="30"  {% if jours==30  %}selected{% endif %}>30 jours</option>
+      <option value="60"  {% if jours==60  %}selected{% endif %}>60 jours</option>
+      <option value="90"  {% if jours==90  %}selected{% endif %}>90 jours</option>
+      <option value="180" {% if jours==180 %}selected{% endif %}>6 mois</option>
+    </select>
+  </div>
+  <div class="col-auto">
+    <span class="text-muted small">Baux expirant dans les {{ jours }} prochains jours</span>
+  </div>
+</form>
+
+{% if baux %}
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-bell me-2 text-danger"></i>
+    <strong>{{ baux|length }} bail(s) à surveiller</strong>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Expiration</th>
+          <th>Jours restants</th>
+          <th>Loyer HC</th>
+          <th>Email locataire</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for b in baux %}
+        {% set jours_rest = ((b['date_expiration_bail']|string)[:10]) %}
+        <tr class="{% if b['jours_restants'] is not none and b['jours_restants'] < 30 %}table-danger{% elif b['jours_restants'] is not none and b['jours_restants'] < 60 %}table-warning{% endif %}">
+          <td>
+            <strong>{{ b['identite_complete'] }}</strong>
+          </td>
+          <td>{{ (b['adresse_complete'] or '')[:45] }}</td>
+          <td>
+            <strong>{{ b['date_expiration_bail'] or '—' }}</strong>
+          </td>
+          <td>
+            {% if b['jours_restants'] is not none %}
+              {% if b['jours_restants'] <= 0 %}
+                <span class="badge bg-danger">Expiré</span>
+              {% elif b['jours_restants'] < 30 %}
+                <span class="badge bg-danger">{{ b['jours_restants'] }} j</span>
+              {% elif b['jours_restants'] < 60 %}
+                <span class="badge bg-warning text-dark">{{ b['jours_restants'] }} j</span>
+              {% else %}
+                <span class="badge bg-info text-dark">{{ b['jours_restants'] }} j</span>
+              {% endif %}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>{{ (b['loyer_hc_bail'] or 0)|montant_fr }}</td>
+          <td>
+            {% if b['email_contact'] %}
+              <a href="mailto:{{ b['email_contact'] }}" class="text-decoration-none small">
+                {{ b['email_contact'] }}
+              </a>
+            {% else %}
+              <span class="text-muted small">Non renseigné</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              
+              {% if b['email_contact'] %}
+              <form method="post"
+                    action="{{ url_for('alertes_bail_email', id_locataire=b['id_locataire']) }}"
+                    class="d-inline">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="dest" value="locataire">
+                <button type="submit" class="btn btn-sm btn-outline-primary" title="Email au locataire">
+                  <i class="bi bi-envelope me-1"></i>Locataire
+                </button>
+              </form>
+              {% endif %}
+              
+              <form method="post"
+                    action="{{ url_for('alertes_bail_email', id_locataire=b['id_locataire']) }}"
+                    class="d-inline">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="dest" value="gestionnaire">
+                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Alerte interne">
+                  <i class="bi bi-bell me-1"></i>Gestionnaire
+                </button>
+              </form>
+              
+              <form method="post"
+                    action="{{ url_for('alertes_bail_desactiver', id_locataire=b['id_locataire']) }}"
+                    class="d-inline"
+                    onsubmit="return confirm('Désactiver les alertes email pour ce locataire ?')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Désactiver alertes">
+                  <i class="bi bi-bell-slash"></i>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mt-2 small text-muted">
+  <i class="bi bi-info-circle me-1"></i>
+  Les locataires ayant désactivé les alertes n'apparaissent pas dans cette liste.
+  Pour configurer l'adresse email du gestionnaire, rendez-vous dans
+  <a href="{{ url_for('parametres_smtp') }}">Paramètres</a>.
+</div>
+
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle display-4 d-block mb-2 text-success"></i>
+    Aucun bail n'expire dans les {{ jours }} prochains jours.
+  </div>
+</div>
+{% endif %}
+{% endblock %}

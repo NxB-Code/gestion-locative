@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attestation de quote-part — {{ associe.nom_complet }} — {{ annee }}</title>
+  <style>
+    /* ── Styles impression ─────────────────────────────────────────────────── */
+    @page {
+      size: A4;
+      margin: 20mm 15mm;
+    }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 11pt;
+      color: #222;
+      line-height: 1.5;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      font-size: 16pt;
+      text-align: center;
+      margin-bottom: 5px;
+      color: #1a3a5c;
+    }
+    h2 {
+      font-size: 13pt;
+      color: #333;
+      border-bottom: 2px solid #1a3a5c;
+      padding-bottom: 4px;
+      margin-top: 25px;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      text-align: center;
+      font-size: 11pt;
+      color: #555;
+      margin-bottom: 30px;
+    }
+    table.info {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 15px;
+    }
+    table.info td {
+      padding: 4px 8px;
+      vertical-align: top;
+    }
+    table.info td.label {
+      font-weight: 600;
+      color: #555;
+      width: 200px;
+    }
+    table.resultat {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 15px 0;
+    }
+    table.resultat th,
+    table.resultat td {
+      border: 1px solid #ccc;
+      padding: 8px 12px;
+    }
+    table.resultat th {
+      background: #1a3a5c;
+      color: #fff;
+      font-weight: 600;
+      text-align: left;
+    }
+    table.resultat td.montant {
+      text-align: right;
+      font-weight: 700;
+      font-size: 12pt;
+    }
+    .case-2044 {
+      background: #fff3cd;
+      border: 2px solid #ffc107;
+      border-radius: 8px;
+      padding: 15px 20px;
+      margin: 20px 0;
+    }
+    .case-2044 h3 {
+      margin: 0 0 8px 0;
+      font-size: 12pt;
+      color: #856404;
+    }
+    .case-2044 .case-detail {
+      font-size: 11pt;
+      margin: 4px 0;
+    }
+    .case-2044 .case-montant {
+      font-size: 14pt;
+      font-weight: 700;
+      color: #856404;
+    }
+    .signature {
+      margin-top: 50px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .signature div {
+      width: 45%;
+    }
+    .signature .ligne {
+      border-bottom: 1px solid #999;
+      height: 60px;
+      margin-top: 10px;
+    }
+    .no-print { display: none; }
+    @media screen {
+      .no-print {
+        display: block;
+        text-align: center;
+        margin-bottom: 20px;
+      }
+      .no-print button {
+        padding: 8px 20px;
+        font-size: 14px;
+        background: #1a3a5c;
+        color: #fff;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        margin: 0 5px;
+      }
+      .no-print button:hover { opacity: 0.9; }
+      .no-print a {
+        padding: 8px 20px;
+        font-size: 14px;
+        color: #1a3a5c;
+        text-decoration: none;
+        border: 1px solid #1a3a5c;
+        border-radius: 4px;
+      }
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  
+  <div class="no-print">
+    <button onclick="window.print()">🖨️ Imprimer / PDF</button>
+    <a href="{{ url_for('fiscal.fiscal_2072', id_societe=synthese.id_societe, annee=annee) }}">← Retour à la 2072</a>
+  </div>
+
+  
+  {% if synthese.repartition and parts_a_corriger %}
+  <div class="no-print" style="background:#f8d7da; border:2px solid #dc3545; color:#842029; padding:12px 16px; margin-bottom:20px; border-radius:4px; font-weight:600;">
+    ⚠️ ATTENTION : répartition des parts incohérente ({{ motif_parts }}).
+    Cette attestation ne doit pas être transmise en l'état.
+  </div>
+  {% elif statut_qualite and statut_qualite.statut != 'pret' %}
+  
+  <div class="no-print" style="background:#f8f9fa; border:1px solid #adb5bd; color:#495057; padding:10px 16px; margin-bottom:20px; border-radius:4px;">
+    <i class="bi bi-shield-exclamation"></i>
+    Statut qualité du dossier : <strong>{{ statut_qualite.statut_libelle.label }}</strong> —
+    vérifiez le contrôle qualité avant transmission
+    (<a href="{{ url_for('fiscal.fiscal_preparation', annee=annee) }}">détail</a>).
+  </div>
+  {% endif %}
+
+  
+  <h1>ATTESTATION DE QUOTE-PART</h1>
+  <div class="subtitle">
+    Résultat fiscal {{ annee }} — Déclaration 2072<br>
+    (SCI non soumise à l'impôt sur les sociétés)
+  </div>
+  
+  
+  
+  
+  
+  {% set provisoires = (points_provisoires or [])|rejectattr('information')|list %}
+  {% if (synthese.depenses_a_classer and synthese.depenses_a_classer.nb) or synthese.alertes_emprunt or provisoires or synthese.point_forme %}
+  <div data-testid="attestation-provisoire" style="border:2px solid #dc3545; color:#842029; background:#f8d7da; text-align:center; font-weight:700; padding:8px 12px; margin:0 0 20px 0;">
+    PROVISOIRE
+    {%- if synthese.depenses_a_classer and synthese.depenses_a_classer.nb %} — {{ synthese.depenses_a_classer.montant|montant_fr }} de dépenses de la société à classer{% endif %}
+    {%- if synthese.alertes_emprunt %} — {{ synthese.alertes_emprunt|length }} point(s) à vérifier sur les emprunts (intérêts de la ligne 3){% endif %}
+    {%- if provisoires %} — {{ provisoires|length }} point{{ 's' if provisoires|length > 1 }} à vérifier sur la déclaration 2072 de la société{% endif %}
+    {%- if synthese.point_forme %} — forme juridique de la société à renseigner{% endif %}
+  </div>
+  
+  {% if provisoires %}
+  <div class="no-print small" data-testid="attestation-provisoire-points" style="margin:0 0 20px 0;">
+    {%- for al in provisoires %}
+    <div data-testid="attestation-provisoire-point" data-alerte="{{ al.code }}">{{ al.message }}</div>
+    {%- endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  
+  {% set remp = synthese.interets_remplacees %}
+  {% if remp and remp.nb %}
+  <div data-testid="attestation-interets-remplacees" style="font-size:0.85em; color:#6c757d; margin:0 0 16px 0;">
+    {{ remp.nb }} dépense(s) ({{ remp.montant|montant_fr }}) remplacée(s) par le tableau d'emprunt :
+    <ul style="margin:0;">
+      {%- for l in remp.biens %}
+      <li data-testid="attestation-remplacee-ligne">{{ l.adresse }} : {{ l.nombre }} dépense(s) « {{ l.categorie }} » ({{ l.montant|montant_fr }})
+        <a class="no-print" href="{{ url_for('depenses.depenses_liste') }}?categorie={{ l.categorie|urlencode }}&id_societe={{ synthese.id_societe|urlencode }}{% if l.cle_bien %}&id_bien={{ l.cle_bien|urlencode }}{% endif %}&annee={{ annee }}">Voir ces dépenses</a></li>
+      {%- endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  
+  {% set rp = synthese.recuperables_payees %}
+  {% if rp and rp.montant %}
+  <div data-testid="attestation-recuperables-neutres" style="font-size:0.85em; color:#6c757d; margin:0 0 16px 0;">
+    Charges récupérables payées pour le compte des locataires : {{ rp.montant|montant_fr }}
+    (neutres, art. 29 CGI ; déductibles seulement au départ du locataire, art. 31, I, 1°, a ter, ou en vacance, ligne 10).
+  </div>
+  {% endif %}
+
+  
+  <h2>Société</h2>
+  <table class="info">
+    <tr>
+      <td class="label">Dénomination</td>
+      <td>{{ synthese.identification.nom_societe }}</td>
+    </tr>
+    <tr>
+      <td class="label">SIREN</td>
+      <td>{{ synthese.identification.siren or 'Non renseigné' }}</td>
+    </tr>
+    <tr>
+      <td class="label">Adresse du siège</td>
+      <td>{{ synthese.identification.adresse_siege or 'Non renseigné' }}</td>
+    </tr>
+    <tr>
+      <td class="label">Représentant légal</td>
+      <td>{{ synthese.identification.representant_legal or 'Non renseigné' }}</td>
+    </tr>
+    <tr>
+      <td class="label">Exercice clos le</td>
+      <td>{{ synthese.identification.date_cloture_exercice or '31/12' }}/{{ annee }}</td>
+    </tr>
+  </table>
+
+  
+  <h2>Associé</h2>
+  <table class="info">
+    <tr>
+      <td class="label">Nom</td>
+      <td>{{ associe.nom_complet }}</td>
+    </tr>
+    <tr>
+      <td class="label">Adresse</td>
+      <td>{{ associe_complet.adresse if associe_complet else '—' }}</td>
+    </tr>
+    <tr>
+      <td class="label">N° fiscal</td>
+      <td>{{ associe.numero_fiscal or 'Non renseigné' }}</td>
+    </tr>
+    <tr>
+      <td class="label">Parts détenues</td>
+      <td data-testid="attestation-parts-detenues">
+        {% for l in associe.lignes %}
+        <div>{{ ("%.2f"|format(l.pourcentage_parts))|replace('.', ',') }} % des parts, {% if l.jours_detention < l.jours_annee %}du {{ l.debut[8:10] }}/{{ l.debut[5:7] }}/{{ l.debut[:4] }} au {{ l.fin_incluse[8:10] }}/{{ l.fin_incluse[5:7] }}/{{ l.fin_incluse[:4] }}{% else %}toute l'année{% endif %}</div>
+        {% endfor %}
+      </td>
+    </tr>
+  </table>
+
+  
+  <h2>Résultat fiscal de la SCI</h2>
+  <table class="resultat">
+    <tr>
+      {% if synthese.resultat_fiscal == 0 %}
+      <th>Revenu net</th>
+      <td class="montant" data-testid="attestation-revenu-net-zero">0,00 €</td>
+      {% else %}
+      <th>Résultat fiscal total {{ annee }}</th>
+      <td class="montant" style="{{ 'color:#d32f2f' if synthese.resultat_fiscal < 0 else 'color:#2e7d32' }}">
+        {{ synthese.resultat_fiscal|montant_fr }}
+      </td>
+      {% endif %}
+    </tr>
+  </table>
+  
+  {% for im in synthese.immeubles or [] if im.retire %}
+  {% if tous_immeubles_prets and synthese.resultat_fiscal != 0 %}
+  <p class="case-detail" data-testid="attestation-immeuble-prete">Immeuble prêté gratuitement : aucune charge déductible (CGI art. 15 II ; BOI-RFPI-CHAMP-20-20) ; le résultat ci-dessus vient d'une régularisation de charges — {{ im.numero }}, {{ im.adresse }}</p>
+  {% else %}
+  <p class="case-detail" data-testid="attestation-immeuble-prete">Immeuble prêté gratuitement : revenu 0, aucune charge déductible (CGI art. 15 II ; BOI-RFPI-CHAMP-20-20) — {{ im.numero }}, {{ im.adresse }}</p>
+  {% endif %}
+  {% endfor %}
+
+  
+  <h2>À reporter sur la 2044, rubrique 110 (colonne de cette société)</h2>
+  <table class="resultat" data-testid="attestation-rubrique-110">
+    <tr><th>Ligne 111 — Revenus bruts</th><td class="montant">{{ associe.l111|montant_fr }}</td></tr>
+    <tr><th>Ligne 112 — Frais et charges (hors intérêts)</th><td class="montant">{{ associe.l112|montant_fr }}</td></tr>
+    <tr><th>Ligne 113 — Intérêts d'emprunt</th><td class="montant">{{ associe.l113|montant_fr }}</td></tr>
+    <tr><th>{% if synthese.resultat_fiscal == 0 %}Ligne 114 — Revenu net (111 − 112 − 113){% else %}Ligne 114 — Bénéfice ou déficit (111 − 112 − 113){% endif %}</th>
+        <td class="montant" style="{{ 'color:#d32f2f' if associe.l114 < 0 else 'color:#2e7d32' }}">{{ associe.l114|montant_fr }}</td></tr>
+  </table>
+
+  
+  {% if synthese.repartition.type_resultat == 'benefice' %}
+  <div class="case-2044">
+    <p class="case-detail">
+      Si vos seuls revenus fonciers sont des parts de sociétés : <strong>case 4BA de la 2042</strong> :
+      <span class="case-montant">{{ associe.montant_4ba|montant_fr }}</span> (sans 2044) ;
+      sinon reportez les lignes 111 à 114 sur votre 2044.
+    </p>
+    <p class="case-detail" style="font-size:10pt;color:#666">
+      Note à joindre : {{ associe.nom_complet }}, société {{ synthese.identification.nom_societe }}{% if synthese.identification.adresse_siege %} ({{ synthese.identification.adresse_siege }}){% endif %},
+      montant {{ associe.montant_4ba|montant_fr }}, intérêts d'emprunt {{ associe.l113|montant_fr }}.
+    </p>
+  </div>
+  {% else %}
+  <div class="case-2044">
+    <h3>📋 Cases 4BB / 4BC de la 2042, calculées par votre 2044</h3>
+    <p class="case-detail">Si cette société est votre seule source de revenus fonciers :</p>
+    <p class="case-detail">
+      <strong>Case 4BC</strong> — Déficit imputable sur le revenu global (hors intérêts, plafond 10 700 €) :
+      <span class="case-montant">{{ associe.deficit_hors_interets|montant_fr }}</span>
+    </p>
+    <p class="case-detail">
+      <strong>Case 4BB</strong> — Déficit imputable sur les revenus fonciers (intérêts non couverts par les loyers et excédent au-delà de 10 700 €) :
+      <span class="case-montant">{{ associe.deficit_interets|montant_fr }}</span>
+    </p>
+    <p class="case-detail" style="font-size:10pt;color:#666">
+      Les intérêts d'emprunt s'imputent d'abord sur les loyers ; le déficit restant est imputable sur le revenu global dans la limite de 10 700 €/an (case 4BC), appliquée une fois pour l'ensemble de votre foyer.
+      Le solde est imputable uniquement sur les revenus fonciers des 10 années suivantes (case 4BB).
+    </p>
+  </div>
+  {% endif %}
+
+  
+  <div class="signature">
+    <div>
+      <p>Fait à ________________________</p>
+      <p>Le {{ date_emission }}</p>
+    </div>
+    <div>
+      <p>Le gérant : {{ synthese.identification.representant_legal or '________________________' }}</p>
+      <p>Signature :</p>
+      <div class="ligne"></div>
+    </div>
+  </div>
+
+</body>
+</html>

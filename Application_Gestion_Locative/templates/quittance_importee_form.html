@@ -1,0 +1,223 @@
+{% extends 'base.html' %}
+{% block title %}Importer une quittance{% endblock %}
+{% block page_title %}Importer une quittance externe{% endblock %}
+{% block content %}
+
+<div class="card ux-formulaire">
+  <div class="card-header">
+    <i class="bi bi-upload me-2 text-primary"></i>Importer une quittance émise par le gestionnaire
+  </div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data" data-nav-formulaire="quittance_importee_form-{{ request.path }}" data-carte-formulaire="quittance_importee_form-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+      <div class="row g-3">
+
+        
+        {% if carte_interne and vc02_cibles.get('id_bien') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_bien') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label class="form-label fw-semibold">Bien géré <span class="text-danger">*</span></label>
+          <select class="form-select" name="id_bien" required>
+            <option value="">— Sélectionner un bien —</option>
+            {% for b in biens %}
+            <option value="{{ b.id_bien }}"
+                    {% if (form.get('id_bien') or '') == b.id_bien %}selected{% endif %}>
+              {{ b.adresse_complete }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not biens %}
+          <div class="form-text text-warning">
+            Aucun bien en gestion déléguée. Activez d'abord l'option "Gestion déléguée" sur la fiche bien.
+          </div>
+          {% endif %}
+        </div>
+{% if carte_interne and vc02_cibles.get('id_bien') %}</details>{% endif %}
+
+        
+        {% if carte_interne and vc02_cibles.get('id_locataire') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_locataire') }} — modifier le rattachement</summary>{% endif %}
+<div class="col-md-6">
+          <label class="form-label fw-semibold">Locataire <small class="text-muted">(optionnel)</small></label>
+          <select class="form-select" name="id_locataire">
+            <option value="">— Aucun —</option>
+            {% for l in locataires %}
+            <option value="{{ l.id_locataire }}"
+                    {% if (form.get('id_locataire') or '') == l.id_locataire %}selected{% endif %}>
+              {{ l.identite_complete }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+{% if carte_interne and vc02_cibles.get('id_locataire') %}</details>{% endif %}
+
+        
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Mois couvert (YYYY-MM) <span class="text-danger">*</span></label>
+          <input type="month" class="form-control" name="mois_couvert" required
+                 min="{{ plancher_mois() }}"
+                 value="{{ form.get('mois_couvert', '') }}">
+          <div class="form-text">À partir de {{ plancher_mois() }}.</div>
+        </div>
+
+        
+        <div class="col-12">
+          <label class="form-label fw-semibold">Type d'emetteur</label>
+          <div class="d-flex gap-4 flex-wrap mt-1">
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="type_emetteur"
+                     id="emetteur_gestionnaire" value="gestionnaire"
+                     {% if form.get('type_emetteur') == 'gestionnaire' %}checked{% endif %}
+                     onchange="toggleEmetteur(this.value)">
+              <label class="form-check-label" for="emetteur_gestionnaire">Gestionnaire</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="type_emetteur"
+                     id="emetteur_syndic" value="syndic"
+                     {% if form.get('type_emetteur') == 'syndic' %}checked{% endif %}
+                     onchange="toggleEmetteur(this.value)">
+              <label class="form-check-label" for="emetteur_syndic">Syndic</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="type_emetteur"
+                     id="emetteur_autre" value="autre"
+                     {% if not form.get('type_emetteur') or form.get('type_emetteur') == 'autre' %}checked{% endif %}
+                     onchange="toggleEmetteur(this.value)">
+              <label class="form-check-label" for="emetteur_autre">Autre (texte libre)</label>
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="col-md-6" id="bloc_select_gestionnaire" style="display:none">
+          <label class="form-label fw-semibold">Gestionnaire</label>
+          <select class="form-select" name="id_emetteur_gestionnaire">
+            <option value="">— Selectionner un gestionnaire —</option>
+            {% for g in gestionnaires_actifs %}
+            <option value="{{ g['id_gestionnaire'] }}"
+                    {% if form.get('id_emetteur_gestionnaire') == g['id_gestionnaire'] %}selected{% endif %}>
+              {{ g['nom'] }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not gestionnaires_actifs %}
+          <div class="form-text text-warning">Aucun gestionnaire actif. Creez d'abord un gestionnaire.</div>
+          {% endif %}
+        </div>
+
+        
+        <div class="col-md-6" id="bloc_select_syndic" style="display:none">
+          <label class="form-label fw-semibold">Syndic</label>
+          <select class="form-select" name="id_emetteur_syndic">
+            <option value="">— Selectionner un syndic —</option>
+            {% for sy in syndics_actifs %}
+            <option value="{{ sy['id_syndic'] }}"
+                    {% if form.get('id_emetteur_syndic') == sy['id_syndic'] %}selected{% endif %}>
+              {{ sy['nom'] }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not syndics_actifs %}
+          <div class="form-text text-warning">Aucun syndic actif. Creez d'abord un syndic.</div>
+          {% endif %}
+        </div>
+
+        
+        <div class="col-md-6" id="bloc_emetteur_texte">
+          <label class="form-label fw-semibold">Emetteur <small class="text-muted">(texte libre)</small></label>
+          <input type="text" class="form-control" name="emetteur"
+                 value="{{ form.get('emetteur', '') }}" maxlength="200"
+                 placeholder="Nom de l'agence ou autre tiers">
+        </div>
+
+        
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">N° quittance externe <small class="text-muted">(optionnel)</small></label>
+          <input type="text" class="form-control" name="numero_externe"
+                 value="{{ form.get('numero_externe', '') }}" maxlength="100">
+        </div>
+
+        
+        
+        
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Montant total (€) <small class="text-muted">(optionnel)</small></label>
+          <input type="number" class="form-control" name="montant_total" id="montant_total"
+                 step="0.01" min="0"
+                 value="{{ request.form.get('montant_total', '') if request.method == 'POST' and 'montant_total' in request.form else ((form['montant_total']|int / 100)|round(2) if form.get('montant_total') else '') }}">
+          <div class="form-text text-muted" id="avertissement_montant_vide" style="display:none">
+            <i class="bi bi-info-circle me-1"></i>Le montant n'a pas été renseigné — la quittance
+            sera comptée sans valeur dans la synthèse annuelle.
+          </div>
+        </div>
+
+        
+        <div class="col-md-8">
+          <label class="form-label fw-semibold">Fichier PDF de la quittance <span class="text-danger">*</span></label>
+          <input type="file" class="form-control" name="fichier_pdf" accept=".pdf" required>
+        </div>
+
+        
+        {% if carte_interne %}<details class="fiche-section mb-3"><summary>Notes complémentaires</summary>{% endif %}
+<div class="col-12">
+          <label class="form-label fw-semibold">Notes <small class="text-muted">(optionnel)</small></label>
+          <textarea class="form-control" name="notes" rows="2">{{ form.get('notes', '') }}</textarea>
+        </div>
+{% if carte_interne %}</details>{% endif %}
+
+      </div>
+
+      <div class="mt-3 d-flex gap-2">
+        <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary">
+          <i class="bi bi-upload me-1"></i>Importer la quittance
+        </button>
+        <a href="{{ nav_retour_url or url_for('flux.quittances_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+/* Conversion euros->centimes supprimee : effectuee cote serveur (route Flask) */
+
+function toggleEmetteur(val) {
+  var blocGest = document.getElementById('bloc_select_gestionnaire');
+  var blocSyn  = document.getElementById('bloc_select_syndic');
+  var blocTxt  = document.getElementById('bloc_emetteur_texte');
+  if (val === 'gestionnaire') {
+    blocGest.style.display = '';
+    blocSyn.style.display  = 'none';
+    blocTxt.style.display  = 'none';
+  } else if (val === 'syndic') {
+    blocGest.style.display = 'none';
+    blocSyn.style.display  = '';
+    blocTxt.style.display  = 'none';
+  } else {
+    blocGest.style.display = 'none';
+    blocSyn.style.display  = 'none';
+    blocTxt.style.display  = '';
+  }
+}
+
+// Initialiser l'affichage selon la valeur radio courante
+(function() {
+  var checked = document.querySelector('input[name="type_emetteur"]:checked');
+  if (checked) toggleEmetteur(checked.value);
+})();
+
+// R20 : avertissement doux (non bloquant) si le montant est laisse vide/0 a la saisie
+(function() {
+  var champMontant = document.getElementById('montant_total');
+  var avertissement = document.getElementById('avertissement_montant_vide');
+  if (!champMontant || !avertissement) return;
+  function maj() {
+    var val = parseFloat(champMontant.value);
+    avertissement.style.display = (champMontant.value === '' || isNaN(val) || val === 0) ? '' : 'none';
+  }
+  champMontant.addEventListener('input', maj);
+  maj();
+})();
+</script>
+
+{% endblock %}

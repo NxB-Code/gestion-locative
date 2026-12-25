@@ -1,0 +1,26 @@
+# ============================================================
+# ATTENTION : ce fichier n'est plus la source de verite.
+#
+# La reference du projet est desormais :
+#   - pyproject.toml  (dependances declarees)
+#   - uv.lock         (versions verrouillees)
+#
+# Ce fichier est conserve uniquement comme artefact de
+# compatibilite. Pour regenerer depuis le lock :
+#   uv export --format requirements-txt > requirements.txt
+#
+# Pour installer l'environnement, utilisez :
+#   uv sync
+# ============================================================
+
+Flask>=3.0
+Flask-WTF>=1.2
+openpyxl>=3.1
+requests>=2.32
+Pillow>=11.0
+qrcode>=8.0
+xhtml2pdf>=0.2.16
+python-docx>=1.1
+python-dateutil>=2.9
+pdfplumber>=0.11.9
+pypdfium2>=5.7.0

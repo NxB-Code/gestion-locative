@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% block title %}Contrôle du relevé de liasse{% endblock %}
+{% block page_title %}Contrôle du relevé de liasse{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Contrôle du relevé de liasse</li>
+{% endblock %}
+{% block content %}
+{% set controle = page.controle %}
+<div data-testid="controle-liasse">
+  <h2 class="h5" data-testid="controle-liasse-titre">{{ page.nature }}, du {{ page.debut }} au {{ page.fin }}</h2>
+  <p class="text-muted small mb-3" data-testid="controle-liasse-contexte">
+    {{ page.societe.nom_societe }}
+    {%- if controle and controle.releve %} · présentation : {{ controle.releve.presentation }}{% endif %}
+    {%- if controle and page.civile %} · millésime {{ controle.liasse.millesime }}{% endif %}
+  </p>
+  {% if page.refus_creation %}<p class="text-danger fw-semibold" data-testid="controle-liasse-refus-creation">{{ page.refus_creation }}</p>
+  {% if page.issue_refus %}{% include 'controle_liasse_issue.html' %}{% endif %}{% endif %}
+  
+  {% if page.refus_annulation %}<p class="text-danger fw-semibold" data-testid="controle-liasse-annuler-refus">{{ page.refus_annulation }}</p>
+  {% if page.issue_refus %}{% include 'controle_liasse_issue.html' %}{% endif %}{% endif %}
+
+  {% if page.refus %}
+  <div data-testid="controle-liasse-refus-plancher">
+    <p class="fw-semibold" data-testid="controle-liasse-refus-message">{{ page.refus.message }}</p>
+    {% if page.refus.consigne %}
+    <p class="mb-1" data-testid="controle-liasse-consigne"><strong>{{ page.refus.consigne }}</strong></p>
+    <p class="small text-muted" data-testid="controle-liasse-consigne-aide">{{ page.refus.aide }}</p>
+    {% elif page.refus.lien %}
+    <p><a href="{{ page.refus.lien }}" data-testid="controle-liasse-refus-lien">{{ page.refus.libelle_lien }}</a></p>
+    {% endif %}
+  </div>
+
+  {% elif page.echec %}
+  <div data-testid="controle-liasse-echec">
+    <p class="fw-semibold">{{ page.echec }}</p>
+    {% if page.echec_issue %}<p class="small" data-testid="controle-liasse-echec-issue">{{ page.echec_issue }}</p>{% endif %}
+  </div>
+
+  {% else %}
+  {% if controle.liasse.motif %}
+  <div class="mb-3" data-testid="controle-liasse-calcul-impossible">
+    <p class="fw-semibold mb-1" data-testid="controle-liasse-motif">{{ controle.liasse.motif }}</p>
+    {% if page.issue_calcul %}
+    <p class="small mb-0" data-testid="controle-liasse-issue-calcul">
+      {% if page.issue_calcul.lien %}<a href="{{ page.issue_calcul.lien }}">{{ page.issue_calcul.libelle }}</a>{% else %}{{ page.issue_calcul.libelle }}{% endif %}
+    </p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if page.tables_absentes %}<p class="fw-semibold mb-3" data-testid="controle-liasse-tables-absentes">{{ page.tables_absentes }}</p>{% endif %}
+
+  {% if controle.resultat %}
+  <p class="fw-semibold mb-1" data-testid="controle-liasse-verdict">{{ page.verdict }}</p>
+  {% for note in controle.liasse.notes %}
+  <p class="small text-muted mb-1" data-testid="controle-liasse-note">{{ note }}</p>
+  {% endfor %}
+  <p class="mb-3" data-testid="controle-liasse-decompte">
+    {% for p in page.pastilles %}<span class="badge {{ p.classe }} me-1" data-testid="controle-liasse-pastille" data-etat="{{ p.etat }}">{{ p.libelle }} : {{ p.nombre }}</span>{% endfor %}
+  </p>
+
+  <p class="small mb-1" data-testid="controle-liasse-filtre">{{ page.titre_filtre }}
+    {% for code, libelle, lien, actif in page.filtres %}{% if actif %}<strong class="me-2" data-testid="controle-liasse-filtre-actif" data-filtre="{{ code }}">{{ libelle }}</strong>{% else %}<a href="{{ lien }}" class="me-2" data-testid="controle-liasse-filtre-lien" data-filtre="{{ code }}">{{ libelle }}</a>{% endif %}{% endfor %}
+  </p>
+  <p class="small text-muted mb-3" data-testid="controle-liasse-nulles">{{ page.phrase_nulles }}</p>
+
+  {% if page.liens_saisie %}
+  <p class="mb-3" data-testid="controle-liasse-saisir">Saisir ou corriger :
+    {% for formulaire, lien in page.liens_saisie %}<a href="{{ lien }}" class="me-2" data-testid="controle-liasse-lien-saisie" data-formulaire="{{ formulaire }}">{{ formulaire }}</a>{% endfor %}
+  </p>
+  {% endif %}
+
+  {% for t in page.tableaux %}
+  <h3 class="h6 mt-4" data-testid="controle-liasse-formulaire">{{ t.titre }}{% if t.absent %} <span class="badge bg-secondary" data-testid="controle-liasse-absent-du-calcul">{{ absent_du_calcul }}</span>{% endif %}</h3>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr><th>Case</th><th>Libellé</th><th class="text-end">Reçu</th><th class="text-end">Calculé</th><th class="text-end">Écart</th><th>État</th></tr>
+      </thead>
+      <tbody>
+        {% for l in t.lignes %}
+        <tr data-testid="controle-liasse-ligne" data-case="{{ l.case }}" data-etat="{{ l.ligne.etat }}">
+          <td>{{ l.case_affichee }}</td>
+          <td>{{ l.libelle }}{% if l.ligne.reserve %} <small class="text-muted d-block">{{ l.ligne.reserve }}</small>{% endif %}</td>
+          <td class="text-end">{{ l.recu }}</td>
+          <td class="text-end">{% if l.ligne.etat == 'releve_seul' or l.ligne.etat == 'non_rapprochee' %}—{% else %}{{ l.calcule | case_fr }}{% endif %}</td>
+          <td class="text-end">{{ l.ecart }}</td>
+          <td><span class="badge {{ l.classe }}">{{ l.etat_texte }}</span></td>
+        </tr>
+        {% if l.decomposition %}
+        <tr data-testid="controle-liasse-decomposition" data-case="{{ l.case }}">
+          <td></td>
+          <td colspan="5" class="small text-muted">
+            <ul class="list-unstyled mb-1">{% for libelle, valeur in l.decomposition.lignes %}<li data-testid="controle-liasse-decomposition-ligne">{{ libelle }} : {{ valeur }}</li>{% endfor %}</ul>
+            <p class="mb-0" data-testid="controle-liasse-decomposition-phrase">{{ l.decomposition.phrase }}</p>
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+
+  {% else %}
+  <div data-testid="controle-liasse-sans-releve">
+    <p>Aucun relevé n'est saisi pour cette période.</p>
+    {% if page.hors_registre %}<p class="text-muted" data-testid="controle-liasse-hors-registre">{{ page.hors_registre }}</p>{% endif %}
+    {% if page.garde %}
+    <p class="fw-semibold mb-1" data-testid="controle-liasse-garde">{{ page.garde.texte }}</p>
+    <p class="small" data-testid="controle-liasse-garde-issue"><a href="{{ page.garde.lien }}">{{ page.garde.libelle }}</a></p>
+    {% endif %}
+    {% if page.presentations %}
+    <form method="post" action="{{ page.action_creer }}" data-testid="controle-liasse-creer">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="form-label" for="presentation">Présentation de la pièce reçue</label>
+      <select class="form-select mb-2" name="presentation" id="presentation">
+        {% for code, titre in page.presentations %}<option value="{{ code }}"{% if code == page.presentation_choisie %} selected{% endif %}>{{ titre }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Commencer la saisie</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if page.annulation %}
+  <form method="post" action="{{ page.annulation.action }}" class="border-top mt-4 pt-3" data-testid="controle-liasse-annuler">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="jeton" value="{{ page.annulation.jeton }}">
+    <h3 class="h6">{{ page.annulation.titre }}</h3>
+    <p class="small text-muted">{{ page.annulation.aide }}</p>
+    <label class="form-label" for="motif">{{ page.annulation.champ }}</label>
+    <input type="text" class="form-control mb-2" name="motif" id="motif" value="{{ page.annulation.motif }}" maxlength="200" autocomplete="off">
+    <button type="submit" class="btn btn-outline-danger">{{ page.annulation.bouton }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

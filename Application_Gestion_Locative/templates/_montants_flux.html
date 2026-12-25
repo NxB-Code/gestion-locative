@@ -1,0 +1,40 @@
+
+{% macro texte_imputation(f) -%}
+{%- set i = f.imputation -%}
+{%- if i -%}
+{%- if i.genre == 'credit' and i.encaisse == 0 -%}Payé par le crédit du compte : {{ i.impute|montant_fr }}
+{%- elif i.genre == 'credit' -%}Imputé sur ce loyer : {{ i.impute|montant_fr }} ; dont payé par le crédit du compte : {{ i.ecart|montant_fr }}
+{%- else -%}Imputé sur ce loyer : {{ i.impute|montant_fr }} ; sur d'autres mois ou l'arriéré d'ouverture : {{ i.ecart|montant_fr }}
+{%- endif -%}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro cellule_encaisse(f) -%}
+{%- set texte = texte_imputation(f) -%}
+{%- if texte -%}<span data-testid="flux-encaisse" title="{{ texte }}" aria-label="Encaissé {{ f.encaisse_rattache|montant_fr }}. {{ texte }}">{{ f.encaisse_rattache|montant_fr }}</span>
+{%- else -%}<span data-testid="flux-encaisse">{{ f.encaisse_rattache|montant_fr }}</span>{%- endif -%}
+{%- endmacro %}
+
+
+{% macro cellule_reste(f, avec_icone=true) -%}
+{%- if f.reste_mois is none -%}<span class="text-muted" data-testid="flux-reste" title="{{ 'Avant le point de reprise : aucun reste n’est calculé, le passé est figé par les documents de la direction.' if f.avant_reprise else 'Loyer sans locataire rattaché : aucun reste calculé.' }}">–</span>
+{%- elif f.reste_mois > 0 -%}<span class="text-danger" data-testid="flux-reste" title="{{ 'Somme à restituer par le locataire (remboursement au-delà de son crédit)' if f.reste_nature == 'restitution' else 'Reste dû sur ce mois' }}">{{ f.reste_mois|montant_fr }}{% if avec_icone %} <i class="bi bi-exclamation-triangle-fill"></i>{% endif %}</span>
+{%- elif f.trop_percu_mois and f.trop_percu_mois > 0 -%}<span class="text-body" data-testid="flux-reste"{% if f.credit_compte %} title="Compte créditeur de {{ f.credit_compte|montant_fr }}"{% endif %}>+ {{ f.trop_percu_mois|montant_fr }} trop-perçu</span>
+{%- else -%}<span class="text-body" data-testid="flux-reste">{{ f.reste_mois|montant_fr }}</span>{%- endif -%}
+{%- endmacro %}
+
+
+{% macro infobulle_statut(f) -%}
+{%- if f.statut_affiche == 'Trop-perçu' and f.credit_compte -%}Compte créditeur de {{ f.credit_compte|montant_fr }}{%- endif -%}
+{%- endmacro %}
+
+
+{% macro composition_reste(s) -%}
+{%- if not s.avec_ouverture -%}{{ 'lignes affichées seulement' if s.seulement == 'lignes' else 'mois affichés seulement' }}
+{%- else -%}dont arriéré d'ouverture non couvert : {{ s.reste_ouverture|montant_fr }}{%- endif -%}
+{%- endmacro %}
+
+
+{% macro dont_avant_reprise(d) -%}
+dont avant reprise : {{ d.nb }} flux · Appelé {{ d.appele|montant_fr }} · Encaissé {{ d.encaisse|montant_fr }}
+{%- endmacro %}

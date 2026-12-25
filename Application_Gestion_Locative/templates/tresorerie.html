@@ -1,0 +1,245 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Trésorerie prévisionnelle de toutes les sociétés'} %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Trésorerie prévisionnelle{% endblock %}
+{% block page_title %}Trésorerie prévisionnelle{% endblock %}
+
+{% block content %}
+
+
+<div class="card mb-4">
+  <div class="card-body py-2">
+    <form method="get" class="d-flex align-items-center gap-3 flex-wrap">
+      <label class="mb-0 fw-semibold small">Historique (mois en cours compris) :</label>
+      <select name="nb_passe" class="form-select form-select-sm" style="width:auto">
+        {% for v in [3,6,12] %}
+          <option value="{{ v }}" {% if nb_passe == v %}selected{% endif %}>{{ v }} mois</option>
+        {% endfor %}
+      </select>
+      <label class="mb-0 fw-semibold small">Projection :</label>
+      <select name="nb_futur" class="form-select form-select-sm" style="width:auto">
+        {% for v in [3,6,12,18,24] %}
+          <option value="{{ v }}" {% if nb_futur == v %}selected{% endif %}>{{ v }} mois</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Actualiser</button>
+    </form>
+  </div>
+</div>
+
+
+{% set mois_passes  = mois_data | selectattr('est_futur', 'equalto', false) | list %}
+{% set mois_futurs  = mois_data | selectattr('est_futur', 'equalto', true)  | list %}
+{% set total_encaisse = mois_passes  | sum(attribute='encaisse_reel') %}
+{% set total_projete  = mois_futurs  | sum(attribute='projete') %}
+{% set total_appele   = mois_passes  | sum(attribute='appele_reel') %}
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+      <div class="number">{{ total_encaisse|montant_fr }}</div>
+      <div class="label"><i class="bi bi-check-circle me-1"></i>Encaissé ({{ nb_passe }} mois)</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#667eea,#764ba2)">
+      <div class="number">{{ total_appele|montant_fr }}</div>
+      <div class="label"><i class="bi bi-file-text me-1"></i>Appelé ({{ nb_passe }} mois)</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card" style="background:linear-gradient(135deg,#f093fb,#f5576c)">
+      <div class="number">{{ total_projete|montant_fr }}</div>
+      <div class="label"><i class="bi bi-graph-up-arrow me-1"></i>Projeté hors TVA ({{ nb_futur }} mois)</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    {% if total_appele > 0 %}
+      {% set taux_moy = (total_encaisse / total_appele * 100) | round(1) %}
+    {% else %}
+      {% set taux_moy = none %}
+    {% endif %}
+    <div class="stat-card" style="background:{% if taux_moy is none or taux_moy >= 95 %}linear-gradient(135deg,#4facfe,#00f2fe){% else %}linear-gradient(135deg,#ff6b6b,#ee0979){% endif %}">
+      <div class="number">{% if taux_moy is none %}—{% else %}{{ taux_moy }}%{% endif %}</div>
+      <div class="label"><i class="bi bi-percent me-1"></i>Taux d'encaissement moy.</div>
+    </div>
+  </div>
+</div>
+
+
+<div class="card mb-4">
+  <div class="card-header"><i class="bi bi-bar-chart-line me-2"></i>Visualisation</div>
+  <div class="card-body" style="height:280px">
+    <canvas id="chartTresorerie"></canvas>
+  </div>
+</div>
+
+
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-table me-2"></i>Détail mois par mois
+    <span class="ms-3 small text-muted">
+      <span class="badge bg-light text-dark border">Blanc</span> = données réelles &nbsp;
+      <span class="badge bg-primary text-white">Bleu</span> = projection
+    </span>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+    <table class="gl-montants-arrondis table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Mois</th>
+          <th style="text-align:right">Appelé (€)</th>
+          <th style="text-align:right">Encaissé (€)</th>
+          <th style="text-align:right">Taux</th>
+          <th style="text-align:right">Projeté hors TVA (€)</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for m in mois_data %}
+        <tr {% if m['est_futur'] %}class="table-primary"{% endif %}>
+          <td class="fw-semibold">
+            {{ m['label'] }}
+            {% if m['est_futur'] %}<span class="badge bg-primary ms-1" style="font-size:.65rem">Prévu</span>{% endif %}
+          </td>
+          <td style="text-align:right">
+            {% if m['appele_reel'] is not none %}{{ m['appele_reel']|montant_fr }}{% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td style="text-align:right">
+            {% if m['encaisse_reel'] is not none %}
+              <strong>{{ m['encaisse_reel']|montant_fr }}</strong>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td style="text-align:right">
+            {% if m['taux_encaissement'] is not none %}
+              <span class="badge {% if m['taux_encaissement'] >= 95 %}bg-success{% elif m['taux_encaissement'] >= 70 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                {{ m['taux_encaissement'] }}%
+              </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td style="text-align:right">
+            {% if m['projete'] is not none %}
+              <strong class="text-primary">{{ m['projete']|montant_fr }}</strong>
+              {% if m['nb_locataires'] is not none %}
+                <span class="text-muted small"> ({{ m['nb_locataires'] }} loc.)</span>
+              {% endif %}
+              <div class="mt-1">
+                {% set echeances = m['baux_echeance_proche'] or [] %}
+                {% set lignes_projete = ["Projeté sur " ~ (m['nb_locataires'] or 0) ~ " bail(aux) actif(s) à cette date."] %}
+                {% if echeances %}
+                  {% set _ = lignes_projete.append("Bail(aux) arrivant à échéance ce mois : " ~ (echeances | join(', ')) ~ ".") %}
+                {% endif %}
+                {{ calc.badge_calcule('projete-' ~ m['mois'], libelle="Calculé automatiquement", lignes=lignes_projete,
+                                       formule="Somme (loyer HC + charges, hors TVA) des baux actifs ce mois-là, hors résiliations non encore enregistrées.",
+                                       estimation=(echeances | length > 0)) }}
+              </div>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td>
+            {% if not m['est_futur'] %}
+              {% if m['statut'] == 'À jour' %}
+                <span class="text-success small"><i class="bi bi-check2-circle"></i> À jour</span>
+              {% elif m['statut'] == 'Partiel' %}
+                <span class="text-warning small"><i class="bi bi-exclamation-circle"></i> Partiel</span>
+              {% elif m['statut'] == 'Impayé' %}
+                <span class="text-danger small"><i class="bi bi-x-circle"></i> Impayé</span>
+              {% elif m['statut'] %}
+                <span class="text-muted small">{{ m['statut'] }}</span>
+              {% else %}
+                <span class="text-muted small">Rien d'appelé</span>
+              {% endif %}
+            {% else %}
+              <span class="text-primary small"><i class="bi bi-graph-up-arrow"></i> Projection</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-bold">
+        <tr>
+          <td>TOTAL</td>
+          <td style="text-align:right">{{ total_appele|montant_fr }}</td>
+          <td style="text-align:right">{{ total_encaisse|montant_fr }}</td>
+          <td style="text-align:right">
+            {% if total_appele > 0 %}{{ (total_encaisse / total_appele * 100)|round(1) }}%{% else %}—{% endif %}
+          </td>
+          <td style="text-align:right text-primary">{{ total_projete|montant_fr }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script>
+(function(){
+  const labels   = {{ mois_data | map(attribute='label')        | list | tojson }};
+  const toEuros  = v => (v === null || v === undefined) ? null : (Math.round(v) / 100);
+  const appele   = {{ mois_data | map(attribute='appele_reel')  | list | tojson }}.map(toEuros);
+  const encaisse = {{ mois_data | map(attribute='encaisse_reel')| list | tojson }}.map(toEuros);
+  const projete  = {{ mois_data | map(attribute='projete')      | list | tojson }}.map(toEuros);
+  const futurs   = {{ mois_data | map(attribute='est_futur')    | list | tojson }};
+
+  const ctx = document.getElementById('chartTresorerie').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Appelé',
+          data: appele,
+          backgroundColor: 'rgba(99,102,241,.6)',
+          borderRadius: 4,
+          order: 3,
+        },
+        {
+          label: 'Encaissé',
+          data: encaisse,
+          backgroundColor: 'rgba(16,185,129,.75)',
+          borderRadius: 4,
+          order: 2,
+        },
+        {
+          label: 'Projeté hors TVA',
+          data: projete,
+          backgroundColor: futurs.map(f => f ? 'rgba(59,130,246,.55)' : 'transparent'),
+          borderColor:     futurs.map(f => f ? 'rgba(59,130,246,.9)' : 'transparent'),
+          borderWidth: 2,
+          borderRadius: 4,
+          order: 1,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: {
+          callbacks: {
+            label: c => c.parsed.y !== null ? c.dataset.label + ' : ' + c.parsed.y.toFixed(2) + ' €' : ''
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display:false } },
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: v => {
+              if (v >= 1000) return (v/1000).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' k€';
+              return v.toLocaleString('fr-FR',{minimumFractionDigits:0,maximumFractionDigits:0}) + ' €';
+            }
+          }
+        }
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}

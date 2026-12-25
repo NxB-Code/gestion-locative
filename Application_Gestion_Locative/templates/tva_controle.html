@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% block title %}TVA{% endblock %}
+{% block page_title %}TVA{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">TVA</li>
+{% endblock %}
+{% macro montant(valeur, testid) %}
+  {%- if valeur is none -%}<span class="text-muted" data-testid="{{ testid }}" data-etat="a_servir">à renseigner</span>
+  {%- else -%}<span data-testid="{{ testid }}" data-etat="valeur">{{ euros(valeur) }}</span>{%- endif -%}
+{% endmacro %}
+{% macro cellule_ecart(valeur, testid, arrondi=false, non_verifiable=false, a_verifier=false, explique=false, hors=none, detail=none, explique_non_verifiable=false, par_periode=false, manquant='') %}
+  {%- if valeur is none -%}<span class="text-muted" data-testid="{{ testid }}" data-etat="a_servir">à renseigner</span>
+  {%- elif valeur == 0 and a_verifier -%}<span class="text-warning" data-testid="{{ testid }}" data-etat="a_verifier">à vérifier : périodicité à renseigner, des déclarations de TVA peuvent manquer</span>
+  {%- elif valeur == 0 -%}<span class="text-success fs-5" data-testid="{{ testid }}" data-etat="egal" title="Aucun écart">✓</span>
+  {%- elif arrondi and non_verifiable -%}<span class="text-secondary" data-testid="{{ testid }}" data-etat="arrondi">{{ '+' if valeur > 0 else '' }}{{ euros(valeur) }} <small>écart probablement d'arrondi (non vérifiable par période)</small></span>
+  {%- elif par_periode and hors is none -%}<span class="text-secondary" data-testid="{{ testid }}" data-etat="par_periode_non_verifiable">{{ '+' if valeur > 0 else '' }}{{ euros(valeur) }} <small>Total non vérifiable : {{ manquant }}. Chaque période est contrôlée : voyez le détail par période.</small></span>
+  {%- elif par_periode -%}<span class="text-secondary" data-testid="{{ testid }}" data-etat="par_periode">{{ '+' if valeur > 0 else '' }}{{ euros(valeur) }} <small>Chaque période est contrôlée : les écarts sont expliqués ou d'arrondi. Voyez le détail par période.</small></span>
+  {%- elif explique -%}<span class="text-secondary" data-testid="{{ testid }}" data-etat="explique">{{ '+' if valeur > 0 else '' }}{{ euros(valeur) }} <small>expliqué par les lignes hors période de la déclaration de TVA (15, 5B, 21, 2C : {{ euros(hors) }}) : à rapprocher de la période d'origine, qui garde son écart en rouge — R-095{% if explique_non_verifiable %} — explication non vérifiable par période : contrôlez chaque déclaration de TVA{% endif %}</small></span>
+  {%- elif arrondi -%}<span class="text-secondary" data-testid="{{ testid }}" data-etat="arrondi" title="écart d'arrondi (658/758, R-008) — moins de 1 € par déclaration de TVA : seuil du logiciel (R-096)">{{ '+' if valeur > 0 else '' }}{{ euros(valeur) }} <small>écart d'arrondi (658/758, R-008) — moins de 1 € par déclaration de TVA : seuil du logiciel (R-096)</small></span>
+  {%- else -%}<span class="text-danger fw-semibold" data-testid="{{ testid }}" data-etat="ecart">{{ '+' if valeur > 0 else '' }}{{ euros(valeur) }}</span>{% if detail %}<small class="d-block text-muted" data-testid="{{ testid }}-hors-periode">la déclaration de TVA porte des lignes hors période ({% for nom, centimes in detail %}{{ nom }} : {{ euros(centimes) }}{{ ', ' if not loop.last else '' }}{% endfor %}) : vérifiez</small>{% endif %}{%- endif -%}
+{% endmacro %}
+{% block content %}
+{% set page = 'controle' %}
+{% set avec_exercice = true %}
+{% set ex = {'exercice': ctx.exercice.id_exercice} if ctx.exercice else {} %}
+<div data-testid="tva-controle">
+  {% include 'tva_entete.html' %}
+
+  {% if not ctx.societe %}
+  {% if not ctx.societe_refusee %}<div class="alert alert-info" role="status">Aucune société n'est enregistrée.</div>{% endif %}
+  {% elif not ctx.concernee %}
+  <div class="alert alert-info" role="status" data-testid="tva-non-assujettie">Non assujettie à la TVA : rien à contrôler pour {{ ctx.societe.nom_societe }}. Si la société est redevable, cochez la case « assujettie à la TVA » sur sa fiche.</div>
+  {% else %}
+  <div class="d-flex flex-wrap align-items-center gap-3 mb-3" data-testid="tva-periodicite">
+    {% if periodicite %}
+    <span>Périodicité de la TVA : <strong data-testid="tva-periodicite-valeur">{{ periodicite }}</strong></span>
+    {% else %}
+    <span class="text-warning" data-testid="tva-periodicite-a-renseigner">Périodicité de la TVA : <strong>à renseigner</strong>{% if proposition %} <span data-testid="tva-periodicite-proposition">(proposition du référentiel : {{ proposition }})</span>{% endif %}</span>
+    {% endif %}
+    <a class="small" href="{{ url_for('societes.societes_modifier', id_societe=ctx.id_societe) }}#periodicite_tva">{{ 'Modifier sur la fiche' if periodicite else 'La renseigner sur la fiche' }}</a>
+  </div>
+  <p class="text-muted small" data-testid="tva-mention">Le logiciel contrôle ; il ne dépose rien.</p>
+
+  {% if not ctx.exercice %}
+  <div class="alert alert-warning" role="status">Aucun exercice pour cette société : créez-le dans « Comptes et exercices » pour lancer le contrôle.</div>
+  {% else %}
+  {% set c = resultat.cumul %}
+  <h2 class="h5 mt-3">Cumul de l'exercice du {{ date_fr(ctx.exercice.date_debut) }} au {{ date_fr(ctx.exercice.date_fin) }}</h2>
+  <div class="card mb-3">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0" data-testid="tva-cumul">
+        <thead><tr><th>Comptabilisée</th><th>Déposée</th><th>Net à payer déclaré</th><th>Prélevée</th></tr></thead>
+        <tbody>
+          <tr class="fs-5">
+            <td>{{ montant(c.comptabilisee.valeur, 'cumul-comptabilisee') }}</td>
+            <td>{{ montant(c.deposee.valeur, 'cumul-deposee') }}</td>
+            <td>{{ montant(c.net_a_payer.valeur, 'cumul-net-a-payer') }}</td>
+            <td>{{ montant(c.prelevee.valeur, 'cumul-prelevee') }}</td>
+          </tr>
+          <tr class="small text-muted">
+            <td data-testid="motifs-comptabilisee">{% for m in c.comptabilisee.motifs %}<div>{{ m }}</div>{% endfor %}{% if c.comptabilisee.valeur is none %}<a href="{{ url_for('tva_controle.comptabilisee', societe=ctx.id_societe, **ex) }}">Saisir la TVA comptabilisée</a>{% endif %}</td>
+            <td data-testid="motifs-deposee">{% for m in c.deposee.motifs %}<div>{{ m }}</div>{% endfor %}{% for m in c.motifs_repli %}<div data-testid="motif-repli-ligne-27">{{ m }}</div>{% endfor %}{% if c.motifs_repli %}<a href="{{ url_for('tva_controle.ca3', societe=ctx.id_societe, **ex) }}" data-testid="lien-ca3-repli">Voir les déclarations de TVA de la société</a>{% endif %}{% if c.deposee.valeur is none %}<a href="{{ url_for('tva_controle.ca3', societe=ctx.id_societe, **ex) }}">Saisir une déclaration de TVA</a>{% endif %}</td>
+            <td data-testid="motifs-net-a-payer">{% for m in c.net_a_payer.motifs %}<div>{{ m }}</div>{% endfor %}{% if c.net_a_payer.valeur is none %}<a href="{{ url_for('tva_controle.ca3', societe=ctx.id_societe, **ex) }}">Saisir une déclaration de TVA</a>{% endif %}</td>
+            <td data-testid="motifs-prelevee">{% for m in c.prelevee.motifs %}<div>{{ m }}</div>{% endfor %}{% if c.prelevee.valeur is none %}<a href="{{ url_for('tva_controle.prelevements', societe=ctx.id_societe, **ex) }}">Rattacher les prélèvements</a>{% endif %}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if points_des_loyers and (points_des_loyers.provisions_negatives or points_des_loyers.carte_incomplete) %}
+  <div class="mb-3" data-testid="tva-controle-loyers">
+    <h3 class="h6">Loyers : points à vérifier</h3>
+    <ul class="small mb-1">
+      {% for n in points_des_loyers.provisions_negatives %}
+      <li data-testid="tva-controle-provision-negative-{{ n.id_flux }}">Provision négative : TVA de ce loyer à vérifier — {{ n.adresse }}, {{ n.libelle_mois }}, flux n° {{ n.id_flux }}.</li>
+      {% endfor %}
+      {% if points_des_loyers.carte_incomplete %}
+      <li data-testid="tva-controle-carte-incomplete">La carte de la TVA collectée est incomplète : des biens ou des baux sont à renseigner.</li>
+      {% endif %}
+    </ul>
+    <a class="small" href="{{ url_for('fiscal.fiscal_synthese', societe=ctx.id_societe, annee=points_des_loyers.annee) }}" data-testid="tva-controle-loyers-lien">Voir la carte « TVA collectée »</a>
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0" data-testid="tva-ecarts">
+        <thead><tr><th>Écart</th><th class="text-end">Cumul de l'exercice</th></tr></thead>
+        <tbody>
+          <tr><td>Comptabilisée − déposée <span class="small text-muted">(la TVA)</span></td><td class="text-end">{{ cellule_ecart(c.ecarts.comptabilisee_deposee, 'ecart-comptabilisee-deposee', c.ecart_arrondi, c.arrondi_non_verifiable, explique=c.ecart_explique, hors=c.hors_periode, detail=c.detail_hors_periode, explique_non_verifiable=c.explique_non_verifiable, par_periode=c.ecart_controle_par_periode, manquant=c.texte_hors_periode_manquantes) }}{% if c.motif_decalage %}<small class="d-block text-muted" data-testid="motif-exercice-decale">{{ c.motif_decalage }}</small>{% endif %}</td></tr>
+          <tr><td>Net à payer − prélevée <span class="small text-muted">(les paiements)</span></td><td class="text-end">{{ cellule_ecart(c.ecarts.net_prelevee, 'ecart-net-prelevee', a_verifier=c.net_prelevee_a_verifier) }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if resultat.ecart_rouge %}
+  <p class="small text-muted" data-testid="tva-seuil-arrondi">Au-delà de 1 € par déclaration de TVA (seuil du logiciel, R-096), l'écart est affiché comme une erreur. Une déclaration de TVA à plusieurs taux ou plusieurs lignes de déduction peut le dépasser par ses seuls arrondis (0,50 € au plus par ligne) : vérifiez les arrondis avant de chercher une erreur.</p>
+  {% endif %}
+  {% if c.nombre_ca3 %}
+  <p class="small text-muted" data-testid="credits-exercice">Crédit imputé venu de l'exercice précédent :
+    {% if c.credit_impute_entrant is none %}<strong data-testid="credit-impute-entrant" data-etat="a_servir">{{ c.motif_credit_entrant }}</strong>{% else %}<strong data-testid="credit-impute-entrant">{{ euros(c.credit_impute_entrant) }}</strong>{% endif %}
+    · Crédit à reporter en fin d'exercice :
+    {% if c.credit_a_reporter_sortant is none %}<strong data-testid="credit-a-reporter-sortant" data-etat="a_servir">{{ c.motif_credit_sortant }}</strong>{% else %}<strong data-testid="credit-a-reporter-sortant">{{ euros(c.credit_a_reporter_sortant) }}</strong>{% endif %}</p>
+  {% endif %}
+
+  {% if c.ca3_hors_periodicite %}
+  <div class="small text-warning" data-testid="ca3-hors-periodicite"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ c.ca3_hors_periodicite|length }} déclaration{{ 's' if c.ca3_hors_periodicite|length > 1 else '' }} de TVA de bornes hors périodicité, comptée{{ 's' if c.ca3_hors_periodicite|length > 1 else '' }} dans la déposée :
+    {% for h in c.ca3_hors_periodicite %}<span data-testid="ca3-hors-periodicite-ligne" data-debut="{{ h[0] }}" data-fin="{{ h[1] }}">du {{ date_fr(h[0]) }} au {{ date_fr(h[1]) }}</span>{{ ', ' if not loop.last else '' }}{% endfor %}</div>
+  {% endif %}
+
+  {% if c.prelevements_hors_periodicite %}
+  <div class="small text-warning" data-testid="prelevement-hors-periodicite"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ c.prelevements_hors_periodicite|length }} prélèvement{{ 's' if c.prelevements_hors_periodicite|length > 1 else '' }} de bornes hors périodicité, compté{{ 's' if c.prelevements_hors_periodicite|length > 1 else '' }} dans la prélevée :
+    {% for h in c.prelevements_hors_periodicite %}<span data-testid="prelevement-hors-periodicite-ligne" data-debut="{{ h[0] }}" data-fin="{{ h[1] }}">du {{ date_fr(h[0]) }} au {{ date_fr(h[1]) }}</span> <a href="{{ url_for('tva_controle.prelevements', societe=ctx.id_societe, _anchor='prelevement-%d' % h[3], **ex) }}">le voir (annuler le rattachement, puis le rattacher ou le ressaisir)</a>{{ ', ' if not loop.last else '' }}{% endfor %}</div>
+  {% endif %}
+
+  {% if c.mention_periodicite %}<div class="alert alert-warning" data-testid="tva-mention-periodicite">{{ c.mention_periodicite }}</div>{% endif %}
+  {% for m in c.ca3_manquantes %}
+  <div class="small text-warning" data-testid="ca3-manquante"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Déclaration de TVA manquante : {{ m[2] }} <a href="{{ url_for('tva_controle.ca3', societe=ctx.id_societe, periode_debut=m[0], periode_fin=m[1], **ex) }}">la saisir</a></div>
+  {% endfor %}
+  {% for a in c.avertissements %}<div class="small text-warning" data-testid="tva-avertissement">{{ a }}</div>{% endfor %}
+
+  {% if resultat.f1_calculable %}
+  <h2 class="h5 mt-4">Période par période</h2>
+  <div class="card mb-3">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="tva-periodes">
+        <thead>
+          <tr><th>Période</th><th class="text-end">Comptabilisée</th><th class="text-end">Déposée</th><th class="text-end">Net à payer</th><th class="text-end">Prélevée</th>
+              <th class="text-end">Compta. − dép.</th><th class="text-end">Net − prél.</th></tr>
+        </thead>
+        <tbody>
+          {% for p in resultat.periodes %}
+          {% set k = loop.index %}
+          <tr data-testid="tva-periode" data-debut="{{ p.debut }}" data-fin="{{ p.fin }}"{% if p.hors_periodicite %} data-hors-periodicite="1"{% endif %}>
+            <th scope="row" class="fw-normal">{{ p.etiquette }}{% if p.hors_periodicite %} <span class="small text-warning" data-testid="p{{ k }}-hors-periodicite">bornes hors périodicité</span>{% endif %}</th>
+            <td class="text-end">{{ montant(p.comptabilisee, 'p%d-comptabilisee' % k) }}</td>
+            <td class="text-end">{{ montant(p.deposee, 'p%d-deposee' % k) }}{% if p.repli_ligne_27 %}<div class="small text-muted" data-testid="p{{ k }}-repli-ligne-27">ligne 25 non saisie : calculée avec la ligne 27{% if p.repli_non_fiable %} — <span class="text-danger">non fiable : rectifiez la pièce</span>{% endif %}</div>{% endif %}</td>
+            <td class="text-end">{{ montant(p.net_a_payer, 'p%d-net-a-payer' % k) }}</td>
+            <td class="text-end">{{ montant(p.prelevee, 'p%d-prelevee' % k) }}{% if p.rien_a_prelever %} <small class="text-muted" data-testid="p{{ k }}-rien-a-prelever">rien à prélever</small>{% endif %}</td>
+            <td class="text-end">{{ cellule_ecart(p.ecarts.comptabilisee_deposee, 'p%d-ecart-comptabilisee-deposee' % k, p.ecart_arrondi, explique=p.ecart_explique, hors=p.hors_periode, detail=p.detail_hors_periode) }}</td>
+            <td class="text-end">{{ cellule_ecart(p.ecarts.net_prelevee, 'p%d-ecart-net-prelevee' % k) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

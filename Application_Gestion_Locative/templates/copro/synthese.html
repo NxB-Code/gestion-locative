@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import pastille, mglobal, mjustifier, formulaire, aide with context %}
+{% block title %}Contrôle du syndic{% endblock %}
+{% block page_title %}Contrôle du syndic{% endblock %}
+{% block breadcrumb_items %}<li class="breadcrumb-item active">Contrôle du syndic</li>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+  
+  <div class="sy-tuile" data-testid="tuile-lots"><div class="sy-valeur">{{ totaux.lots }}</div><div class="sy-legende" data-testid="tuile-lots-legende">lot(s) suivis{% if totaux.a_verifier %}, dont {{ totaux.a_verifier }} à vérifier{% endif %}</div></div>
+  <div class="sy-tuile {% if totaux.ecarts and not totaux.a_verifier %}sy-tuile-ecart{% endif %}" data-testid="tuile-ecarts"><div class="sy-valeur">{% if totaux.a_verifier %}À vérifier{% else %}{{ totaux.ecarts }}{% endif %}</div><div class="sy-legende">appel(s) en écart</div></div>
+  <div class="sy-tuile {% if totaux.a_justifier and not totaux.a_verifier %}sy-tuile-ecart{% endif %}" data-testid="tuile-a-justifier"><div class="sy-valeur">{% if totaux.a_verifier %}À vérifier{% else %}{{ mjustifier(totaux.a_justifier, totaux.a_justifier_defaveur, totaux.a_justifier_faveur) }}{% endif %}</div><div class="sy-legende">à faire justifier</div></div>
+  <div class="ms-auto">
+    <details class="sy-nouvelle" {% if form_erreur == 'copropriete' %}open{% endif %}>
+      <summary class="btn btn-primary btn-sm" data-testid="action-principale">Nouvelle copropriété</summary>
+      <div class="sy-formulaire">
+        {{ formulaire('copropriete', url_for('copro.creer_objet', entite='copropriete'), valeurs if form_erreur == 'copropriete' else {}, options, {}, 'Créer la copropriété', 'sy-nouvelle-copro', False) }}
+      </div>
+    </details>
+  </div>
+</div>
+
+{{ aide('Comment lire cet écran', "Chaque ligne est un lot. Les appels saisis sont recalculés avec les tantièmes et les votes, au centime ; seuls les écarts définitifs (régularisation, travaux, fonds de travaux) et ceux des relevés sont comptés « à faire justifier » : un écart sur une provision est rattrapé à la régularisation.") }}
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 sortable" data-testid="synthese-lots">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Copropriété</th>
+          <th data-col="1">Lot</th>
+          <th data-col="2">Syndic</th>
+          <th data-col="3" class="text-end">Appels contrôlés</th>
+          <th data-col="4" class="text-end">Écarts</th>
+          <th data-col="5" class="text-end">Écart net</th>
+          <th data-col="6" class="text-end">À faire justifier</th>
+          <th data-col="7" class="text-end">Solde annoncé</th>
+          <th data-col="8" class="text-end">Solde recalculé</th>
+          <th data-col="9" class="text-end">Pièces manquantes</th>
+          <th data-col="10">Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in lignes %}
+        {% if l.illisible %}
+        <tr data-testid="ligne-lot-{{ l.id_lot }}">
+          <td><a href="{{ url_for('copro.base_calcul', id_copro=l.id_copro) }}">{{ l.nom_copro }}</a></td>
+          <td><a href="{{ url_for('copro.controle', id_lot=l.id_lot) }}">{{ l.numero_lot }}</a>{% if l.designation %} <span class="text-muted small">{{ l.designation }}</span>{% endif %}</td>
+          <td>{{ l.nom_syndic or '—' }}</td>
+          <td colspan="7" class="text-muted" data-testid="lot-illisible-{{ l.id_lot }}">{% if l.illisible in ('montant', 'date') %}Ligne illisible : ouvrez le lot pour la corriger.{% else %}Lot non contrôlé : ouvrez le lot pour voir la donnée en cause.{% endif %}</td>
+          <td data-val="{{ l.statut }}" data-testid="statut-lot-{{ l.id_lot }}">{{ pastille(l.statut) }}</td>
+        </tr>
+        {% else %}
+        <tr data-testid="ligne-lot-{{ l.id_lot }}">
+          <td><a href="{{ url_for('copro.base_calcul', id_copro=l.id_copro) }}">{{ l.nom_copro }}</a></td>
+          <td><a href="{{ url_for('copro.controle', id_lot=l.id_lot) }}">{{ l.numero_lot }}</a>{% if l.designation %} <span class="text-muted small">{{ l.designation }}</span>{% endif %}</td>
+          <td>{{ l.nom_syndic or '—' }}</td>
+          <td class="text-end" data-val="{{ l.nb_appels_controles }}">{{ l.nb_appels_controles }}<span class="text-muted small"> / {{ l.nb_appels }}</span></td>
+          <td class="text-end" data-val="{{ l.nb_ecarts }}">{{ l.nb_ecarts }}</td>
+          <td class="text-end" data-testid="ecart-net-{{ l.id_lot }}">{{ mglobal(l.ecart_net_centimes) }}</td>
+          <td class="text-end" data-testid="a-justifier-{{ l.id_lot }}">{{ mjustifier(l.a_justifier_centimes, l.a_justifier_defaveur_centimes, l.a_justifier_faveur_centimes) }}</td>
+          <td class="text-end" data-testid="solde-annonce-{{ l.id_lot }}">{% if l.solde_annonce_centimes is none %}—{% else %}{{ mglobal(l.solde_annonce_centimes) }}{% endif %}</td>
+          <td class="text-end" data-testid="solde-recalcule-{{ l.id_lot }}">{% if l.solde_a_verifier and l.solde_recalcule_centimes is none %}<span class="text-muted">à vérifier</span>{% elif l.solde_recalcule_centimes is none %}<span class="text-muted" title="Au moins un appel n’a pas de base de calcul">incomplet</span>{% else %}{{ mglobal(l.solde_recalcule_centimes) }}{% endif %}</td>
+          <td class="text-end" data-val="{{ l.nb_pieces_manquantes }}">{{ l.nb_pieces_manquantes }}</td>
+          <td data-val="{{ l.statut }}" data-testid="statut-lot-{{ l.id_lot }}">{{ pastille(l.statut) }}</td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+        {% for c in sans_lot %}
+        <tr data-testid="ligne-copro-{{ c.id_copro }}">
+          <td><a href="{{ url_for('copro.base_calcul', id_copro=c.id_copro) }}">{{ c.nom }}</a></td>
+          <td class="text-muted">aucun lot saisi</td>
+          <td>{{ c.nom_syndic or '—' }}</td>
+          <td class="text-end">0</td><td class="text-end">0</td><td class="text-end">—</td><td class="text-end">—</td><td class="text-end">—</td><td class="text-end">—</td><td class="text-end">—</td>
+          <td>{{ pastille('BASE_MANQUANTE') }}</td>
+        </tr>
+        {% endfor %}
+        {% if not lignes and not sans_lot %}
+        <tr><td colspan="11" class="text-muted py-4 text-center" data-testid="synthese-vide">Aucune copropriété suivie pour l’instant. Créez la première avec « Nouvelle copropriété », puis saisissez ses lots, ses clés et ses tantièmes.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

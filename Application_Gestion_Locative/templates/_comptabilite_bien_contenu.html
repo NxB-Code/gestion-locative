@@ -1,0 +1,564 @@
+
+
+{% macro fmt_eur(centimes) -%}
+  {%- if centimes is none -%}0,00 €
+  {%- else -%}{{ '{:,.2f}'.format((centimes|int) / 100).replace(',', ' ').replace('.', ',') }} €
+  {%- endif -%}
+{%- endmacro %}
+
+{% if bien_introuvable %}
+  <div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle me-1"></i>
+    Bien introuvable : <code>{{ id_bien }}</code>.
+    <a href="{{ url_for('comptabilite.hub_comptabilite', onglet='par-bien') }}">Retour à la sélection</a>.
+  </div>
+{% elif not synthese or not synthese.bien %}
+  
+  <div class="card mb-3">
+    <div class="card-body">
+      <p class="text-muted small">
+        Sélectionnez un bien et une année pour afficher sa synthèse comptable détaillée
+        (revenus, charges, régularisations, documents, flux, solde).
+      </p>
+      <form method="get" action="{{ action_form_hub or url_for('comptabilite.hub_comptabilite') }}" class="row g-2 align-items-end">
+        <input type="hidden" name="onglet" value="par-bien">
+        <div class="col-md-6">
+          <label class="form-label small mb-1 fw-semibold">Bien (groupe par societe)</label>
+          <select name="id_bien" class="form-select form-select-sm" required>
+            <option value="">- Selectionner -</option>
+            {% for grp in groupes_biens %}
+              <optgroup label="{{ grp.nom_societe }}">
+                {% for b in grp.biens %}
+                  <option value="{{ b.id_bien }}">{{ b.id_bien }}{% if b.adresse %} - {{ b.adresse }}{% endif %}</option>
+                {% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1 fw-semibold">Annee</label>
+          <select name="annee" class="form-select form-select-sm">
+            {% for a in annees %}
+              <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-arrow-right me-1"></i>Voir la synthèse
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><strong>Acces rapide par bien</strong></div>
+    <div class="card-body p-2">
+      {% if groupes_biens %}
+        {% for grp in groupes_biens %}
+          <div class="mb-3">
+            <h6 class="small text-muted mb-1">{{ grp.nom_societe }}</h6>
+            <div class="row g-2">
+              {% for b in grp.biens %}
+                <div class="col-md-4">
+                  <a href="{{ url_for('comptabilite.hub_comptabilite', onglet='par-bien', id_bien=b.id_bien, annee=annee) }}"
+                     class="btn btn-outline-secondary w-100 text-start">
+                    <span class="d-block fw-semibold"><i class="bi bi-house-door me-1"></i>{{ b.id_bien }}</span>
+                    <span class="d-block small text-muted">{{ b.adresse or 'Adresse non renseignee' }}</span>
+                  </a>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="text-muted small p-2">Aucun bien actif.</div>
+      {% endif %}
+    </div>
+  </div>
+{% else %}
+
+  
+  <div class="card mb-3">
+    <div class="card-body py-2">
+      <form method="get" action="{{ action_form_hub or url_for('comptabilite.hub_comptabilite') }}" class="row g-2 align-items-end mb-2">
+        <input type="hidden" name="onglet" value="par-bien">
+        <input type="hidden" name="id_bien" value="{{ synthese.bien.id_bien }}">
+        <div class="col-md-9">
+          <h5 class="mb-1">
+            <i class="bi bi-house-door me-1"></i>
+            <a href="{{ url_for('biens_modifier', id_bien=synthese.bien.id_bien) }}" class="text-decoration-none">
+              {{ synthese.bien.id_bien }}
+            </a>
+            {% if synthese.bien.type_lot %}
+              <span class="badge bg-secondary ms-1">{{ synthese.bien.type_lot }}</span>
+            {% endif %}
+            {% if synthese.bien.surface_m2 %}
+              <span class="text-muted small ms-1">{{ '{:.0f}'.format(synthese.bien.surface_m2|float) }} m²</span>
+            {% endif %}
+          </h5>
+          <div class="small text-muted">
+            <div class="fw-semibold text-primary-emphasis">{{ synthese.bien.adresse or '-' }}</div>
+            {% if synthese.societe %}
+              <span class="fw-semibold text-info-emphasis"><i class="bi bi-buildings me-1"></i>Societe</span>
+              <a href="{{ url_for('comptabilite.hub_comptabilite', onglet='par-entite', id_societe=synthese.societe.id_societe, annee=synthese.annee) }}"
+                 class="text-decoration-none">
+                {{ synthese.societe.nom or synthese.societe.id_societe }}
+              </a>
+              {% if synthese.societe.forme_juridique %}
+                <span class="badge bg-light text-dark ms-1">{{ synthese.societe.forme_juridique }}</span>
+              {% endif %}
+            {% endif %}
+            {% if synthese.locataire %}
+              <span class="ms-3">
+                <span class="fw-semibold text-success"><i class="bi bi-person me-1"></i>Locataire</span>
+                <a href="{{ url_for('locataires_modifier', id_locataire=synthese.locataire.id_locataire) }}"
+                   class="text-decoration-none">
+                  {{ synthese.locataire.nom }}
+                </a>
+                {% if synthese.locataire.present %}
+                  <span class="badge bg-success ms-1">présent</span>
+                {% else %}
+                  <span class="badge bg-secondary ms-1">{{ synthese.locataire.statut or 'non actif' }}</span>
+                {% endif %}
+                {% if synthese.locataire.date_entree or synthese.locataire.date_sortie %}
+                  <span class="text-muted ms-1">
+                    {{ synthese.locataire.date_entree or '?' }} → {{ synthese.locataire.date_sortie or '?' }}
+                  </span>
+                {% endif %}
+              </span>
+            {% else %}
+              <span class="ms-3 text-muted"><i class="bi bi-person-x me-1"></i>Pas de locataire actif</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small mb-1 fw-semibold">Année</label>
+          <select name="annee" class="form-select form-select-sm" onchange="this.form.submit()">
+            {% for a in annees %}
+              <option value="{{ a }}" {% if a == synthese.annee %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  
+  {% if carte_interne %}<details class="fiche-section mb-2" id="vc05-bien-soldes"><summary>Soldes et totaux du bien</summary>{% endif %}
+<div class="row g-2 mb-3">
+    <div class="col-md-4">
+      <div class="card text-bg-success">
+        <div class="card-body py-2">
+          <div class="small text-uppercase">Encaissé sur les loyers facturés de {{ synthese.annee }}{% if synthese.F_solde.regularisations_recues_centimes %}{% if synthese.F_solde.frais_rembourses_centimes %},{% else %} et{% endif %} régularisations reçues{% endif %}{% if synthese.F_solde.frais_rembourses_centimes %} et frais avancés remboursés{% endif %}</div>
+          <div class="gl-montant-global fs-4 fw-bold">{{ fmt_eur(synthese.F_solde.total_entrant_centimes) }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card text-bg-danger">
+        <div class="card-body py-2">
+          <div class="small text-uppercase">Total sortant</div>
+          <div class="gl-montant-global fs-4 fw-bold">{{ fmt_eur(synthese.F_solde.total_sortant_centimes) }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      {% set s_solde = synthese.F_solde.solde_centimes %}
+      <div class="card {% if s_solde >= 0 %}text-bg-primary{% else %}text-bg-warning{% endif %}">
+        <div class="card-body py-2">
+          <div class="small text-uppercase">Solde du bien sur l'année</div>
+          <div class="gl-montant-global fs-4 fw-bold">{{ fmt_eur(s_solde) }}</div>
+        </div>
+      </div>
+    </div>
+  </div>{% if synthese.F_solde.regularisations_recues_centimes is defined %}
+  <p class="small text-muted mb-1" data-testid="comptabilite-regularisations-payees">Y compris les régularisations de charges payées en {{ synthese.annee }} : reçu {{ fmt_eur(synthese.F_solde.regularisations_recues_centimes) }}, rendu {{ fmt_eur(synthese.F_solde.regularisations_rendues_centimes) }}.</p>{% endif %}{% if synthese.F_solde.frais_rembourses_centimes %}
+  <p class="small text-muted mb-1" data-testid="comptabilite-frais-rembourses">Y compris les frais avancés remboursés par un locataire en {{ synthese.annee }} : {{ fmt_eur(synthese.F_solde.frais_rembourses_centimes) }}.</p>{% endif %}
+  <details class="gl-aide" data-testid="comptabilite-solde-aide"><summary title="Afficher l’explication"><i class="bi bi-info-circle" aria-hidden="true"></i><span class="gl-aide-resume">Solde : encaissé − dépenses</span></summary><div class="alert alert-info py-2 small mb-0">Solde = encaissé sur les loyers de {{ synthese.annee }}{% if synthese.F_solde.regularisations_recues_centimes is defined %} + régularisations de charges reçues{% endif %}{% if synthese.F_solde.frais_rembourses_centimes %} + frais avancés remboursés par un locataire{% endif %} − dépenses datées de {{ synthese.annee }}{% if synthese.F_solde.regularisations_recues_centimes is defined %} − régularisations de charges rendues{% endif %} (ni trésorerie ni résultat).</div></details>
+{% if carte_interne %}</details>{% endif %}
+
+  
+  <div class="card mb-3">
+    <div class="card-header bg-primary-subtle"><strong>Revenus locatifs</strong></div>
+    <div class="card-body p-2">
+      <div class="row g-2 mb-2">
+        <div class="col-md-6">
+          <div class="border rounded p-2">
+            <div class="small text-muted">Loyers HC</div>
+            <div>Attendus : <strong>{{ fmt_eur(synthese.A_revenus.loyers_attendus) }}</strong></div>
+            <div>Encaissé sur les loyers facturés de {{ synthese.annee }} : <strong>{{ fmt_eur(synthese.A_revenus.loyers_encaisses) }}</strong></div>
+            <div>Écart :
+              <span class="{% if synthese.A_revenus.ecart_loyer < 0 %}text-danger{% endif %}">
+                {{ fmt_eur(synthese.A_revenus.ecart_loyer) }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded p-2">
+            <div class="small text-muted">Provisions sur charges</div>
+            <div>Attendues : <strong>{{ fmt_eur(synthese.A_revenus.provisions_attendues) }}</strong></div>
+            <div>Encaissé sur les provisions facturées de {{ synthese.annee }} : <strong>{{ fmt_eur(synthese.A_revenus.provisions_encaissees) }}</strong></div>
+            <div>Écart :
+              <span class="{% if synthese.A_revenus.ecart_provisions < 0 %}text-danger{% endif %}">
+                {{ fmt_eur(synthese.A_revenus.ecart_provisions) }}
+              </span>
+            </div>
+          </div>
+        </div>{% if synthese.A_revenus.tva_attendue or synthese.A_revenus.tva_encaissee %}
+        <div class="col-12">
+          <div class="border rounded p-2" data-testid="comptabilite-tva-loyers">
+            <div class="small text-muted">TVA sur loyers</div>
+            <div>Attendue : <strong>{{ fmt_eur(synthese.A_revenus.tva_attendue) }}</strong></div>
+            <div>Encaissée sur les loyers facturés de {{ synthese.annee }} : <strong>{{ fmt_eur(synthese.A_revenus.tva_encaissee) }}</strong></div>
+            <div>Écart :
+              <span class="{% if synthese.A_revenus.ecart_tva < 0 %}text-danger{% endif %}">
+                {{ fmt_eur(synthese.A_revenus.ecart_tva) }}
+              </span>
+            </div>
+          </div>
+        </div>{% endif %}
+      </div>
+      {% if synthese.A_revenus.flux_lignes %}
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Mois</th>
+                <th>Type</th>
+                <th>Locataire</th>
+                <th class="text-end">Loyer HC</th>
+                <th class="text-end">Charges</th>{% if synthese.A_revenus.tva_attendue or synthese.A_revenus.tva_encaissee %}
+                <th class="text-end">TVA</th>{% endif %}
+                <th class="text-end">Total appelé</th>
+                <th class="text-end">Encaissé</th>
+                <th>Statut</th>
+                <th>Quittance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in synthese.A_revenus.flux_lignes %}
+                <tr>
+                  <td class="small">{{ f.mois_facturation }}</td>
+                  <td class="small">{{ f.type_document or '—' }}</td>
+                  <td class="small">
+                    {% if f.id_locataire %}
+                      <a href="{{ url_for('locataires_modifier', id_locataire=f.id_locataire) }}">{{ f.locataire_nom or f.id_locataire }}</a>
+                    {% else %}{{ f.locataire_nom or '—' }}{% endif %}
+                  </td>
+                  <td class="text-end">{{ fmt_eur(f.loyer_hc_appele) }}</td>
+                  <td class="text-end">{{ fmt_eur(f.charges_appelees) }}</td>{% if synthese.A_revenus.tva_attendue or synthese.A_revenus.tva_encaissee %}
+                  <td class="text-end">{{ fmt_eur(f.tva_attendue) }}</td>{% endif %}
+                  <td class="text-end">{{ fmt_eur(f.appel_du_mois) }}</td>
+                  <td class="text-end">{{ fmt_eur(f.total_encaisse_reel) }}</td>
+                  <td>
+                    {% if f.statut_paiement %}
+                      <span class="badge bg-secondary">{{ f|statut_affiche_flux }}</span>
+                    {% else %}—{% endif %}
+                  </td>
+                  <td class="small">{{ f|numero_affiche_flux or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-muted small p-2">Aucun flux financier pour ce bien sur {{ synthese.annee }}.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  
+  <div class="card mb-3">
+    <div class="card-header bg-danger-subtle"><strong>Charges par catégorie</strong></div>
+    <div class="card-body p-2">
+      {% if synthese.B_charges %}
+        <div class="table-responsive ui-table-scroll">
+          <table class="gl-montants-arrondis table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Code</th>
+                <th>Catégorie</th>
+                <th class="text-end">Total</th>
+                <th class="text-center">Nb lignes</th>
+                <th class="text-center">Récupérable</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for c in synthese.B_charges %}
+                {% set collapse_id = 'sectionB_collapse_' ~ loop.index %}
+                <tr>
+                  <td><code>{{ c.code_categorie }}</code></td>
+                  <td>
+                    <a class="text-decoration-none" data-bs-toggle="collapse"
+                       href="#{{ collapse_id }}" role="button"
+                       aria-expanded="false" aria-controls="{{ collapse_id }}"
+                       title="Afficher / masquer le détail">
+                      <i class="bi bi-chevron-right me-1"></i>{{ c.libelle }}
+                    </a>
+                  </td>
+                  <td class="text-end">{{ fmt_eur(c.total_centimes) }}</td>
+                  <td class="text-center">{{ c.nb_lignes }}</td>
+                  <td class="text-center">{% if c.recuperable %}<i class="bi bi-check2 text-success"></i>{% else %}—{% endif %}</td>
+                </tr>
+                
+                <tr class="collapse" id="{{ collapse_id }}">
+                  <td colspan="5" class="bg-light p-2">
+                    {% if c.lignes %}
+                      <table class="table table-sm table-borderless mb-0">
+                        <thead>
+                          <tr class="text-muted small">
+                            <th>Date</th>
+                            <th>Libellé</th>
+                            <th>Fournisseur</th>
+                            <th class="text-center">Récup.</th>
+                            <th class="text-end">Montant</th>
+                            <th>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {% for l in c.lignes %}
+                            <tr>
+                              <td class="small">{{ l.date_depense }}</td>
+                              <td class="small">{{ l.libelle or '—' }}</td>
+                              <td class="small">{{ l.fournisseur or '—' }}</td>
+                              <td class="text-center">{% if l.recuperable %}<i class="bi bi-check2 text-success"></i>{% else %}—{% endif %}</td>
+                              <td class="text-end">{{ fmt_eur(l.montant_centimes) }}</td>
+                              <td>
+                                {% if l.id_depense %}
+                                  <a href="{{ url_for('depenses.depense_modifier', id_depense=l.id_depense) }}"
+                                     class="btn btn-sm btn-link p-0" title="Ouvrir la fiche dépense">
+                                    <i class="bi bi-pencil-square"></i>
+                                  </a>
+                                {% endif %}
+                              </td>
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    {% else %}
+                      <div class="text-muted small">Aucune ligne détaillée.</div>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-muted small p-2">Aucune charge enregistrée pour ce bien sur {{ synthese.annee }}.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  
+  <div class="card mb-3 border-warning">
+    <div class="card-header bg-warning bg-opacity-25">
+      <strong><i class="bi bi-bookmark-star me-1"></i>Régularisations de charges</strong>
+      <span class="badge bg-secondary ms-2">{{ synthese.C_regularisations|length }}</span>
+    </div>
+    <div class="card-body p-2">
+      {% if synthese.C_regularisations %}
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Année</th>
+                <th>Locataire</th>
+                <th>Syndic</th>
+                <th>Gestionnaire</th>
+                <th class="text-end">Décompte syndic</th>
+                <th class="text-end">Charges appelées</th>
+                <th class="text-end">Charges réelles</th>
+                <th class="text-end">Écart</th>
+                <th>Statut</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in synthese.C_regularisations %}
+                <tr>
+                  <td>{{ r.annee }}</td>
+                  <td>
+                    {% if r.id_locataire %}
+                      <a href="{{ url_for('locataires_modifier', id_locataire=r.id_locataire) }}">{{ r.locataire_nom or r.id_locataire }}</a>
+                    {% else %}{{ r.locataire_nom or '—' }}{% endif %}
+                  </td>
+                  <td>
+                    {% if r.id_syndic %}
+                      <a href="{{ url_for('syndics.syndic_detail', id_syndic=r.id_syndic) }}">{{ r.syndic_nom or '—' }}</a>
+                    {% else %}{{ r.syndic_nom or '—' }}{% endif %}
+                  </td>
+                  <td>
+                    {% if r.id_gestionnaire %}
+                      <a href="{{ url_for('gestionnaires.gestionnaire_detail', id_gestionnaire=r.id_gestionnaire) }}">{{ r.gestionnaire_nom or '—' }}</a>
+                    {% else %}{{ r.gestionnaire_nom or '—' }}{% endif %}
+                  </td>
+                  <td class="text-end">{{ fmt_eur(r.total_decompte_syndic) }}</td>
+                  <td class="text-end">{{ fmt_eur(r.charges_appelees) }}</td>
+                  <td class="text-end">{{ fmt_eur(r.charges_reelles) }}</td>
+                  <td class="text-end">
+                    <span class="{% if r.ecart > 0 %}text-danger{% elif r.ecart < 0 %}text-success{% endif %}">
+                      {{ fmt_eur(r.ecart) }}
+                    </span>
+                  </td>
+                  <td><span class="badge bg-secondary">{{ r.statut_rapprochement }}</span></td>
+                  <td>
+                    <a href="{{ r.lien_rapprochement }}" class="btn btn-sm btn-outline-primary"
+                       title="Ouvrir le rapprochement">
+                      <i class="bi bi-link-45deg"></i> Ouvrir
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-muted small p-2">Aucune régularisation rattachée à ce bien sur {{ synthese.annee }}.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  
+  <div class="card mb-3">
+    <div class="card-header bg-info-subtle"><strong>Documents associés</strong>
+      <span class="badge bg-secondary ms-2">{{ synthese.D_documents|length }}</span>
+    </div>
+    <div class="card-body p-2">
+      {% if synthese.D_documents %}
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Type</th>
+                <th>Sous-type</th>
+                <th>Date</th>
+                <th>Libellé</th>
+                <th>Statut</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in synthese.D_documents %}
+                <tr>
+                  <td class="small">{{ d.type_document or '—' }}</td>
+                  <td class="small">{{ d.sous_type or '—' }}</td>
+                  <td class="small">{{ d.date_document or '—' }}</td>
+                  <td class="small">{{ d.libelle or '—' }}</td>
+                  <td>{% if d.statut %}<span class="badge bg-secondary">{{ d.statut }}</span>{% else %}—{% endif %}</td>
+                  <td>
+                    {% if d.id_document %}
+                      <a href="{{ url_for('documents.documents_modifier', id_document=d.id_document) }}"
+                         class="btn btn-sm btn-link p-0" title="Ouvrir la fiche document">
+                        <i class="bi bi-file-earmark-text"></i>
+                      </a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-muted small p-2">Aucun document associé à ce bien.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  
+  <div class="card mb-3">
+    <div class="card-header bg-secondary-subtle"><strong>Loyers &amp; paiements</strong></div>
+    <div class="card-body p-2">
+      
+      {% if synthese.E_flux.erreur_lecture %}
+      <div class="alert alert-warning small mb-0" data-testid="banq1-rapprochement-illisible">Rapprochement illisible : à vérifier.</div>
+      {% else %}
+      <div class="row g-2">
+        <div class="col-md-6">
+          <h6 class="small text-muted mb-1">
+            <i class="bi bi-link-45deg me-1"></i>Rapprochés
+            <span class="badge bg-success ms-1">{{ synthese.E_flux.rapproches|length }}</span>
+          </h6>
+          {% if synthese.E_flux.rapproches %}
+            <table class="table table-sm">
+              <thead class="table-light">
+                <tr>
+                  <th>Mois</th>
+                  <th>Locataire</th>
+                  <th class="text-end">Encaissé</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for f in synthese.E_flux.rapproches %}
+                  <tr>
+                    <td class="small">{{ f.mois_facturation }}</td>
+                    <td class="small">
+                      {% if f.id_locataire %}
+                        <a href="{{ url_for('locataires_modifier', id_locataire=f.id_locataire) }}">{{ f.locataire_nom or f.id_locataire }}</a>
+                      {% else %}{{ f.locataire_nom or '—' }}{% endif %}
+                    </td>
+                    <td class="text-end">{{ fmt_eur(f.total_encaisse_reel) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <div class="text-muted small">Aucun flux rapproché.</div>
+          {% endif %}
+        </div>
+        <div class="col-md-6">
+          <h6 class="small text-muted mb-1">
+            <i class="bi bi-exclamation-circle me-1"></i>Non rapprochés
+            <span class="badge bg-warning text-dark ms-1">{{ synthese.E_flux.non_rapproches|length }}</span>
+          </h6>
+          {% if synthese.E_flux.non_rapproches %}
+            <table class="table table-sm">
+              <thead class="table-light">
+                <tr>
+                  <th>Mois</th>
+                  <th>Locataire</th>
+                  <th class="text-end">Encaissé</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for f in synthese.E_flux.non_rapproches %}
+                  <tr>
+                    <td class="small">{{ f.mois_facturation }}</td>
+                    <td class="small">
+                      {% if f.id_locataire %}
+                        <a href="{{ url_for('locataires_modifier', id_locataire=f.id_locataire) }}">{{ f.locataire_nom or f.id_locataire }}</a>
+                      {% else %}{{ f.locataire_nom or '—' }}{% endif %}
+                    </td>
+                    <td class="text-end">{{ fmt_eur(f.total_encaisse_reel) }}</td>
+                    <td>
+                      {% if f.id_transaction %}
+                        <a href="{{ url_for('comptabilite.rapprochement_generique_vue',
+                                            type_origine='flux_loyer_attendu',
+                                            id_origine=f.id_transaction) }}"
+                           class="btn btn-sm btn-outline-primary"
+                           title="Rapprocher ce flux">
+                          <i class="bi bi-link-45deg"></i>
+                        </a>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <div class="text-muted small">Aucun flux à rapprocher.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  
+  {% if ecritures %}{% include '_ecritures_controle.html' %}{% endif %}
+
+{% endif %}

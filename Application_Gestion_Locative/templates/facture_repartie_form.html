@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block title %}Répartir une facture{% endblock %}
+{% block page_title %}Répartir une facture{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('depenses_liste') }}">Dépenses</a></li>
+<li class="breadcrumb-item"><a href="{{ url_for('factures_reparties.factures_liste') }}">Factures réparties</a></li>
+<li class="breadcrumb-item active">Nouvelle répartition</li>
+{% endblock %}
+{% block content %}
+
+<div class="row justify-content-center">
+<div class="col-lg-10">
+<form method="post" action="{{ url_for('factures_reparties.facture_nouvelle') }}" data-testid="facture-form" id="facture-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="id_facture" value="{{ s.id_facture }}">
+  <input type="hidden" name="remplace" value="{{ s.remplace }}">
+
+  {% if message %}
+  <p class="alert alert-{{ 'info' if statut == 'recalcul' else 'warning' }} py-2" role="alert" data-testid="facture-message" data-statut="{{ statut }}">{{ message }}</p>
+  {% endif %}
+  
+  {% if statut == 'refus' and doublons %}
+  <p class="small" data-testid="facture-doublon-liens">Déjà enregistrée : {% for i in doublons %}<a href="{{ url_for('depenses.depense_modifier', id_depense=i) }}" data-testid="facture-doublon-lien">{{ i }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if statut == 'numero' or s.sans_numero %}
+  <p class="form-check" data-testid="facture-sans-numero"><input class="form-check-input" type="checkbox" name="sans_numero" id="sans_numero" value="1" {% if s.sans_numero %}checked{% endif %}>
+    <label class="form-check-label" for="sans_numero">Pièce sans numéro (ticket, prélèvement)</label></p>
+  {% endif %}
+  
+  {% if statut == 'pertes' or s.pertes_ok %}
+  <p class="form-check" data-testid="facture-pertes"><input class="form-check-input" type="checkbox" name="pertes_ok" id="pertes_ok" value="{{ empreinte_pertes or s.pertes_ok }}" {% if statut != 'pertes' %}checked{% endif %}>
+    <label class="form-check-label" for="pertes_ok">Remplacer sans reprendre ces informations</label></p>
+  {% endif %}
+  {% if statut == 'doublon' %}
+  <p class="form-check" data-testid="facture-doublon"><input class="form-check-input" type="checkbox" name="doublon_ok" id="doublon_ok" value="1">
+    <label class="form-check-label" for="doublon_ok">{{ libelle_case_doublon or "Ce n'est pas la même dépense" }}{% if doublons %} ({{ doublons|join(', ') }}){% endif %}</label></p>
+  {% endif %}
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="d-flex flex-wrap align-items-end gap-3">
+      <div>
+        <label for="montant_total" class="form-label fw-semibold mb-0">Total de la facture (€)</label>
+        <input id="montant_total" name="montant_total" type="text" inputmode="decimal" class="form-control form-control-lg fw-bold" style="font-size:2rem;max-width:16rem" required value="{{ s.montant_total }}" data-testid="facture-total">
+      </div>
+      <div class="flex-grow-1 text-end"><span class="text-muted">Reste</span> <strong id="reste" class="fs-4" data-testid="facture-reste">—</strong></div>
+    </div>
+    <div class="d-flex mt-2" style="height:14px;border-radius:7px;overflow:hidden;background:#e9ecef" id="barre" data-testid="facture-barre" aria-hidden="true">
+      {% for l in s.lignes if l.montant_serveur %}{% set soc = l.ligne.partition('|')[0] %}<span style="flex:{{ l.montant_serveur }};background:{{ couleurs.get(soc, '#999') }}"></span>{% endfor %}
+    </div>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-3"><label class="form-label fw-semibold" for="date_facture">Date de la facture</label>
+        <input id="date_facture" name="date_facture" type="date" class="form-control" required value="{{ s.date_facture }}"></div>
+      <div class="col-md-3"><label class="form-label fw-semibold" for="date_paiement">Date de paiement</label>
+        <input id="date_paiement" name="date_paiement" type="date" class="form-control" required min="{{ plancher_date() }}" value="{{ s.date_paiement }}"></div>
+      <div class="col-md-6"><label class="form-label fw-semibold" for="categorie">Nature</label>
+        <select id="categorie" name="categorie" class="form-select" required>
+          <option value="">—</option>
+          {% for c in categories %}<option value="{{ c }}" {% if s.categorie == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-4"><label class="form-label fw-semibold" for="fournisseur">Fournisseur</label>
+        <input id="fournisseur" name="fournisseur" class="form-control" value="{{ s.fournisseur }}"></div>
+      <div class="col-md-4"><label class="form-label fw-semibold" for="reference">Référence</label>
+        <input id="reference" name="reference" class="form-control" value="{{ s.reference }}"></div>
+      <div class="col-md-4"><label class="form-label fw-semibold" for="libelle">Libellé</label>
+        <input id="libelle" name="libelle" class="form-control" value="{{ s.libelle }}"></div>
+      <div class="col-md-6"><label class="form-label fw-semibold" for="payeuse">Payé par</label>
+        <div class="input-group">
+          <select id="payeuse" name="payeuse" class="form-select" required>
+            <option value="">—</option>
+            {% for so in options_societes %}<option value="{{ so.id_societe }}" {% if s.payeuse == so.id_societe %}selected{% endif %}>{{ so.nom_societe }}</option>{% endfor %}
+            <option value="{{ choix_personne }}" {% if s.payeuse == choix_personne %}selected{% endif %}>Une personne (hors logiciel)</option>
+          </select>
+          <input name="payeur_libelle" class="form-control" placeholder="Qui ? (si personne)" value="{{ s.payeur_libelle }}" aria-label="Nom du payeur hors logiciel">
+        </div></div>
+      <div class="col-md-6"><label class="form-label fw-semibold" for="nommee">Facture au nom de</label>
+        <div class="input-group">
+          <select id="nommee" name="nommee" class="form-select">
+            <option value="">Le payeur</option>
+            {% for so in options_societes %}<option value="{{ so.id_societe }}" {% if s.nommee == so.id_societe %}selected{% endif %}>{{ so.nom_societe }}</option>{% endfor %}
+            <option value="{{ choix_personne }}" {% if s.nommee == choix_personne %}selected{% endif %}>Une personne (hors logiciel)</option>
+          </select>
+          <input name="nommee_libelle" class="form-control" placeholder="Qui ? (si personne)" value="{{ s.nommee_libelle }}" aria-label="Nom de la personne nommée">
+        </div></div>
+    </div>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+      <label for="cle" class="fw-semibold mb-0">Répartir par</label>
+      <select id="cle" name="cle" class="form-select" style="max-width:16rem" data-testid="facture-cle">
+        {% for code, libelle in cles %}<option value="{{ code }}" {% if s.cle == code %}selected{% endif %}>{{ libelle }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-2" data-testid="facture-lignes">
+      <thead class="table-light"><tr><th>Société · bien</th><th style="width:9rem">Valeur</th><th class="text-end" style="width:9rem">Montant</th><th class="text-center" style="width:6rem">Récup.</th><th style="width:8rem">dont TEOM</th></tr></thead>
+      <tbody>
+      {% for l in s.lignes %}
+        <tr data-testid="facture-ligne" data-n="{{ l.n }}">
+          <td>
+            <select name="ligne_{{ l.n }}" class="form-select form-select-sm" aria-label="Société et bien, ligne {{ l.n }}">
+              <option value="">—</option>
+              {% for o in options_lignes %}<option value="{{ o.valeur }}" {% if l.ligne == o.valeur %}selected{% endif %}>{{ o.libelle }}</option>{% endfor %}
+            </select>
+            {% if l.mention_pret %}<small class="d-block text-muted" data-testid="facture-mention-pret">{{ l.mention_pret }}</small>{% endif %}
+          </td>
+          <td><input name="valeur_{{ l.n }}" class="form-control form-control-sm" inputmode="decimal" value="{{ l.valeur }}" aria-label="Valeur, ligne {{ l.n }}"></td>
+          <td class="text-end">
+            <span class="montant-ligne">{% if l.montant_serveur %}{{ l.montant_serveur|montant_fr }}{% endif %}</span>
+            <input type="hidden" name="echo_{{ l.n }}" value="{% if l.montant_serveur %}{{ '%d.%02d'|format(l.montant_serveur // 100, l.montant_serveur % 100) }}{% else %}{{ l.echo }}{% endif %}">
+          </td>
+          <td class="text-center"><input type="checkbox" class="form-check-input" name="recuperable_{{ l.n }}" value="1" {% if l.recuperable %}checked{% endif %} aria-label="Récupérable, ligne {{ l.n }}"></td>
+          <td><input name="part_teom_{{ l.n }}" class="form-control form-control-sm" inputmode="decimal" value="{{ l.part_teom }}" aria-label="Dont TEOM, ligne {{ l.n }}"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <small class="text-muted d-block">Les lignes vides sont ignorées. Les tantièmes ne se comparent qu'au sein d'un même immeuble.</small>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="pret_commun" id="pret_commun" value="1" {% if s.pret_commun %}checked{% endif %}>
+        <label class="form-check-label" for="pret_commun">Prêt commun (co-emprunteurs)</label></div>
+        <input name="contrat_pret_commun" class="form-control form-control-sm mt-1" placeholder="Référence du contrat de prêt" value="{{ s.contrat_pret_commun }}" aria-label="Référence du contrat de prêt"></div>
+      <div class="col-md-6"><label class="form-label fw-semibold" for="id_document_principal">Pièce classée (facultative)</label>
+        <select id="id_document_principal" name="id_document_principal" class="form-select form-select-sm">
+          <option value="">— aucune —</option>
+          {% for piece in pieces_classees %}<option value="{{ piece.id_document }}" {% if s.id_document_principal == piece.id_document %}selected{% endif %}>{{ piece.libelle }}</option>{% endfor %}
+        </select></div>
+    </div>
+  </div></div>
+
+  <div class="d-flex flex-wrap align-items-center gap-3">
+    <button type="submit" class="btn btn-primary btn-lg" data-testid="facture-repartir">Répartir</button>
+    <small class="text-muted">Demandez une facture par entité quand c'est possible.</small>
+  </div>
+</form>
+</div>
+</div>
+<script>
+/* Aide seulement : affiche le reste à répartir quand la clé est « Montants saisis ». Le serveur décide. */
+(function () {
+  var f = document.getElementById('facture-form'); if (!f) return;
+  function nombre(t) { t = (t || '').replace(/\s| /g, '').replace(',', '.'); var n = parseFloat(t); return isNaN(n) ? 0 : n; }
+  function maj() {
+    var reste = document.getElementById('reste'); var cle = f.elements['cle'].value;
+    if (cle !== 'montants') { reste.textContent = '—'; return; }
+    var total = Math.round(nombre(f.elements['montant_total'].value) * 100), somme = 0;
+    for (var i = 1; i <= 6; i++) { somme += Math.round(nombre((f.elements['valeur_' + i] || {}).value) * 100); }
+    var r = total - somme;
+    reste.textContent = (r / 100).toFixed(2).replace('.', ',') + ' €';
+    reste.className = 'fs-4 ' + (r === 0 && total > 0 ? 'text-success' : 'text-danger');
+  }
+  f.addEventListener('input', maj); f.addEventListener('change', maj); maj();
+})();
+</script>
+{% endblock %}

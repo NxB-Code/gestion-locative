@@ -1,0 +1,4 @@
+    
+    <section class="pat-societes" aria-label="Choisir une société"><nav class="pat-societe-choix" aria-label="Filtrer les biens par société">
+      {% for societe in portefeuille.societes %}{% set choisie = portefeuille.selection and portefeuille.selection.id_societe == societe.id_societe %}<a href="{{ url_for('parametres.portefeuille_visuel') if choisie else url_for('parametres.portefeuille_visuel', id_societe=societe.id_societe) }}"{% if choisie %} aria-current="page" title="{{ societe.nom_societe }} — cliquer pour revenir à tous les biens"{% else %} title="{{ societe.nom_societe }}"{% endif %}>{{ societe.nom_societe.split(' (')[0] }} <span class="pat-societe-compte">{{ societe.biens|length }}</span>{% if choisie %} <i class="bi bi-x-lg" aria-hidden="true"></i>{% endif %}</a>{% endfor %}
+    </nav></section>

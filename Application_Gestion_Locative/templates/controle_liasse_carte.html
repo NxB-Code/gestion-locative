@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}Contrôle du relevé de liasse{% endblock %}
+{% block page_title %}Contrôle du relevé de liasse{% endblock %}
+{% block content %}
+
+<div data-testid="controle-liasse-carte">
+  <p class="fw-semibold" data-testid="controle-liasse-carte-phrase">{{ phrase }}</p>
+  <p><a class="btn btn-primary" href="{{ adresse }}" target="_top" data-testid="controle-liasse-carte-lien">{{ lien }}</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+[project]
+name = "gestion-locative"
+version = "0.1.0"
+description = "Application Flask/SQLite de gestion locative immobiliere multi-entites"
+requires-python = ">=3.14.3,<3.15"
+readme = "README_ENVIRONNEMENT.md"
+
+dependencies = [
+    "flask>=3.0",
+    "flask-wtf>=1.2",
+    "openpyxl>=3.1",
+    "requests>=2.32",
+    "pillow>=11.0",
+    "qrcode>=8.0",
+    "xhtml2pdf>=0.2.16",
+    "python-docx>=1.1",
+    "python-dateutil>=2.9",
+    "pdfplumber>=0.11.9",
+    "pypdfium2>=5.7.0",
+]
+
+# python-dotenv est volontairement EXCLU :
+# legifrance_api.py charge le .env manuellement sans cette bibliotheque.
+# Cf. legifrance_api.py ligne 87.
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Optimisation I/O (2026-06-12) : ne conserver que les tmp_path des tests en
+# echec, et un seul run au lieu de 3 (chaque run de suite genere ~2 000 bases
+# SQLite jetables dans %TEMP%\pytest-of-User).
+tmp_path_retention_count = 1
+tmp_path_retention_policy = "failed"

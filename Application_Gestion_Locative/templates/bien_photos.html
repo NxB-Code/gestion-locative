@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+{% block title %}Galerie — {{ bien['adresse_complete'] }}{% endblock %}
+{% block page_title %}Galerie photos — {{ bien['adresse_complete'] }}{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center gap-2 mb-4">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_retour_url or nav_url('biens.bien_historique', id_bien=bien['id_bien']) }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la fiche
+  </a>{% endif %}
+  <span class="text-muted ms-2">
+    <i class="bi bi-images me-1"></i>{{ photos|length }} photo(s)
+  </span>
+</div>
+
+
+<div class="mb-4 d-flex flex-wrap gap-2">
+  <a href="{{ nav_url('biens.bien_photos', nav_conserver_retour=True, id_bien=bien['id_bien']) }}"
+     class="btn btn-sm {% if not filtre_categorie %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill">
+    Toutes
+  </a>
+  {% for cat in categories %}
+  <a href="{{ nav_url('biens.bien_photos', nav_conserver_retour=True, id_bien=bien['id_bien'], categorie=cat) }}"
+     class="btn btn-sm {% if filtre_categorie == cat %}btn-primary{% else %}btn-outline-secondary{% endif %} rounded-pill">
+    {{ cat }}
+  </a>
+  {% endfor %}
+</div>
+
+{% if carte_interne %}<details class="fiche-section"><summary>Ajouter des photos</summary>{% endif %}
+
+<div class="card mb-4 shadow-sm">
+  <div class="card-header bg-success text-white d-flex align-items-center gap-2">
+    <i class="bi bi-camera me-1"></i><strong>Ajouter des photos</strong>
+  </div>
+  <div class="card-body">
+    {% set carte_cle = 'bien_photos:1:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (photo.id_photo if photo is defined else 'nouvelle') %}
+<form id="ajout-photos" method="post" action="{{ url_for('biens.bien_photos_upload', id_bien=bien['id_bien']) }}"
+          enctype="multipart/form-data" class="ux-formulaire" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Catégorie</label>
+          <select name="categorie" class="form-select">
+            {% for cat in categories %}
+            <option value="{{ cat }}" {% if (categorie_ajout or filtre_categorie) == cat %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Photo de présentation : celle qui s'affiche sur la carte et dans le dossier du bien ; s'il y en a plusieurs, la dernière ajoutée.</div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date de prise de vue</label>
+          <input type="date" name="date_prise" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Légende</label>
+          <input type="text" name="legende" class="form-control" placeholder="Description...">
+        </div>
+        <div class="col-12">
+          <input type="file" name="photos" class="form-control" multiple
+                 accept="{{ '.' ~ formats|join(',.') }}">
+          <div class="form-text">Formats acceptés : {{ formats_libelle }}. Plusieurs photos à la fois, {{ config['MAX_ENVOI_PHOTOS'] // 1048576 }} Mo en tout.</div>
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-upload me-1"></i>Ajouter
+          </button>
+        </div>
+      </div>
+    </form>
+<script>
+(function () {
+  // Le bouton est bloqué par l'envoi (page entière ou carte) : il le dit, et reprend son nom dès la réponse.
+  var formulaire = document.getElementById('ajout-photos');
+  var bouton = formulaire.querySelector('button[type="submit"]');
+  var normal = Array.from(bouton.childNodes), bloque = bouton.disabled;
+  function annoncer(enCours) {
+    if (enCours) bouton.replaceChildren('Ajout en cours…');
+    else bouton.replaceChildren.apply(bouton, normal);
+  }
+  new MutationObserver(function (changements) {
+    if (bouton.disabled !== bloque) { bloque = bouton.disabled; annoncer(bloque); }
+    var repondu = changements.some(function (c) {
+      return Array.from(c.addedNodes).some(function (n) { return n.matches && n.matches('[data-nav-message], [data-carte-message-serveur]'); });
+    });
+    if (repondu) annoncer(false);
+  }).observe(formulaire, {subtree: true, childList: true, attributes: true, attributeFilter: ['disabled']});
+})();
+</script>
+  </div>
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+
+{% if photos %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+  {% for photo in photos %}
+  <div class="col">
+    <div class="card h-100 shadow-sm">
+      <a href="{{ url_for('biens.bien_photo_afficher', id_photo=photo['id_photo']) }}" target="_blank">
+        <img src="{{ url_miniature(photo) }}"
+             class="card-img-top" alt="{{ photo['legende'] or photo['nom_fichier'] }}"
+             style="height:200px; object-fit:cover;"
+             onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\'d-flex align-items-center justify-content-center bg-light\' style=\'height:200px\'><i class=\'bi bi-image text-muted fs-1\'></i></div>'">
+      </a>
+      <div class="card-body p-2">
+        <span class="badge bg-secondary">{{ photo['categorie'] }}</span>
+        {% if photo['date_prise'] %}
+          <small class="text-muted ms-1">{{ photo['date_prise'] }}</small>
+        {% endif %}
+        {% if photo['legende'] %}
+          <p class="card-text small mt-1 mb-0 text-truncate" title="{{ photo['legende'] }}">{{ photo['legende'] }}</p>
+        {% endif %}
+      </div>
+      <div class="card-footer p-1 d-flex justify-content-between align-items-center">
+        
+        <button class="btn btn-sm btn-outline-secondary" type="button"
+                data-bs-toggle="collapse" data-bs-target="#edit-{{ photo['id_photo'] }}"
+                title="Modifier">
+          <i class="bi bi-pencil"></i>
+        </button>
+        {% set carte_cle = 'bien_photos:2:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (photo.id_photo if photo is defined else 'nouvelle') %}
+<form method="post"
+              action="{{ url_for('biens.bien_photo_supprimer', id_photo=photo['id_photo']) }}"
+              class="d-inline"
+              onsubmit="return confirm('Archiver cette photo ? Elle sera déplacée dans les archives et pourra être restaurée.');" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+          {% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger" title="Archiver">
+            <i class="bi bi-trash"></i>
+          </button>
+        </form>
+      </div>
+      
+      <div class="collapse" id="edit-{{ photo['id_photo'] }}">
+        <div class="card-body border-top pt-2 pb-2" style="font-size:.85rem;">
+          {% set carte_cle = 'bien_photos:3:' ~ ((request.view_args or {}).values()|join(':')) ~ ':' ~ (photo.id_photo if photo is defined else 'nouvelle') %}
+<form method="post" action="{{ url_for('biens.bien_photo_modifier', id_photo=photo['id_photo']) }}" data-nav-formulaire="{{ carte_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+            {% include '_navigation_champs.html' %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-1">
+              <input type="text" name="legende" class="form-control form-control-sm"
+                     value="{{ photo['legende'] }}" placeholder="Légende">
+            </div>
+            <div class="mb-1">
+              <select name="categorie" class="form-select form-select-sm">
+                {% for cat in categories %}
+                <option value="{{ cat }}" {% if cat == photo['categorie'] %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="mb-1">
+              <input type="date" name="date_prise" class="form-control form-control-sm"
+                     value="{{ photo['date_prise'] }}">
+            </div>
+            <button class="btn btn-sm btn-primary w-100">Enregistrer</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-images fs-1 d-block mb-2"></i>
+  Aucune photo{% if filtre_categorie %} dans la catégorie « {{ filtre_categorie }} »{% endif %}.
+</div>
+{% endif %}
+
+{% endblock %}

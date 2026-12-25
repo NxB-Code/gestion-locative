@@ -1,0 +1,674 @@
+{% extends 'base.html' %}
+{% block title %}Comptabilité — Points à vérifier avant clôture{% endblock %}
+{% block page_title %}Comptabilité — Points à vérifier avant clôture{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Points à vérifier avant clôture</li>
+{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+{% include '_vc05_impression.html' %}
+<style>
+  #alimentation-bancaire .alimentation-scroll {
+    max-height:calc(100vh - 20rem);
+    overflow-y:auto;
+    overflow-x:auto;
+    overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+  }
+  #alimentation-bancaire .alimentation-scroll thead th {
+    position:sticky;
+    top:0;
+    z-index:2;
+  }
+  @media (max-width: 991.98px) {
+    #alimentation-bancaire .alimentation-scroll {
+      max-height:none;
+    }
+  }
+</style>
+
+
+{%- macro plur(n, un, plusieurs) -%}
+  {{ n|int }} {{ un if (n|int) < 2 else plusieurs }}
+{%- endmacro %}
+
+{%- macro libelle_statut(statut) -%}
+  {% set labels = {
+    'pret': 'Prêt',
+    'a_verifier': 'À vérifier',
+    'a_arbitrer': 'À arbitrer',
+    'manquant': 'Manquant',
+    'hors_scope': 'Hors périmètre'
+  } %}
+  {{- labels.get(statut or 'a_verifier', 'À vérifier') -}}
+{%- endmacro %}
+
+{% macro badge_statut(statut) -%}
+  <span class="badge
+    {% if statut == 'pret' %}ui-status-green
+    {% elif statut == 'a_verifier' %}ui-status-yellow
+    {% elif statut == 'a_arbitrer' %}ui-status-red
+    {% elif statut == 'manquant' %}ui-status-red
+    {% elif statut == 'hors_scope' %}ui-status-gray
+    {% else %}ui-status-gray{% endif %}">
+    {{ libelle_statut(statut) }}
+  </span>
+{%- endmacro %}
+
+{% macro libelles_motifs(motifs) -%}
+  {% set labels = {
+    'sans_compte': 'Compte à renseigner',
+    'sans_exercice': 'Exercice à renseigner',
+    'compte_hors_entite': 'Compte d\'une autre société',
+    'compte_introuvable': 'Compte introuvable',
+    'compte_archive': 'Compte archivé',
+    'exercice_hors_entite': 'Exercice d\'une autre société',
+    'exercice_introuvable': 'Exercice introuvable',
+    'exercice_archive': 'Exercice archivé',
+    'date_hors_exercice': 'Date hors exercice',
+    'date_operation_non_iso': 'Date à vérifier'
+  } %}
+  {%- for motif in motifs -%}
+    {{ labels.get(motif, 'À vérifier') }}{% if not loop.last %}, {% endif %}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% set afficher_flux_cockpit = couverture_locatif_active|default(mode_suivi_ui_locatif, true) or couverture_bancaire_active|default(mode_suivi_ui_bancaire, true) %}
+{% set libelles_filtres = namespace(societe='') %}
+{% for s in societes %}
+  {% if s.id_societe == filtre_id_societe %}
+    {% set libelles_filtres.societe = s.nom_societe %}
+  {% endif %}
+{% endfor %}
+{% set ns_exercices_filtres = namespace(items=[]) %}
+{% if cockpit and cockpit.socle and cockpit.socle.exercices %}
+  {% for e in cockpit.socle.exercices %}
+    {% if not e.archive and e.date_debut <= filtre_annee ~ '-12-31' and e.date_fin >= filtre_annee ~ '-01-01' %}
+      {% set ns_exercices_filtres.items = ns_exercices_filtres.items + [e] %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+{% if carte_interne %}<details class="fiche-section mb-2" id="vc05-cockpit-aide"><summary>À propos de ces contrôles</summary>{% endif %}
+<div class="alert alert-info small d-flex align-items-start gap-2" role="alert">
+  <i class="bi bi-eye mt-1"></i>
+  <div>
+    <span class="usage-tier-badge usage-tier-advanced me-1">
+      <i class="bi bi-eye"></i>Consultation ponctuelle
+    </span>
+    <strong>Points à vérifier avant clôture.</strong>
+    À ouvrir pour relire ou classer les mouvements ; ce n'est pas un passage obligatoire chaque mois.
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <form method="get"
+          action="{{ url_for('comptabilite.cockpit_pre_comptabilite_hub') }}"
+          class="row g-2 align-items-end ui-filter-form"
+          onsubmit="this.action='{{ url_for('comptabilite.cockpit_pre_comptabilite', id_societe='__ID_SOC__') }}'.replace('__ID_SOC__', encodeURIComponent(this.id_societe.value)); return true;">
+      <div class="col-md-5">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Société</label>
+        {% if carte_interne and vc05_societe_fixe %}<input type="hidden" name="id_societe" value="{{ vc05_societe.id_societe }}"><span class="form-control-plaintext py-0">{{ vc05_societe.nom_societe or vc05_societe.id_societe }}</span>{% else %}<select name="id_societe" class="form-select form-select-sm" required>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>
+              {{ s.nom_societe }}
+            </option>
+          {% endfor %}
+        </select>{% endif %}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Année</label>
+        <select name="annee" class="form-select form-select-sm">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a == filtre_annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Exercice des mouvements bancaires</label>
+        <select name="id_exercice" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for e in ns_exercices_filtres.items %}
+            <option value="{{ e.id_exercice }}" {% if e.id_exercice == filtre_id_exercice %}selected{% endif %}>
+              {{ e.libelle or e.id_exercice }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-funnel me-1"></i>Filtrer
+        </button>
+        <a href="{{ nav_url('comptabilite.cockpit_pre_comptabilite_hub') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      </div>
+      {% if cockpit %}
+        <div class="col-12 col-md-auto ms-md-auto row-actions">
+          <a class="btn btn-outline-secondary btn-sm"
+             href="{{ nav_url('comptabilite.socle_comptes_exercices', id_societe=filtre_id_societe) }}">
+            <i class="bi bi-bank me-1"></i>Comptes et exercices
+          </a>
+          <a class="btn btn-outline-secondary btn-sm"
+             href="{{ nav_url('comptabilite.vue_entite', id_societe=filtre_id_societe, annee=filtre_annee) }}">
+            <i class="bi bi-eye me-1"></i>Détail
+          </a>
+        </div>
+      {% endif %}
+    </form>
+    <div class="ui-filter-summary" data-testid="compta-cockpit-filtres-actifs">
+      <span class="ui-filter-summary-label">Contexte</span>
+      {% if libelles_filtres.societe %}
+        <span class="ui-filter-pill">Société : {{ libelles_filtres.societe }}</span>
+      {% endif %}
+      <span class="ui-filter-pill">Année : {{ filtre_annee }}</span>
+      {% if filtre_id_exercice %}
+        <span class="ui-filter-pill">Exercice : {{ filtre_id_exercice }}</span>
+      {% elif cockpit and cockpit.exercice %}
+        <span class="ui-filter-pill">Exercice en cours : {{ cockpit.exercice.libelle or cockpit.exercice.id_exercice }}</span>
+      {% else %}
+        <span class="ui-filter-pill">Exercice : tous</span>
+      {% endif %}
+      {% if cockpit %}
+        <span class="ui-filter-pill">État : {{ libelle_statut(cockpit.statut_global) }}</span>
+      {% endif %}
+      <a href="{{ nav_url('comptabilite.cockpit_pre_comptabilite_hub') }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+        <i class="bi bi-x-lg me-1"></i>Réinitialiser
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if erreur_cockpit %}
+  <div class="alert alert-warning border">{{ erreur_cockpit }}</div>
+{% elif cockpit and cockpit.socle %}
+  {% set ns_socle = namespace(comptes_actifs=[], exercices_couvrant_annee=[]) %}
+  {% for c in cockpit.socle.comptes %}
+    {% if c.actif and not c.archive %}
+      {% set ns_socle.comptes_actifs = ns_socle.comptes_actifs + [c] %}
+    {% endif %}
+  {% endfor %}
+  {% for e in cockpit.socle.exercices %}
+    {% if not e.archive and e.date_debut <= cockpit.annee ~ '-12-31' and e.date_fin >= cockpit.annee ~ '-01-01' %}
+      {% set ns_socle.exercices_couvrant_annee = ns_socle.exercices_couvrant_annee + [e] %}
+    {% endif %}
+  {% endfor %}
+  {% set comptes_actifs = ns_socle.comptes_actifs %}
+  {% set exercices_disponibles = ns_socle.exercices_couvrant_annee %}
+  {% set socle_alimentation_incomplet = (comptes_actifs|length == 0) or (exercices_disponibles|length == 0) %}
+
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <div>
+        <strong>{{ cockpit.socle.societe.nom_societe }}</strong>
+        <span class="text-muted small ms-2">{{ cockpit.annee }}</span>
+        {% set _badge = mode_suivi_badge %}
+        {% set mode_suivi_badge_mode = _badge.mode %}
+        {% set mode_suivi_badge_label = _badge.label %}
+        {% set mode_suivi_badge_source = _badge.source %}
+        {% set mode_suivi_badge_title = _badge.title %}
+        {% set mode_suivi_badge_testid = 'cockpit-mode-suivi-badge' %}
+        {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center ms-2' %}
+        {% include '_mode_suivi_badge.html' %}
+        {% if couverture_bancaire_statut|default('couvert') in ('partiel', 'hors_perimetre') %}
+          <span class="small text-muted ms-2" data-testid="cockpit-couverture-bancaire-message">
+            {{ couverture_bancaire_message }}
+          </span>
+        {% endif %}
+      </div>
+      {{ badge_statut(cockpit.statut_global) }}
+    </div>
+    <div class="card-body py-2">
+      <div class="row g-2">
+        <div class="col-md-3">
+          <div class="border rounded p-2 h-100">
+            <div class="text-muted small text-uppercase">Comptes actifs</div>
+            <div class="fs-4 fw-bold">{{ comptes_actifs|length }} / {{ cockpit.socle.comptes|length }}</div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="border rounded p-2 h-100">
+            <div class="text-muted small text-uppercase">Exercice</div>
+            {% if cockpit.exercice %}
+              <div class="fw-bold">{{ cockpit.exercice.libelle or cockpit.exercice.id_exercice }}</div>
+              <div class="small text-muted">{{ cockpit.exercice.date_debut }} - {{ cockpit.exercice.date_fin }}</div>
+            {% else %}
+              <div class="fw-bold text-muted">Non couvert</div>
+              <div class="small text-muted">Aucun exercice pour l'année</div>
+            {% endif %}
+          </div>
+        </div>
+        {% if afficher_flux_cockpit %}
+        <div class="col-md-3">
+          <div class="border rounded p-2 h-100">
+            <div class="text-muted small text-uppercase">{% if mode_suivi_ui_bancaire %}Encaissements{% else %}Loyers encaissés{% endif %}</div>
+            <div class="fs-4 fw-bold">{{ cockpit.compteurs.flux.encaisses }}</div>
+            <div class="small text-muted">{{ cockpit.compteurs.flux.non_rapproches }} à vérifier</div>
+          </div>
+        </div>
+        {% endif %}
+        <div class="col-md-3">
+          <div class="border rounded p-2 h-100">
+            <div class="text-muted small text-uppercase">Justificatifs</div>
+            <div class="fs-4 fw-bold">{{ cockpit.compteurs.documents.total }}</div>
+            <div class="small text-muted">{{ cockpit.compteurs.documents.avec_montant }} avec montant</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6">
+      <div class="card h-100 ui-table-card">
+        <div class="card-header"><strong>Comptes et exercices</strong></div>
+        <div class="card-body p-0">
+          <div class="table-responsive ui-table-scroll" data-testid="compta-cockpit-comptes-table">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Compte</th>
+                  <th>Banque</th>
+                  <th>Journal</th>
+                  <th class="text-center">Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for c in cockpit.socle.comptes %}
+                  <tr>
+                    <td><strong>{{ c.libelle or c.id_compte }}</strong><div class="text-muted small">{{ c.id_compte }}</div></td>
+                    <td>{{ c.banque or '-' }}</td>
+                    <td>{{ c.journal or '-' }}</td>
+                    <td class="text-center">{% if c.actif %}{{ badge_statut('pret') }}{% else %}{{ badge_statut('a_verifier') }}{% endif %}</td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="4" class="text-muted small p-3">Aucun compte bancaire, actif ou archivé, pour cette société.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card h-100 ui-table-card">
+        <div class="card-header"><strong>Exercices</strong></div>
+        <div class="card-body p-0">
+          <div class="table-responsive ui-table-scroll" data-testid="compta-cockpit-exercices-table">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Libellé</th>
+                  <th>Période</th>
+                  <th>Régime</th>
+                  <th class="text-center">Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for e in cockpit.socle.exercices %}
+                  <tr class="{% if cockpit.exercice and e.id_exercice == cockpit.exercice.id_exercice %}table-primary{% endif %}">
+                    <td><strong>{{ e.libelle or e.id_exercice }}</strong><div class="text-muted small">{{ e.id_exercice }}</div></td>
+                    <td>{{ e.date_debut }} - {{ e.date_fin }}</td>
+                    <td>{{ e.regime_fiscal or '-' }}</td>
+                    <td class="text-center">
+                      {% if e.statut == 'ouvert' or e.statut == 'clos' %}{{ badge_statut('pret') }}{% elif e.statut == 'a_verifier' %}{{ badge_statut('a_arbitrer') }}{% else %}{{ badge_statut('a_verifier') }}{% endif %}
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="4" class="text-muted small p-3">Aucun exercice comptable pour cette société et cette année.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-5">
+      <div class="card h-100">
+        <div class="card-header"><strong>Actions prioritaires</strong></div>
+        <div class="list-group list-group-flush">
+          {% for a in cockpit.actions %}
+            {% if not (mode_suivi_ui_patrimonial and a.url_key == 'rapprochements') %}
+            {% set href = '' %}
+            {% if a.url_key == 'socle' %}
+              {% set href = url_for('comptabilite.socle_comptes_exercices', id_societe=filtre_id_societe) %}
+            {% elif a.url_key == 'rapprochements' %}
+              {% set href = url_for('comptabilite.rapprochements_liste', id_societe=filtre_id_societe, annee=filtre_annee) %}
+            {% elif a.url_key == 'alertes' %}
+              {% set href = url_for('comptabilite.alertes', id_societe=filtre_id_societe, annee=filtre_annee) %}
+            {% elif a.url_key == 'documents' %}
+              {% set href = url_for('documents_liste') %}
+            {% endif %}
+            <a class="list-group-item list-group-item-action {% if not href %}disabled{% endif %}" {% if href %}href="{{ href }}"{% endif %}>
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                  <div class="fw-semibold">
+                    {% if mode_suivi_ui_bancaire and a.url_key == 'rapprochements' %}Paiements à vérifier{% else %}{{ a.titre }}{% endif %}
+                  </div>
+                  <div class="small text-muted">
+                    {% if mode_suivi_ui_bancaire and a.url_key == 'rapprochements' %}{{ plur(cockpit.compteurs.flux.non_rapproches, 'encaissement reste', 'encaissements restent') }} à vérifier.{% else %}{{ a.detail }}{% endif %}
+                  </div>
+                </div>
+                {{ badge_statut(a.statut) }}
+              </div>
+            </a>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card h-100">
+        <div class="card-header"><strong>Synthèse</strong></div>
+        <div class="card-body p-2">
+          <div class="row g-2">
+            {% if afficher_flux_cockpit %}
+            <div class="col-md-6">
+              <div class="border rounded p-2">
+                <div class="small text-muted text-uppercase">{% if mode_suivi_ui_bancaire %}Encaissements bancaires{% else %}Loyers{% endif %}</div>
+                <div>{{ plur(cockpit.compteurs.flux.total, 'ligne facturée', 'lignes facturées') }} en {{ cockpit.annee }}, {{ cockpit.compteurs.flux.montant_encaisse_centimes|montant_fr }} encaissés à ce jour</div>
+                <div class="small">{{ plur(cockpit.compteurs.flux.rapproches, 'rapproché', 'rapprochés') }} / {{ cockpit.compteurs.flux.non_rapproches }} à traiter</div>
+              </div>
+            </div>
+            {% endif %}
+            <div class="col-md-6">
+              <div class="border rounded p-2">
+                <div class="small text-muted text-uppercase">Dépenses</div>
+                <div>{{ plur(cockpit.compteurs.depenses.total, 'ligne', 'lignes') }}, {{ cockpit.compteurs.depenses.montant_centimes|montant_fr }}</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="border rounded p-2">
+                <div class="small text-muted text-uppercase">Régularisations</div>
+                <div>{{ plur(cockpit.compteurs.regularisations.total, 'ligne', 'lignes') }}</div>
+                <div class="small">{{ cockpit.compteurs.regularisations.a_rapprocher }} à rapprocher</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="border rounded p-2">
+                <div class="small text-muted text-uppercase">Relevés bancaires</div>
+                <div>{{ plur(cockpit.compteurs.releve_bancaire.total, 'ligne', 'lignes') }}, {{ plur(cockpit.compteurs.releve_bancaire.non_rapproches, 'non rapprochée', 'non rapprochées') }}</div>
+                <div class="small text-muted">{{ cockpit.compteurs.releve_bancaire.note }}</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="border rounded p-2">
+                <div class="small text-muted text-uppercase">Alimentation bancaire</div>
+                <div>{{ plur(cockpit.compteurs.alimentation_bancaire.total_mouvements, 'mouvement', 'mouvements') }}, {{ plur(cockpit.compteurs.alimentation_bancaire.rattaches_compte_exercice, 'rattaché', 'rattachés') }}</div>
+                <div class="small">
+                  {{ cockpit.compteurs.alimentation_bancaire.sans_compte }} sans compte /
+                  {{ cockpit.compteurs.alimentation_bancaire.sans_exercice }} sans exercice /
+                  {{ plur(cockpit.compteurs.alimentation_bancaire.incoherences, 'incohérence', 'incohérences') }}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-2 small text-muted">
+            {% for note in cockpit.notes_controle %}
+              <div><i class="bi bi-info-circle me-1"></i>{{ note }}</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    {% if afficher_flux_cockpit %}
+    <div class="col-12">
+      <div class="card h-100 ui-table-card">
+        <div class="card-header">
+          <strong>Paiements à vérifier</strong>
+          <span class="badge ui-status-yellow ms-2">{{ cockpit.mouvements_prioritaires|length }}</span>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive ui-table-scroll" data-testid="compta-cockpit-mouvements-table">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Mois</th>
+                  {% if mode_suivi_ui_locatif %}
+                  <th>Locataire</th>
+                  {% endif %}
+                  <th>Bien</th>
+                  <th class="text-end">Encaissé</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in cockpit.mouvements_prioritaires %}
+                  <tr>
+                    <td>{{ m.mois_facturation }}</td>
+                    {% if mode_suivi_ui_locatif %}
+                    <td>{{ m.locataire or '-' }}</td>
+                    {% endif %}
+                    <td>{% if m.id_bien %}<a href="{{ nav_url('biens.biens_modifier', id_bien=m.id_bien) }}">{{ m.bien }}</a>{% else %}{{ m.bien or '-' }}{% endif %}</td>
+                    <td class="text-end ui-amount">{{ m.total_encaisse_reel|montant_fr }}</td>
+                    <td class="text-end">
+                      <div class="row-actions">
+                        <a class="btn btn-sm btn-outline-primary"
+                           href="{{ nav_url('comptabilite.rapprochement_generique_vue', type_origine='flux_loyer_attendu', id_origine=m.id_transaction) }}">
+                          <i class="bi bi-arrow-left-right"></i>
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="{{ 5 if mode_suivi_ui_locatif else 4 }}" class="text-muted small p-3">Aucun mouvement prioritaire à traiter pour cette société et cette année.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    <div class="col-12">
+      <div class="card h-100 ui-table-card" id="alimentation-bancaire">
+        {% set suggestions = cockpit.suggestions_regles or {} %}
+        <div class="card-header">
+          <strong>Alimentation bancaire</strong>
+          <span class="badge ui-status-yellow ms-2">{{ cockpit.mouvements_alimentation_a_verifier|length }}</span>
+          {% if suggestions.proposees %}
+            <span class="badge bg-info text-dark ms-1">{{ plur(suggestions.proposees, 'suggestion', 'suggestions') }}</span>
+          {% endif %}
+          {% if suggestions.a_arbitrer %}
+            <span class="badge ui-status-red ms-1">{{ plur(suggestions.a_arbitrer, 'arbitrage', 'arbitrages') }}</span>
+          {% endif %}
+        </div>
+        {% if socle_alimentation_incomplet %}
+          <div class="alert alert-warning border m-2 mb-0">
+            
+            {% if comptes_actifs|length == 0 and exercices_disponibles|length == 0 %}
+            Le rattachement bancaire est en attente : cette société n'a pas encore de compte bancaire actif ni d'exercice couvrant {{ cockpit.annee }}.
+            {% elif comptes_actifs|length == 0 %}
+            Le rattachement bancaire est en attente : cette société n'a pas encore de compte bancaire actif.
+            {% else %}
+            Le rattachement bancaire est en attente : cette société n'a pas encore d'exercice couvrant {{ cockpit.annee }}.
+            {% endif %}
+            <a href="{{ nav_url('comptabilite.socle_comptes_exercices', id_societe=filtre_id_societe) }}" class="alert-link">Ouvrir Comptes et exercices</a>.
+          </div>
+        {% endif %}
+        <div class="card-body p-0">
+          <div class="table-responsive ui-table-scroll alimentation-scroll" data-testid="compta-cockpit-alimentation-table">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Date</th>
+                  <th>Mouvement</th>
+                  <th class="text-end">Montant</th>
+                  <th>Rattachement</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in cockpit.mouvements_alimentation_a_verifier %}
+                  <tr>
+                    <td>{{ m.date_operation or '-' }}</td>
+                    <td>
+                      <code class="small">{{ m.id_ligne }}</code>
+                      <div>{{ m.libelle or '-' }}</div>
+                      <div class="small text-muted">{{ libelles_motifs(m.motifs) }}</div>
+                    </td>
+                    <td class="text-end ui-amount">{{ m.montant_centimes|montant_fr }}</td>
+                    <td>
+                      {% set suggestion = m.suggestion_regle %}
+                      {% if suggestion and suggestion.statut == 'proposee' %}
+                        <div class="border rounded bg-light p-1 mb-1">
+                          <div class="small">
+                            <span class="badge bg-info text-dark">Suggestion</span>
+                            {{ suggestion.compte_libelle }} / {{ suggestion.exercice_libelle }}
+                          </div>
+                          <form data-nav-formulaire="vc05-{{ url_for('comptabilite.cockpit_appliquer_suggestion_releve_bancaire', id_societe=filtre_id_societe, id_ligne=m.id_ligne) }}" method="post"
+                                action="{{ url_for('comptabilite.cockpit_appliquer_suggestion_releve_bancaire', id_societe=filtre_id_societe, id_ligne=m.id_ligne) }}" data-carte-formulaire="vc05-{{ url_for('comptabilite.cockpit_appliquer_suggestion_releve_bancaire', id_societe=filtre_id_societe, id_ligne=m.id_ligne) }}" data-carte-etat-saisie="propre"
+                                class="ux-formulaire mt-1"
+                                onsubmit='if (!confirm({{ ("Appliquer cette suggestion ?\n\nLe mouvement " ~ (("du " ~ (m.date_operation|date_quittance) ~ " ") if m.date_operation else "") ~ "(" ~ (m.montant_centimes|montant_fr) ~ ") sera rattaché au compte " ~ suggestion.compte_libelle ~ " et à l'exercice " ~ suggestion.exercice_libelle ~ ". Il sortira des mouvements à vérifier et sera classé selon la règle proposée.\n\nConfirmez seulement après avoir vérifié le libellé et le montant.")|tojson }})) { return false; } this.querySelector("[name=confirmation_metier]").value = "1"; return true;'>
+{% include '_navigation_champs.html' %}
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="annee" value="{{ filtre_annee }}">
+                            <input type="hidden" name="filtre_id_exercice" value="{{ filtre_id_exercice }}">
+                            <input type="hidden" name="id_regle" value="{{ suggestion.id_regle }}">
+                            <input type="hidden" name="confirmation_metier" value="">
+                            <button type="submit" class="btn btn-sm btn-primary">
+                              Appliquer
+                            </button>
+                          </form>
+                        </div>
+                      {% elif suggestion and suggestion.statut == 'a_arbitrer' %}
+                        <div class="alert alert-danger py-1 px-2 mb-1 small">
+                          À arbitrer :
+                          {% for conflit in suggestion.conflits %}
+                            {{ conflit.mot_cle }} -> {{ conflit.compte_libelle }}{% if not loop.last %} / {% endif %}
+                          {% endfor %}
+                        </div>
+                      {% elif suggestion and suggestion.statut == 'a_verifier' and suggestion.regle %}
+                        <div class="small text-muted mb-1">
+                          Suggestion non applicable : {{ suggestion.erreurs|join(', ') }}
+                        </div>
+                      {% endif %}
+                      {% if socle_alimentation_incomplet %}
+                        <div class="small text-muted">
+                          
+                          {% if comptes_actifs|length == 0 and exercices_disponibles|length == 0 %}
+                          Rattachement indisponible tant que la société n'a pas de compte bancaire actif ni d'exercice couvrant {{ cockpit.annee }}.
+                          {% elif comptes_actifs|length == 0 %}
+                          Rattachement indisponible tant que la société n'a pas de compte bancaire actif.
+                          {% else %}
+                          Rattachement indisponible tant que la société n'a pas d'exercice couvrant {{ cockpit.annee }}.
+                          {% endif %}
+                        </div>
+                        <a class="btn btn-sm btn-outline-secondary mt-1"
+                           href="{{ nav_url('comptabilite.socle_comptes_exercices', id_societe=filtre_id_societe) }}">
+                          Ouvrir Comptes et exercices
+                        </a>
+                      {% else %}
+                        <form data-nav-formulaire="vc05-{{ url_for('comptabilite.cockpit_rattacher_releve_bancaire', id_societe=filtre_id_societe, id_ligne=m.id_ligne) }}" method="post"
+                              action="{{ url_for('comptabilite.cockpit_rattacher_releve_bancaire', id_societe=filtre_id_societe, id_ligne=m.id_ligne) }}" data-carte-formulaire="vc05-{{ url_for('comptabilite.cockpit_rattacher_releve_bancaire', id_societe=filtre_id_societe, id_ligne=m.id_ligne) }}" data-carte-etat-saisie="propre"
+                              class="ux-formulaire d-flex flex-column gap-1">
+{% include '_navigation_champs.html' %}
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <input type="hidden" name="annee" value="{{ filtre_annee }}">
+                          <input type="hidden" name="filtre_id_exercice" value="{{ filtre_id_exercice }}">
+                          <select name="id_compte" class="form-select form-select-sm" required>
+                            <option value="">Compte</option>
+                            {% for c in comptes_actifs %}
+                              {% if not c.archive %}
+                                <option value="{{ c.id_compte }}" {% if c.id_compte == m.id_compte %}selected{% endif %}>
+                                  {{ c.libelle or c.id_compte }}
+                                </option>
+                              {% endif %}
+                            {% endfor %}
+                          </select>
+                          <select name="id_exercice_rattachement" class="form-select form-select-sm" required>
+                            <option value="">Exercice</option>
+                            {% for e in exercices_disponibles %}
+                              <option value="{{ e.id_exercice }}" {% if e.id_exercice == m.id_exercice or (not m.id_exercice and cockpit.exercice and e.id_exercice == cockpit.exercice.id_exercice) %}selected{% endif %}>
+                                {{ e.libelle or e.id_exercice }}
+                              </option>
+                            {% endfor %}
+                          </select>
+                          <div class="form-check small">
+                            <input class="form-check-input" type="checkbox" name="memoriser_regle" value="1" id="memoriser-regle-{{ m.id_ligne }}">
+                            <label class="form-check-label" for="memoriser-regle-{{ m.id_ligne }}">
+                              Mémoriser comme règle
+                            </label>
+                          </div>
+                          <input type="text"
+                                 name="mot_cle_regle"
+                                 class="form-control form-control-sm"
+                                 value="{{ m.libelle }}"
+                                 placeholder="Mot-clé du libellé">
+                          <div class="row-actions">
+                            {{ badge_statut(m.statut) }}
+                            <button type="submit" class="btn btn-sm btn-outline-primary">
+                              Rattacher
+                            </button>
+                          </div>
+                        </form>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="4" class="text-muted small p-3">Aucun mouvement bancaire à rattacher pour cette société et cette année.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-5 ms-auto">
+      <div class="card h-100 ui-table-card">
+        <div class="card-header">
+          <strong>Justificatifs sans mouvement</strong>
+          <span class="badge ui-status-gray ms-2">{{ cockpit.documents_sans_mouvement|length }}</span>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive ui-table-scroll" data-testid="compta-cockpit-justificatifs-table">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Date</th>
+                  <th>Document</th>
+                  <th class="text-end">Montant</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for d in cockpit.documents_sans_mouvement %}
+                  <tr>
+                    <td>{{ d.date_emission or '-' }}</td>
+                    <td><code class="small">{{ d.id_document }}</code><div>{{ d.libelle }}</div></td>
+                    <td class="text-end ui-amount">{{ d.montant_centimes|montant_fr }}</td>
+                    <td>{{ badge_statut('a_verifier') }}</td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="4" class="text-muted small p-3">Aucun justificatif avec montant n'attend de rapprochement.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+{% elif cockpit %}
+  <div class="alert alert-warning border">
+    Société introuvable ou archivée.
+  </div>
+{% else %}
+  <div class="alert alert-light border">Aucune société active.</div>
+{% endif %}
+
+{% endblock %}

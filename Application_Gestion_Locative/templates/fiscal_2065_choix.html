@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}Liasse de l'IS — choix de l'entité{% endblock %}
+{% block page_title %}Liasse de l'IS — choix de l'entité{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap no-print">
+  <h5 class="mb-0">Liasse de l'impôt sur les sociétés</h5>
+  <a href="{{ nav_url('fiscal.fiscal_hub') }}" class="btn btn-sm btn-outline-secondary" data-testid="liasse-is-choix-retour">
+    <i class="bi bi-arrow-left me-1"></i>Retour fiscalité
+  </a>
+</div>
+
+{% if entites %}
+<div class="card shadow-sm">
+  <div class="card-body">
+    <p class="text-muted small">Choisissez l'entité à l'IS dont vous voulez voir la liasse.</p>
+    <div class="d-flex flex-wrap gap-2" role="group" data-testid="liasse-is-choix">
+      {% for entite in entites %}
+        <a href="{{ nav_url('fiscal.fiscal_2065', id_societe=entite.id_societe, annee=annee) if annee else nav_url('fiscal.fiscal_2065', id_societe=entite.id_societe) }}"
+           class="btn btn-primary" data-testid="liasse-is-choix-entite">
+          <i class="bi bi-building me-1"></i>{{ entite.nom_societe or entite.id_societe }}
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card shadow-sm border-info" data-testid="liasse-is-choix-vide">
+  <div class="card-body">
+    <p class="mb-2">Aucune entité à l'impôt sur les sociétés.</p>
+    <a href="{{ nav_url('fiscal.fiscal_hub') }}" class="btn btn-outline-primary btn-sm" data-testid="liasse-is-choix-vide-lien">Retour à la fiscalité</a>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

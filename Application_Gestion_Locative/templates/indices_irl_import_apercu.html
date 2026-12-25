@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Aperçu des indices communs — seules les lignes cochées seront importées'} %}
+{% block title %}Import indices IRL — aperçu{% endblock %}
+{% block page_title %}Import des indices IRL — vérification avant enregistrement{% endblock %}
+{% block content %}
+
+
+
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  <a href="{{ nav_url('juridique.indices_irl') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Annuler et revenir aux indices
+  </a>
+  <span class="text-muted small ms-auto">
+    Fichier : <code>{{ nom_fichier }}</code>
+    {% if nb_ignorees %}— {{ nb_ignorees }} ligne(s) non interprétée(s) ignorée(s){% endif %}
+  </span>
+</div>
+
+<div class="alert alert-warning py-2 small">
+  <i class="bi bi-shield-check me-1"></i>
+  <strong>Rien n'est encore enregistré.</strong> Vérifiez les valeurs détectées,
+  décochez celles que vous ne voulez pas importer, puis cliquez sur
+  « Enregistrer les lignes cochées ». Les valeurs déjà présentes en base avec un
+  <strong>écart</strong> ne sont mises à jour que si vous les cochez explicitement.
+</div>
+
+<form data-nav-formulaire="indices-irl-confirmer" class="ux-formulaire" method="post" action="{{ url_for('juridique.indices_irl_import_confirmer') }}" data-carte-formulaire="indices_irl_import_apercu-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+{% include '_navigation_champs.html' %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card">
+    <div class="card-body p-0">
+      <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+        <thead class="table-light">
+          <tr>
+            <th width="40">
+              <input type="checkbox" id="selectAll" class="form-check-input" checked title="Tout cocher">
+            </th>
+            <th>Clé</th>
+            <th>Trimestre</th>
+            <th>Année</th>
+            <th>Valeur détectée</th>
+            <th>Valeur en base</th>
+            <th>Variation (%) proposée</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for a in apercu %}
+          <tr class="{% if a.statut == 'ecart' %}table-warning{% elif a.statut == 'identique' %}text-muted{% endif %}">
+            <td>
+              
+              <input type="checkbox" name="importer" value="{{ a.cle }}"
+                     class="form-check-input chk-item"
+                     {% if a.statut != 'identique' %}checked{% endif %}>
+              <input type="hidden" name="trimestre_{{ a.cle }}" value="{{ a.trimestre }}">
+              <input type="hidden" name="annee_{{ a.cle }}" value="{{ a.annee }}">
+              <input type="hidden" name="valeur_{{ a.cle }}" value="{{ a.valeur }}">
+              <input type="hidden" name="variation_{{ a.cle }}"
+                     value="{{ a.variation_proposee if a.variation_proposee is not none else '' }}">
+            </td>
+            <td><code>{{ a.cle }}</code></td>
+            <td>{{ a.trimestre }}</td>
+            <td>{{ a.annee }}</td>
+            <td><strong>{{ "%.2f"|format(a.valeur) }}</strong></td>
+            <td>
+              {% if a.valeur_actuelle is not none %}
+                {{ "%.2f"|format(a.valeur_actuelle) }}
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if a.variation_proposee is not none %}
+                <span class="badge {% if a.variation_proposee > 0 %}bg-success{% elif a.variation_proposee < 0 %}bg-danger{% else %}bg-secondary{% endif %}">
+                  {{ "%+.2f %%"|format(a.variation_proposee) }}
+                </span>
+              {% else %}
+                <span class="text-muted small">n-1 absent</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if a.statut == 'nouveau' %}
+                <span class="badge bg-primary">Nouveau</span>
+              {% elif a.statut == 'ecart' %}
+                <span class="badge bg-warning text-dark" title="Valeur différente de celle déjà en base">
+                  <i class="bi bi-exclamation-triangle me-1"></i>Écart
+                </span>
+              {% else %}
+                <span class="badge bg-light text-muted border">Déjà en base</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-3">Aucune valeur détectée.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer d-flex gap-2 align-items-center">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-save me-1"></i>Enregistrer les lignes cochées
+      </button>
+      <a href="{{ nav_url('juridique.indices_irl') }}" class="btn btn-outline-secondary">Annuler</a>
+    </div>
+  </div>
+</form>
+
+<script>
+document.getElementById('selectAll').addEventListener('change', function() {
+  document.querySelectorAll('.chk-item').forEach(cb => cb.checked = this.checked);
+});
+</script>
+{% endblock %}

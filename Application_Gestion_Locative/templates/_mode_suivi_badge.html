@@ -1,0 +1,18 @@
+{% set _mode = mode_suivi_badge_mode|default('suivi_complet', true) %}
+{% set _label = mode_suivi_badge_label|default(_mode, true) %}
+{% set _source = mode_suivi_badge_source|default('', true) %}
+{% set _title = mode_suivi_badge_title|default('', true) %}
+{% set _testid = mode_suivi_badge_testid|default('mode-suivi-badge', true) %}
+{% set _extra_class = mode_suivi_badge_extra_class|default('', true) %}
+{% set _classes = {
+  'suivi_complet': 'bg-primary-subtle text-primary-emphasis border-primary-subtle',
+  'suivi_locatif_limite': 'bg-info-subtle text-info-emphasis border-info-subtle',
+  'suivi_bancaire': 'bg-success-subtle text-success-emphasis border-success-subtle',
+  'suivi_patrimonial_veille': 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+} %}
+<span class="badge border {{ _classes.get(_mode, 'bg-light text-dark') }} {{ _extra_class }}"
+      data-mode-suivi="{{ _mode }}"
+      data-testid="{{ _testid }}"
+      {% if _title %}title="{{ _title }}"{% endif %}>
+  <i class="bi bi-sliders2 me-1"></i>{% if _source %}{{ _source }} : {% endif %}{{ _label }}
+</span>

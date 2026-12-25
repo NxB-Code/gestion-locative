@@ -1,0 +1,36 @@
+{% extends '_portefeuille_layout.html' %}
+{% block portefeuille_content %}
+
+    
+    <h1 class="visually-hidden">Patrimoine</h1>
+{% include '_portefeuille_societes.html' %}
+    {% if portefeuille.rattachements_a_verifier %}<p class="pat-warning">Certains biens ne figurent pas dans le portefeuille : vérifiez leur rattachement à une société active dans la <a href="{{ url_for('parametres.cartographie_patrimoine') }}">vue d’ensemble</a>.</p>{% endif %}
+    <section class="pat-portfolio" data-count="{{ portefeuille.biens|length }}" aria-label="Biens de la sélection">
+    {% for bien in portefeuille.biens %}
+      <article class="pat-property" data-bien="{{ bien.id_bien }}">
+        <div class="pat-photo">
+          {% if bien.photo %}<img src="{{ url_miniature(bien.photo) }}" alt="{{ bien.photo.legende or ('Photo du bien ' ~ bien.nom_bien) }}" loading="lazy"><a class="pat-photo-lien" href="{{ nav_url('biens.bien_photos', id_bien=bien.id_bien, categorie_ajout=portefeuille.categorie_presentation, **retour_params) }}">Changer la photo</a>
+          {% elif bien.illustration %}<img src="{{ url_for('static', filename='img/biens/' ~ bien.illustration) }}" alt="Illustration : {{ bien.type_lot|lower }}" loading="lazy"><span class="pat-illustration">Illustration</span><a class="pat-photo-lien" href="{{ nav_url('biens.bien_photos', id_bien=bien.id_bien, categorie_ajout=portefeuille.categorie_presentation, **retour_params) }}">Choisir la photo</a>
+          {% else %}<div class="pat-photo-absente"><span>Aucune photo disponible</span><a href="{{ nav_url('biens.bien_photos', id_bien=bien.id_bien, **retour_params) }}">Voir les photos du bien</a></div>{% endif %}
+        </div>
+        <div class="pat-property-body">
+          <div class="pat-property-head"><h2>{{ bien.nom_bien }}</h2><span class="pat-status{% if bien.statut_occupation == 'anomalie' %} pat-warn{% endif %}">{{ 'Loué' if bien.statut_occupation == 'occupe' else ('Occupation à vérifier' if bien.statut_occupation == 'anomalie' else ('Occupé par un membre de la famille' if bien.statut_occupation == 'famille' else 'Vacant')) }}</span></div>
+          <p class="pat-small pat-muted">{{ bien.type_lot or 'Type à renseigner' }}{% if bien.surface_m2 %} · {{ bien.surface_m2|string|replace('.', ',') }} m²{% endif %}</p>
+          <p class="pat-small pat-muted pat-adresse">{{ bien.adresse_complete or 'Adresse non renseignée' }}</p>
+          <p class="pat-proprietaire">Propriétaire · {{ bien.nom_societe }}</p>
+          <div class="pat-property-line">
+            {% if bien.locataires_actifs %}<div class="pat-locataires">{% for locataire in bien.locataires_actifs %}<a class="pat-tenant-link" href="{{ url_for('parametres.portefeuille_locataire', id_locataire=locataire.id_locataire, id_societe=portefeuille.selection.id_societe if portefeuille.selection else '') }}">{{ locataire.identite_complete }}</a>{% endfor %}</div>
+            {% else %}<span class="pat-small">Aucun locataire actif</span>{% endif %}
+            {% if bien.locataire_actif and bien.locataire_actif.loyer_cc_cents > 0 %}<span class="pat-money">{{ bien.locataire_actif.loyer_cc_cents|montant_fr }} <span class="pat-small pat-muted">/ mois CC</span></span>{% endif %}
+          </div>
+          {% if bien.locataires_actifs|length > 1 %}<p class="pat-small pat-muted pat-suivi">{{ bien.locataires_actifs|length }} dossiers actifs · loyers à consulter par dossier</p>
+          {% elif bien.locataire_actif and bien.locataire_actif.loyer_cc_cents <= 0 %}<p class="pat-small pat-muted pat-suivi">Montant du loyer à consulter dans le dossier</p>
+          {% else %}<p class="pat-small pat-muted pat-suivi">{{ 'Gestion déléguée' if bien.gestion_deleguee else 'Gestion directe' }}</p>{% endif %}
+          <a class="pat-ouvrir" href="{{ url_for('parametres.portefeuille_bien', id_bien=bien.id_bien, id_societe=portefeuille.selection.id_societe if portefeuille.selection else '') }}">Ouvrir le dossier <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+    {% else %}
+      <div class="pat-vide"><h2>{{ 'Aucun bien dans cette société' if portefeuille.selection else 'Votre patrimoine commence ici' }}</h2><p>{{ 'Les biens ajoutés à cette société apparaîtront ici.' if portefeuille.selection else 'Ajoutez une société puis ses biens pour retrouver leurs dossiers.' }}</p>{% if not portefeuille.societes %}<a href="{{ nav_url('societes.societes_ajouter') }}">Créer ma première société</a>{% else %}<a href="{{ nav_url('biens.biens_liste') }}">Accéder aux biens et aux sociétés</a>{% endif %}</div>
+    {% endfor %}
+    </section>
+{% endblock %}

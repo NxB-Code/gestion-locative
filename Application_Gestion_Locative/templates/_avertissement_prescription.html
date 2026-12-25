@@ -1,0 +1,7 @@
+
+{% if avertissements_prescription %}
+<div class="alert alert-warning no-print" data-testid="avertissement-prescription" style="max-width:210mm;margin:0 auto 1rem;">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  {% for phrase in avertissements_prescription %}<div>{{ phrase }}</div>{% endfor %}
+</div>
+{% endif %}

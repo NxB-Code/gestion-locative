@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import champ, case_identique with context %}
+{% block title %}{{ 'Modifier un appel en grille' if appel else 'Saisir un appel' }} — lot {{ lot.numero_lot }} — {{ copro.nom }}{% endblock %}
+{% block page_title %}{{ 'Modifier un appel de fonds' if appel else 'Saisir un appel de fonds' }} — lot {{ lot.numero_lot }}{% endblock %}
+{% block breadcrumb %}<nav aria-label="Retour" class="mb-3 small" data-testid="retour-controle"><a href="{{ retour }}" class="text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour au contrôle du lot</a></nav>{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% include 'copro/_documents.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+
+{% if notices %}
+  {% if notices.refus %}
+  <div class="alert alert-warning" role="alert" data-testid="document-refus">{{ notices.refus }}</div>
+  {% endif %}
+  {% if notices.existant %}
+  <div class="alert alert-info" role="status" data-testid="appel-existant">Ce document est déjà la pièce de l’appel n° {{ notices.existant.rang }} du {{ notices.existant.date_exigibilite|copro_date }}. <a href="{{ url_for('copro.voir_appel', id_appel=notices.existant.id_appel) }}" data-testid="lien-voir-controle">Voir le contrôle</a></div>
+  {% endif %}
+  {% for m in notices.messages %}
+  <div class="alert alert-info py-2" role="status" data-testid="document-message">{{ m }}</div>
+  {% endfor %}
+  {% if notices.indice_exercice %}
+  <div class="alert alert-light border py-2" role="status" data-testid="indice-exercice">Exercice qui contient la date de l’avis : du {{ notices.indice_exercice.date_debut|copro_date }} au {{ notices.indice_exercice.date_fin|copro_date }}. À vous de choisir l’exercice de l’appel.</div>
+  {% endif %}
+{% endif %}
+
+{% if hors_grille %}
+<div class="card shadow-sm mb-4" data-testid="grille-impossible">
+  <div class="card-body">
+    <p class="mb-2">Cet appel a des lignes que la grille ne sait pas montrer : modifiez-les ligne par ligne.</p>
+    <p class="small text-muted mb-3">Rien n’a été modifié ni supprimé.</p>
+    <a class="btn btn-sm btn-outline-secondary" data-testid="lien-ligne-a-ligne" href="{{ retour }}">Modifier ligne par ligne</a>
+  </div>
+</div>
+{% else %}
+
+{% if not appel %}
+<form method="get" action="{{ action }}" class="d-flex flex-wrap align-items-end gap-2 mb-3" data-testid="choix-exercice">
+  {% if depuis_document %}<input type="hidden" name="depuis_document" value="{{ depuis_document }}">{% endif %}
+  <div>
+    <label class="form-label small mb-1" for="grille-choix-exercice">Exercice</label>
+    <select class="form-select form-select-sm" id="grille-choix-exercice" name="exercice">
+      {% if choix_requis %}<option value="" selected>— Choisissez —</option>{% endif %}
+      {% for e in exercices %}<option value="{{ e.id_exercice }}"{% if e.id_exercice == id_exercice %} selected{% endif %}>{{ e.date_debut|copro_date }} → {{ e.date_fin|copro_date }}</option>{% endfor %}
+      <option value="hors"{% if hors %} selected{% endif %}>Hors budget</option>
+    </select>
+  </div>
+  <button class="btn btn-sm btn-outline-secondary" type="submit">Afficher cet exercice</button>
+  <span class="small text-muted">Choisissez l’exercice avant de saisir les montants : les lignes proposées en dépendent.</span>
+</form>
+{% endif %}
+
+{% if choix_requis %}
+<p class="mb-3" data-testid="choix-exercice-requis">Choisissez l’exercice de l’appel, ou « Hors budget » s’il ne relève d’aucun budget voté.</p>
+{% else %}
+<form method="post" action="{{ action }}" data-testid="form-appel-grille">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="id_exercice" value="{{ valeurs.get('id_exercice', id_exercice) }}">
+  {% if hors %}<input type="hidden" name="hors_budget" value="1">{% endif %}
+  <input type="hidden" name="nb_libres" value="{{ nb_libres }}">
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>L’appel du syndic</strong>{% if exo %} <span class="small text-muted">· exercice du {{ exo.date_debut|copro_date }} au {{ exo.date_fin|copro_date }}</span>{% else %} <span class="small text-muted">· hors budget</span>{% endif %}</div>
+    <div class="card-body">
+      <div class="row g-2">
+        {% for nom, libelle, genre in specs['appel'] if nom != 'id_exercice' %}
+          {{ champ('appel', nom, libelle, genre, valeurs.get(nom, ''), 'grille') }}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>Montants par clé de répartition</strong> <span class="small text-muted">· laissez vide une clé que l’appel ne contient pas ; saisissez 0 pour une clé appelée à zéro</span></div>
+    <div class="card-body">
+      <table class="table table-sm mb-0" data-testid="grille-cles">
+        <thead class="table-light"><tr><th>Ligne</th><th class="text-end" style="width:12rem">Montant (€)</th></tr></thead>
+        <tbody>
+          {% for c in cles %}
+          <tr><td><label for="grille-cle-{{ c.id_cle }}">{{ c.libelle }}</label></td>
+            <td><input class="form-control form-control-sm text-end" id="grille-cle-{{ c.id_cle }}" name="cle_{{ c.id_cle }}" type="text" inputmode="decimal" value="{{ valeurs.get('cle_' ~ c.id_cle, '') }}"><input type="hidden" name="cle_{{ c.id_cle }}_libelle" value="{{ valeurs.get('cle_' ~ c.id_cle ~ '_libelle', '') }}"></td></tr>
+          {% else %}
+          <tr><td colspan="2" class="text-muted">Cette copropriété n’a encore aucune clé de répartition : saisissez-les dans la base de calcul.</td></tr>
+          {% endfor %}
+          {% if avec_fonds %}
+          <tr><td><label for="grille-ft">Fonds de travaux</label></td>
+            <td><input class="form-control form-control-sm text-end" id="grille-ft" name="ft_montant" type="text" inputmode="decimal" value="{{ valeurs.get('ft_montant', '') }}"><input type="hidden" name="ft_libelle" value="{{ valeurs.get('ft_libelle', '') }}"></td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>Autres lignes</strong> <span class="small text-muted">· fonds de travaux, travaux, avance, frais, régularisation ou autre ; une ligne sans montant est ignorée</span></div>
+    <div class="card-body">
+      <div class="table-responsive">
+      <table class="table table-sm mb-0" data-testid="grille-libres">
+        <thead class="table-light"><tr><th>Nature</th><th>Clé</th><th>Travaux</th><th>Rang d’échéance</th><th>Exercice régularisé</th><th>Libellé</th><th class="text-end">Montant (€)</th></tr></thead>
+        <tbody>
+          {% for i in range(1, nb_libres + 1) %}
+          <tr>
+            {% for nom in ('nature', 'id_cle', 'id_travaux') %}
+            <td><select class="form-select form-select-sm" name="l{{ i }}_{{ nom }}" aria-label="{{ {'nature': 'Nature', 'id_cle': 'Clé', 'id_travaux': 'Travaux'}[nom] }} de la ligne {{ i }}">
+              {% for o in options[nom] %}<option value="{{ o[0] }}"{% if (valeurs.get('l' ~ i ~ '_' ~ nom, '')|string) == (o[0]|string) %} selected{% endif %}>{{ o[1] }}</option>{% endfor %}
+            </select></td>
+            {% endfor %}
+            <td><input class="form-control form-control-sm text-end" name="l{{ i }}_rang_echeance" type="text" inputmode="numeric" aria-label="Rang d’échéance de la ligne {{ i }}" value="{{ valeurs.get('l' ~ i ~ '_rang_echeance', '') }}"></td>
+            <td><select class="form-select form-select-sm" name="l{{ i }}_id_exercice_regularise" aria-label="Exercice régularisé de la ligne {{ i }}">
+              {% for o in options['id_exercice_regularise'] %}<option value="{{ o[0] }}"{% if (valeurs.get('l' ~ i ~ '_id_exercice_regularise', '')|string) == (o[0]|string) %} selected{% endif %}>{{ o[1] }}</option>{% endfor %}
+            </select></td>
+            <td><input class="form-control form-control-sm" name="l{{ i }}_libelle" type="text" aria-label="Libellé de la ligne {{ i }}" value="{{ valeurs.get('l' ~ i ~ '_libelle', '') }}"></td>
+            <td><input class="form-control form-control-sm text-end" name="l{{ i }}_montant" type="text" inputmode="decimal" aria-label="Montant de la ligne {{ i }}" value="{{ valeurs.get('l' ~ i ~ '_montant', '') }}"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  {% if total_info %}
+  <div class="form-check mb-3" data-testid="case-total-imprime">
+    {% set couple = total_info[0] ~ ':' ~ total_info[1] %}
+    <input class="form-check-input" type="checkbox" id="grille-total-confirme" name="total_confirme" value="{{ couple }}"{% if valeurs.get('total_confirme') == couple %} checked{% endif %}>
+    <label class="form-check-label" for="grille-total-confirme">La somme des lignes est {{ total_info[0]|montant_fr }} et le total imprimé sur l'avis est bien {{ total_info[1]|montant_fr }}</label>
+  </div>
+  {% elif valeurs.get('total_confirme') %}
+  
+  <input type="hidden" name="total_confirme" value="{{ valeurs.get('total_confirme') }}">
+  {% endif %}
+
+  {% if saisie_identique == 'appel' %}<div class="mb-3">{{ case_identique('grille') }}</div>{% endif %}
+
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <button class="btn btn-primary" type="submit">Enregistrer l’appel</button>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ retour }}">Annuler</a>
+    {% if appel %}<a class="btn btn-sm btn-outline-secondary" data-testid="lien-ligne-a-ligne" href="{{ retour }}">Modifier ligne par ligne</a>{% endif %}
+  </div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+{% block title %}Préparation fiscale{% endblock %}
+{% block page_title %}Préparation fiscale{% endblock %}
+{% block content %}
+{% set ui_status_classes = {'success': 'ui-status-green', 'warning': 'ui-status-yellow', 'danger': 'ui-status-red', 'secondary': 'ui-status-gray', 'info': 'ui-status-gray'} %}
+
+
+
+<div class="alert alert-info d-flex align-items-center gap-2 mb-3" role="alert" data-testid="fiscal-preparation-avertissement">
+  <i class="bi bi-info-circle-fill fs-5"></i>
+  <strong>Préparation à faire vérifier par un professionnel avant toute déclaration.</strong>
+</div>
+
+
+<div class="card mb-4 ui-filter-card no-print" data-ux-section="primary-daily-action">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-auto">
+        <label for="annee" class="form-label small mb-1">Année fiscale</label>
+        <select id="annee" name="annee" class="form-select form-select-sm"
+                onchange="this.form.submit()">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+          {% if annee not in annees %}
+            <option value="{{ annee }}" selected>{{ annee }}</option>
+          {% endif %}
+        </select>
+      </div>
+    </form>
+    <div class="ui-filter-summary" data-testid="fiscal-preparation-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      <span class="ui-filter-pill">Année fiscale <span class="ui-date ms-1">{{ annee }}</span></span>
+    </div>
+  </div>
+</div>
+
+
+{% if not dossiers %}
+  <div class="alert alert-warning">
+    Aucune société enregistrée. Ajoutez vos sociétés avant de préparer la fiscalité.
+  </div>
+{% endif %}
+
+
+{% if dossiers %}
+  <div class="border rounded bg-light p-3 mb-4" data-testid="fiscal-preparation-synthese">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <strong>Synthèse par société</strong>
+      <span class="badge ui-status-gray">{{ dossiers|length }} société{{ 's' if dossiers|length > 1 else '' }}</span>
+    </div>
+    <div class="row g-2">
+      {% for d in dossiers %}
+        {% set f = d.fiche %}
+        {% set etat = f.etat_libelle %}
+        <div class="col-12 col-md-6 col-xl-4">
+          <div class="h-100 border rounded bg-white p-2 position-relative d-flex justify-content-between align-items-start gap-2"
+               data-testid="fiscal-preparation-carte" data-etat="{{ f.etat }}">
+            <div>
+              <a class="fw-semibold stretched-link text-decoration-none" href="#{{ f.ancre }}"
+                 data-testid="fiscal-preparation-carte-lien">{{ d.societe.nom_societe or d.societe.id_societe }}</a>
+              <div class="d-flex flex-wrap gap-1 mt-2">
+                {% if f.nb_bloquants %}
+                  <a class="badge text-decoration-none bg-danger ui-status-red position-relative" style="z-index:2"
+                     href="#{{ f.ancre_points }}" data-testid="fiscal-preparation-pastille-bloquant">Bloquant : {{ f.nb_bloquants }}</a>
+                {% endif %}
+                {% if f.nb_a_verifier %}
+                  <a class="badge text-decoration-none text-dark bg-warning ui-status-yellow position-relative" style="z-index:2"
+                     href="#{{ f.ancre_points }}" data-testid="fiscal-preparation-pastille-a-verifier">À vérifier : {{ f.nb_a_verifier }}</a>
+                {% endif %}
+                {% if not f.nb_bloquants and not f.nb_a_verifier %}
+                  <span class="small text-muted">Rien à traiter</span>
+                {% endif %}
+              </div>
+            </div>
+            <span class="badge bg-{{ etat.couleur }} {{ ui_status_classes.get(etat.couleur, 'ui-status-gray') }} {% if f.etat == 'a_verifier' %}text-dark{% endif %}">
+              {{ etat.label }}
+            </span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+
+<div class="row g-4">
+  {% for d in dossiers %}
+    {% set f = d.fiche %}
+    {% set etat = f.etat_libelle %}
+    <div class="col-12 col-lg-6" id="{{ f.ancre }}" data-testid="fiscal-preparation-fiche" data-etat="{{ f.etat }}">
+      <div class="card h-100 shadow-sm border-{{ etat.couleur }}">
+        <div class="card-header d-flex justify-content-between align-items-center bg-{{ etat.couleur }} bg-opacity-10">
+          <div>
+            <i class="bi bi-building fs-5 text-{{ etat.couleur }}"></i>
+            <strong>{{ d.societe.nom_societe or d.societe.id_societe }}</strong>
+          </div>
+          <span class="badge bg-{{ etat.couleur }} {{ ui_status_classes.get(etat.couleur, 'ui-status-gray') }} {% if f.etat == 'a_verifier' %}text-dark{% endif %}">
+            {{ etat.label }}
+          </span>
+        </div>
+
+        <div class="card-body">
+          <div class="row small mb-3">
+            <div class="col-6">
+              <strong>Régime fiscal :</strong>
+              {{ d.regime or 'non renseigné' }}
+              {% if d.regime_source == 'historique' %}
+                <span class="text-muted">(ancien champ)</span>
+              {% endif %}
+            </div>
+            <div class="col-6">
+              <strong>SIREN :</strong>
+              {{ d.societe.siren or '—' }}
+            </div>
+          </div>
+
+          
+          <section id="{{ f.ancre_points }}" data-testid="fiscal-preparation-liste-actions">
+            <h3 class="h6 mb-2">Ce qui manque
+              {% if f.points %}<span class="text-muted fw-normal">({{ f.points|length }})</span>{% endif %}
+            </h3>
+            {% if f.points %}
+              <ul class="list-unstyled mb-3">
+                {% for point in f.points %}
+                  {% set couleur = 'danger' if point.statut == 'bloquant' else 'warning' %}
+                  <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom"
+                      data-testid="fiscal-preparation-point" data-code="{{ point.code }}" data-statut="{{ point.statut }}">
+                    <span class="badge bg-{{ couleur }} {{ ui_status_classes.get(couleur, 'ui-status-gray') }} {% if point.statut == 'a_verifier' %}text-dark{% endif %}">
+                      {{ 'Bloquant' if point.statut == 'bloquant' else 'À vérifier' }}
+                    </span>
+                    <span class="flex-grow-1">{{ point.phrase }}</span>
+                    {% if point.url %}
+                      <a class="btn btn-sm btn-outline-primary" href="{{ point.url }}"
+                         data-testid="fiscal-preparation-geste">{{ point.bouton }}</a>
+                    {% else %}
+                      <span class="small text-muted" data-testid="fiscal-preparation-a-faire">(à faire par vous : {{ point.a_faire }})</span>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <div class="text-success mb-3"><i class="bi bi-check-circle-fill me-1"></i>Rien à traiter pour cette société.</div>
+            {% endif %}
+          </section>
+
+          
+          {% set tem_sd = d.loyers_encaisses_sans_date %}
+          {% set tem_ac = d.loyers_encaisses_a_confirmer %}
+          {% if tem_sd.nb or tem_ac.nb %}
+            <div class="mb-3" data-testid="fiscal-preparation-temoins-encaissement">
+              {% if tem_sd.nb %}
+                <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-2" data-testid="fiscal-preparation-temoin-sans-date">
+                  <span class="flex-grow-1">{{ tem_sd.nb }} loyer{{ 's' if tem_sd.nb > 1 else '' }} compté{{ 's' if tem_sd.nb > 1 else '' }} au mois facturé, faute de date de paiement :
+                    <strong class="gl-montant-global">{{ tem_sd.montant|montant_fr }}</strong>{% if d.tva_encaissee %} TVA comprise{% endif %}</span>
+                  <a class="btn btn-sm btn-outline-primary" href="{{ url_for('comptabilite.rapprochements_liste', id_societe=d.societe.id_societe, annee=d.annee) }}">Dater les paiements</a>
+                </div>
+              {% endif %}
+              {% if tem_ac.nb %}
+                <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-2" data-testid="fiscal-preparation-temoin-a-confirmer">
+                  <span class="flex-grow-1">{{ tem_ac.nb }} loyer{{ 's' if tem_ac.nb > 1 else '' }} compté{{ 's' if tem_ac.nb > 1 else '' }} au mois facturé, faute de preuve de paiement :
+                    <strong class="gl-montant-global">{{ tem_ac.montant|montant_fr }}</strong>{% if d.tva_encaissee %} TVA comprise{% endif %}</span>
+                  <a class="btn btn-sm btn-outline-primary" href="{{ url_for('comptabilite.rapprochements_liste', id_societe=d.societe.id_societe, annee=d.annee) }}">Confirmer les dates</a>
+                </div>
+              {% endif %}
+            </div>
+          {% endif %}
+
+          
+          {% set tem_tva = d.loyers_sans_tva_calculee %}
+          {% if tem_tva.nb %}
+            <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="fiscal-preparation-sans-tva-calculee">
+              <span class="flex-grow-1">TVA non calculée sur {{ tem_tva.nb }} loyer{{ 's' if tem_tva.nb > 1 else '' }} encaissé{{ 's' if tem_tva.nb > 1 else '' }}
+                (<strong class="gl-montant-global">{{ tem_tva.montant|montant_fr }}</strong>) : si le locataire a payé de la TVA, elle est comptée ici dans les loyers.</span>
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('locatif.tva_echeance_geste', id_transaction=tem_tva.premier) }}">{{ 'Calculer la TVA du premier loyer' if tem_tva.nb > 1 else 'Calculer la TVA de ce loyer' }}</a>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('flux.flux_modifier', id_transaction=tem_tva.premier) }}">{{ 'Ouvrir le premier loyer' if tem_tva.nb > 1 else 'Ouvrir ce loyer' }}</a>
+            </div>
+          {% endif %}
+
+          
+          {% set tem_ttc = d.loyers_tva_comprise %}
+          {% if tem_ttc.nb %}
+            <div class="alert alert-info py-2 small d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="fiscal-preparation-tva-comprise">
+              <span class="flex-grow-1">{{ tem_ttc.nb }} loyer{{ 's encaissés sont saisis' if tem_ttc.nb > 1 else ' encaissé est saisi' }} « TVA comprise »
+                (<strong class="gl-montant-global">{{ tem_ttc.montant|montant_fr }}</strong>) : {{ 'leur' if tem_ttc.nb > 1 else 'sa' }} TVA est comptée ici dans les loyers.</span>
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('flux.flux_modifier', id_transaction=tem_ttc.premier) }}">{{ 'Ouvrir le premier loyer' if tem_ttc.nb > 1 else 'Ouvrir ce loyer' }}</a>
+            </div>
+          {% endif %}
+
+          
+          <div class="row small g-2">
+            <div class="col-6">
+              <div class="text-muted">Biens rattachés</div>
+              <div class="fw-bold">{{ d.nb_biens }}</div>
+            </div>
+            <div class="col-6">
+              <div class="text-muted">Associés actifs</div>
+              <div class="fw-bold">{{ d.nb_associes }}</div>
+            </div>
+            {% if d.exercice %}
+            <div class="col-12 text-muted" data-testid="fiscal-preparation-exercice">{{ d.exercice.libelle }}</div>
+            {% endif %}
+            <div class="col-6">
+              <div class="text-muted">Loyers encaissés {{ "de l'exercice" if d.exercice else d.annee }}</div>
+              <div class="gl-montant-global fw-bold ui-amount">{{ d.loyers_encaisses|montant_fr }}</div>
+              {% if d.tva_encaissee %}<div class="text-muted small" data-testid="fiscal-preparation-tva-encaissee">Hors TVA{% if tem_ttc.nb %}, sauf {{ tem_ttc.nb }} loyer{{ 's saisis' if tem_ttc.nb > 1 else ' saisi' }} « TVA comprise »{% endif %}. TVA encaissée en plus : {{ d.tva_encaissee|montant_fr }}</div>{% endif %}
+            </div>
+            <div class="col-6">
+              <div class="text-muted">Dépenses {{ "de l'exercice" if d.exercice else d.annee }}</div>
+              <div class="gl-montant-global fw-bold ui-amount">{{ d.depenses_total|montant_fr }}</div>
+              {% if d.mention_depenses %}<div class="text-muted small" data-testid="fiscal-preparation-mention-depenses">{{ d.mention_depenses }}</div>{% endif %}
+            </div>
+            {% if d.regime in ('LMNP-BIC', '2065-IS') %}
+              <div class="col-12">
+                <div class="text-muted">Amortissements {{ "de l'exercice" if d.exercice else d.annee }}</div>
+                <div class="gl-montant-global fw-bold ui-amount"{% if d.amortissements_a_renseigner %} data-etat="a_servir">à renseigner{% else %}>{{ d.amortissements|montant_fr }}{% endif %}</div>
+              </div>
+            {% endif %}
+          </div>
+
+          
+          <details class="border rounded p-2 mt-3" data-testid="fiscal-preparation-pieces">
+            <summary class="fw-semibold">Pièces et rapprochements</summary>
+            <ul class="small mb-0 mt-2">
+              {% for phrase in f.pieces %}
+                <li>{{ phrase }}</li>
+              {% else %}
+                <li class="text-muted">Rien à rapprocher pour l'instant.</li>
+              {% endfor %}
+              <li>Suivi de la société : {{ f.suivi_societe }}</li>
+              {% for item in f.suivi_biens %}
+                <li>{{ item.bien }} : {{ item.libelle }}</li>
+              {% endfor %}
+            </ul>
+          </details>
+        </div>
+
+        <div class="card-footer d-flex justify-content-between align-items-center bg-white">
+          <div class="small text-muted">
+            Formulaire :
+            {% if d.lien_formulaire %}
+              <span class="badge ui-status-gray">{{ d.lien_formulaire }}</span>
+            {% else %}—{% endif %}
+          </div>
+          <div class="row-actions">
+            <a href="{{ url_for('fiscal.fiscal_preparation_export',
+                                id_societe=d.societe.id_societe, annee=d.annee) }}"
+               class="btn btn-outline-{{ etat.couleur }} btn-sm">
+              <i class="bi bi-download me-1"></i> Export CSV
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+{% endblock %}

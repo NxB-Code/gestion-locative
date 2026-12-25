@@ -1,0 +1,570 @@
+{% extends 'base.html' %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Restitution DG — {{ loc['identite_complete'] }}{% endblock %}
+{% block page_title %}Restitution du dépôt de garantie{% endblock %}
+{% block content %}
+<style>
+  /* Lot V-C (AV-07/AV-14) : surlignage de la date limite légale, thémé
+     (ambre pâle en clair — valeur historique — et ambre sombre lisible). */
+  #date_limite_affiche { background:#fff8e1; }
+  [data-theme="dark"] #date_limite_affiche { background:#422006; }
+
+  /* Lot S-4 (suivi V-C) : couleur de #date_limite_affiche selon dépassement
+     du délai légal, posée en JS via classe (plus de style inline). Valeurs
+     historiques en clair (#dc3545/#198754) ; variantes plus claires en sombre
+     pour rester lisibles sur le fond ambre sombre (#422006). */
+  .dg-date-alerte { color:#dc3545; }
+  .dg-date-ok { color:#198754; }
+  [data-theme="dark"] .dg-date-alerte { color:#f1948a; }
+  [data-theme="dark"] .dg-date-ok { color:#7dd8a8; }
+</style>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    {% set vir = depot_ecran(loc['id_locataire']) %}
+    {% include '_depot_virements.html' %}
+
+    {% if loc['statut_locataire'] != 'Sorti' %}
+    <div class="alert alert-warning mb-3" role="alert" data-testid="sortie-non-enregistree">La sortie de ce locataire n'est pas encore enregistrée : la retenue proposée peut être fausse. <a href="{{ url_for('locataires.locataire_sortie', id_locataire=loc['id_locataire']) }}" class="alert-link">Enregistrez d'abord la sortie.</a></div>
+    {% else %}
+    <p class="mb-3"><a class="btn btn-outline-primary btn-sm" data-testid="lien-bilan-sortie" href="{{ url_for('locataires.locataire_sortie_bilan', id_locataire=loc['id_locataire']) }}">Bilan de sortie et solde</a></p>
+    {% endif %}
+
+    
+    {% from '_timeline_sortie.html' import timeline_sortie %}
+    {% if timeline %}
+    <div class="card mb-3 border-0" style="background:var(--gl-surface-2)">
+      <div class="card-body py-3">
+        {{ timeline_sortie(timeline) }}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if request.args.get('pdf_refuse') == '1' %}
+    <p class="mb-3" data-testid="dg-lien-apercu-projet"><a href="{{ url_for('locatif.dg_restitution_apercu', id_locataire=loc['id_locataire']) }}">Voir l'aperçu</a></p>
+    {% endif %}
+
+    
+    <div class="card mb-3 border-0 bg-light">
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="text-muted small">Locataire</div>
+            <div class="fw-bold">{{ loc['identite_complete'] }}</div>
+            {% if loc['email_contact'] %}
+            <div class="text-muted small">{{ loc['email_contact'] }}</div>
+            {% endif %}
+          </div>
+          <div class="col-md-6">
+            <div class="text-muted small">Bien loué</div>
+            <div class="fw-bold">{{ loc['adresse_complete'] or '—' }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-muted small">Entrée</div>
+            <div>{{ loc['date_entree_bail'] or '—' }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-muted small">{{ 'Date de sortie' if depart else 'Échéance du bail' }}</div>
+            <div>{{ depart or loc['date_expiration_bail'] or '—' }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="text-muted small">Dépôt de garantie initial</div>
+            <div class="fw-bold text-warning fs-5">{{ (loc['depot_garantie'] or 0)|montant_fr }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    {% if retenues_auto %}
+    <div class="alert alert-info d-flex align-items-start mb-3">
+      <i class="bi bi-robot me-2 fs-5 mt-1"></i>
+      <div>
+        <strong>Retenues calculées automatiquement</strong>
+        — vérifiez et ajustez si nécessaire.
+        {% if retenues_auto.avertissement_edl %}
+        <br><i class="bi bi-exclamation-circle text-warning me-1"></i>
+        <em class="small">{{ retenues_auto.avertissement_edl }}</em>
+        {% endif %}
+        <div class="mt-2">
+          {% set est_fallback = retenues_auto.source == 'fallback' %}
+          {% set lignes_dg = [] %}
+          {% set _ = lignes_dg.append("Loyers et charges dus : " ~ (retenues_auto.retenue_loyers|montant_fr)) %}
+          {% if est_fallback %}
+            {% set _ = lignes_dg.append((retenues_auto.nb_degradations_nouvelles or 0) ~ " dégradation(s) nouvelle(s) constatée(s) × 50,00 € forfaitaire = " ~ (retenues_auto.retenue_degradations|montant_fr)) %}
+          {% else %}
+            {% set _ = lignes_dg.append("Dégradations (calcul détaillé) : " ~ (retenues_auto.retenue_degradations|montant_fr)) %}
+          {% endif %}
+          {{ calc.badge_calcule('retenues-dg', libelle=(retenues_auto.source|libelle_source_retenue),
+                                 lignes=lignes_dg,
+                                 formule=("Nombre de dégradations constatées × 50 € forfaitaire, car aucun devis réel n'est disponible." if est_fallback
+                                          else "Calcul détaillé à partir des loyers et charges dus et de l'état des lieux de sortie."),
+                                 estimation=est_fallback) }}
+        </div>
+      </div>
+    </div>
+
+    
+    {% if retenues_auto.degradations_detail %}
+    <div class="card mb-3 border-warning">
+      <div class="card-header bg-warning bg-opacity-10">
+        <i class="bi bi-exclamation-triangle me-2"></i>
+        <strong>Dégradations constatées (EDL sortie vs entrée)</strong>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0" style="font-size:.85rem">
+          <thead>
+            <tr>
+              <th>Pièce</th>
+              <th>Élément</th>
+              <th>État sortie</th>
+              <th>État entrée</th>
+              <th>Nouvelle</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for d in retenues_auto.degradations_detail %}
+            <tr {% if d.nouvelle %}class="table-warning"{% endif %}>
+              <td>{{ d.nom_piece }}</td>
+              <td>{{ d.nom_element }}</td>
+              <td><span class="badge bg-danger">{{ d.etat_sortie }}</span></td>
+              <td><span class="badge {% if d.etat_entree in ['Bon', 'Bon état', 'Neuf'] %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ d.etat_entree }}</span></td>
+              <td>
+                {% if d.nouvelle %}
+                  <i class="bi bi-exclamation-circle text-danger"></i> Oui
+                {% else %}
+                  <span class="text-muted">Non (pré-existante)</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-shield-check me-2 text-warning"></i>
+        <strong>Calcul de la restitution</strong>
+      </div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('locatif.dg_restitution', id_locataire=loc.id_locataire) }}" id="formRestitutionDG" data-carte-formulaire="dg_restitution_form-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="jeton_restitution" value="{{ jeton_restitution }}">
+<input type="hidden" name="confirmation_restitution_dg" id="confirmationRestitutionDG" value="0">
+          {% if alerte_retenue_loyers %}
+          <div class="alert alert-warning mb-3" data-testid="alerte-retenue-loyers" style="white-space: pre-line">{{ alerte_retenue_loyers }}</div>
+          {% endif %}
+          <div class="row g-3">
+            
+            {% set detail_valeurs = valeurs_soumises if valeurs_soumises else prerempli %}
+            {% set detail_rempli = ((detail_valeurs.retenue_loyers or '')|string|trim
+                                    ~ (detail_valeurs.retenue_degradations or '')|string|trim
+                                    ~ (detail_valeurs.retenue_nettoyage or '')|string|trim
+                                    ~ (detail_valeurs.retenue_autres or '')|string|trim) != '' %}
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Dépôt de garantie initial <span class="text-danger">*</span></label>
+              <div class="input-group">
+                <input type="number" name="montant_dg" class="form-control" step="0.01" min="0"
+                       value="{% if valeurs_soumises %}{{ valeurs_soumises.montant_dg }}{% else %}{{ "%.2f"|format((retenues_auto.dg_initial if retenues_auto else (loc['depot_garantie'] or 0))|cents_to_euros) }}{% endif %}"
+                       id="montantDG" required>
+                <span class="input-group-text">&euro;</span>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Déductions (retenues) <span class="text-muted small">loyers, dégradations…</span></label>
+              <div class="input-group">
+                <input type="number" name="deductions" class="form-control" step="0.01" min="0"
+                       value="{% if valeurs_soumises %}{{ valeurs_soumises.deductions }}{% else %}{{ prerempli.deductions }}{% endif %}"
+                       data-total-initial="{% if valeurs_soumises %}{{ valeurs_soumises.deductions }}{% else %}{{ prerempli.deductions }}{% endif %}"
+                       id="deductions" oninput="calcRestitution()"{% if detail_rempli %} readonly{% endif %}>
+                <span class="input-group-text">&euro;</span>
+              </div>
+            </div>
+            
+            {% if loyer_garde %}<div class="col-12"><details class="gl-aide mb-0" data-testid="loyer-garde"{% if loyer_garde.ouverte %} open{% endif %}><summary title="Afficher l’explication"><i class="bi bi-info-circle" aria-hidden="true"></i><span class="gl-aide-resume">Vous gardez un loyer impayé ?</span></summary><div class="alert alert-info py-2 small mb-0">{{ loyer_garde.texte }} Écrivez le mois dans le motif.</div></details></div>{% endif %}
+            <div class="col-6 col-md-3">
+              <label class="form-label small">Loyers et charges dus (€)</label>
+              <input type="number" name="retenue_loyers" id="retenue_loyers" class="form-control form-control-sm" aria-describedby="aide_retenue_loyers"
+                     step="0.01" min="0" value="{{ detail_valeurs.retenue_loyers }}" oninput="calcRestitution()">
+              <div class="form-text" id="aide_retenue_loyers">Mettez aussi ici le complément de la régularisation de l'année du départ faite dans ce logiciel, ou la provision gardée en attendant les comptes de la copropriété (logement en copropriété seulement, 20 % du dépôt au plus) : dites-le dans le motif, sur la page du dépôt. Une régularisation faite ailleurs, ou d'une autre année, va dans « Autres retenues ».</div>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small">Dégradations (€)</label>
+              <input type="number" name="retenue_degradations" id="retenue_degradations" class="form-control form-control-sm"
+                     step="0.01" min="0" value="{{ detail_valeurs.retenue_degradations }}" oninput="calcRestitution(); calcDateLimite()">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small">Nettoyage (€)</label>
+              <input type="number" name="retenue_nettoyage" id="retenue_nettoyage" class="form-control form-control-sm"
+                     step="0.01" min="0" value="{{ detail_valeurs.retenue_nettoyage }}" oninput="calcRestitution(); calcDateLimite()">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small">Autres retenues (€)</label>
+              <input type="number" name="retenue_autres" id="retenue_autres" class="form-control form-control-sm"
+                     step="0.01" min="0" value="{{ detail_valeurs.retenue_autres }}" oninput="calcRestitution()">
+            </div>
+            {% if question_regul %}
+            <div class="col-12">
+            <div class="alert alert-warning py-2 small mb-2" data-testid="question-regularisation">
+              {{ question_regul }}
+              <div class="form-check mt-1">
+                <input class="form-check-input" type="checkbox" name="autre_somme" value="1" id="autre_somme">
+                <label class="form-check-label" for="autre_somme">Ces « Autres retenues » sont une autre somme.</label>
+              </div>
+            </div>
+            </div>
+            {% endif %}
+            <div class="col-12">
+              <label class="form-label fw-semibold">Motif des déductions</label>
+              <textarea name="motif_deductions" id="motif_deductions" class="form-control" rows="2" aria-describedby="provision_dite" oninput="direProvision()"
+                        placeholder="Ex : Travaux de remise en état, loyers et charges dus de X mois…">{{ valeurs_soumises.motif_deductions if valeurs_soumises else motif_prerempli }}</textarea>
+              <div class="form-text" id="provision_dite" data-testid="provision-dite" role="status" data-vue="{{ provision_vue|tojson|forceescape }}"></div>
+            </div>
+
+            
+            {% if retenues_auto and retenues_auto.source == 'fallback'
+                  and (retenues_auto.nb_degradations_nouvelles or 0) > 0 %}
+            <div class="col-12" id="blocConfirmationForfait"
+                 data-forfait-euros="{{ "%.2f"|format(retenues_auto.retenue_degradations|cents_to_euros) }}">
+              <div class="alert alert-warning d-flex align-items-start mb-0">
+                <i class="bi bi-exclamation-triangle me-2 fs-5 mt-1"></i>
+                <div class="form-check">
+                  <input type="checkbox" class="form-check-input" id="confirmationForfait"
+                         name="confirmation_forfait_dg" value="1">
+                  <label class="form-check-label" for="confirmationForfait">
+                    Je confirme que ce montant de retenue pour dégradations
+                    (forfait de 50 €/dégradation, <strong>non basé sur un devis réel</strong>)
+                    est correct et peut figurer sur le décompte envoyé au locataire.
+                  </label>
+                  <div class="text-muted small mt-1">
+                    Si vous ajustez le montant des déductions selon un devis, cette
+                    confirmation n'est plus nécessaire.
+                  </div>
+                </div>
+              </div>
+            </div>
+            {% endif %}
+
+            
+            <div class="col-12">
+              <div class="p-3 rounded border border-2" id="resultBlock"
+                   style="background:var(--gl-surface-2); border-color:#1a2035!important;">
+                <div class="row text-center">
+                  <div class="col-4">
+                    <div class="text-muted small">DG initial</div>
+                    <div class="fw-bold" id="rDG">0.00 &euro;</div>
+                  </div>
+                  <div class="col-4">
+                    <div class="text-muted small">Déductions</div>
+                    <div class="fw-bold text-danger" id="rDed">0.00 &euro;</div>
+                  </div>
+                  <div class="col-4">
+                    <div class="text-muted small">À restituer</div>
+                    <div class="fw-bold fs-5 text-success" id="rRest">0.00 &euro;</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Date de remise des clés
+                <i class="bi bi-info-circle text-muted" style="font-size:.85rem;"
+                   data-bs-toggle="tooltip"
+                   title="{{ 'Jour où les clés vous ont été rendues.' if hors_article_22 else 'Point de départ du délai légal de restitution (Art. 22 loi 89-462).' }}"></i>
+              </label>
+              <input type="date" name="date_remise_cles" id="date_remise_cles" class="form-control"
+                     value="{% if valeurs_soumises %}{{ valeurs_soumises.date_remise_cles }}{% else %}{{ prerempli.date_remise_cles }}{% endif %}"
+                     onchange="calcDateLimite()">
+            </div>
+            <div class="col-md-4 d-flex align-items-end pb-2">
+              <div class="form-check">
+                <input type="checkbox" name="presence_degradations" id="presence_degradations"
+                       class="form-check-input" onchange="calcDateLimite()"
+                       {% if (valeurs_soumises if valeurs_soumises else prerempli).presence_degradations %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="presence_degradations">
+                  Dégradations constatées
+                  {% if not hors_article_22 %}<div class="text-muted small fw-normal">Délai &rarr; 2 mois (sinon 1 mois). Une somme en « Dégradations » ou « Nettoyage » suffit.</div>{% endif %}
+                </label>
+              </div>
+            </div>
+            {% if hors_article_22 %}<div class="col-12 form-text mt-0" data-testid="hors-article-22">{{ mention_hors_loi_89(hors_article_22) }}.{% if hors_article_22 == 'lot loué sans logement' %} Loué avec un logement du même bailleur ? Écrivez le même nom de locataire sur les deux fiches.{% endif %}</div>{% endif %}
+            <div class="col-md-3" id="bloc_date_limite" style="display:none"{% if hors_article_22 %} data-sans-delai="1"{% endif %}>
+              <label class="form-label fw-semibold">Date limite légale</label>
+              <div class="form-control fw-semibold" id="date_limite_affiche"></div>
+              <div id="alerte_limite" class="form-text text-danger d-none">
+                <i class="bi bi-exclamation-octagon me-1"></i>Délai dépassé !
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Date de restitution</label>
+              <input type="date" name="date_restitution" id="date_restitution" class="form-control"
+                     value="{% if valeurs_soumises %}{{ valeurs_soumises.date_restitution }}{% else %}{{ prerempli.date_restitution or today_iso }}{% endif %}"
+                     onchange="calcDateLimite()">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Statut</label>
+              {% set statut_soumis = valeurs_soumises.statut if valeurs_soumises else (prerempli.statut or '') %}
+              <select name="statut" id="statutRestitution" class="form-select">
+                <option value="En cours" {% if statut_soumis == 'En cours' %}selected{% endif %}>En cours</option>
+                <option value="Restitué" {% if statut_soumis == 'Restitué' %}selected{% endif %}>Restitué</option>
+                <option value="Litige" {% if statut_soumis == 'Litige' %}selected{% endif %}>En litige</option>
+              </select>{% include '_depot_case_mal_notee.html' %}
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Notes internes</label>
+              <textarea name="notes" class="form-control" rows="2"
+                        placeholder="Observations, état des lieux de sortie…">{% if valeurs_soumises %}{{ valeurs_soumises.notes }}{% else %}{{ prerempli.notes }}{% endif %}</textarea>
+            </div>
+          </div>
+
+          <div class="ux-form-actions d-flex gap-2 mt-4">
+            <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-warning" id="btnEnregistrerDG">
+              <i class="bi bi-shield-check me-1"></i>Enregistrer la restitution
+            </button>
+            <a href="{{ nav_url('dg_restitution_apercu', id_locataire=loc['id_locataire']) }}"
+               class="btn btn-outline-primary" target="_blank">
+              <i class="bi bi-printer me-1"></i>Aperçu document
+            </a>
+            <a href="{{ nav_url('dg_lettre_restitution', id_locataire=loc['id_locataire']) }}"
+               class="btn btn-outline-dark" target="_blank">
+              <i class="bi bi-envelope me-1"></i>Lettre formelle
+            </a>
+            <a href="{{ nav_url('dg_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal fade" id="modalConfirmerRestitutionDG" tabindex="-1"
+     aria-labelledby="modalConfirmerRestitutionDGLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalConfirmerRestitutionDGLabel">Confirmer la restitution du dépôt de garantie</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">
+          Cette action va enregistrer la restitution définitive du dépôt de garantie de
+          <strong id="mConfLocataire"></strong>.
+        </p>
+        <div class="row text-center mb-2">
+          <div class="col-4">
+            <div class="text-muted small">DG initial</div>
+            <div class="fw-bold" id="mConfDG">0,00 &euro;</div>
+          </div>
+          <div class="col-4">
+            <div class="text-muted small">Montant retenu</div>
+            <div class="fw-bold text-danger" id="mConfRetenu">0,00 &euro;</div>
+          </div>
+          <div class="col-4">
+            <div class="text-muted small">À restituer</div>
+            <div class="fw-bold text-success" id="mConfRestitue">0,00 &euro;</div>
+          </div>
+        </div>
+        <p class="mb-0 text-muted small">
+          Date de restitution : <strong id="mConfDate"></strong>.
+          Cette écriture est ensuite considérée comme définitive.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-warning btn-sm" id="btnConfirmerRestitutionDG">
+          <i class="bi bi-check2-circle me-1"></i><span id="mConfBoutonLabel">Confirmer la restitution</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function calcRestitution() {
+  const dg  = parseFloat(document.getElementById('montantDG').value || 0);
+  // DOC-1 S2c : dès qu'un champ de détail est rempli, le total des déductions est
+  // leur somme (en centimes, champ par champ), affiché en lecture seule.
+  const champDed = document.getElementById('deductions');
+  const detail = ['retenue_loyers', 'retenue_degradations', 'retenue_nettoyage', 'retenue_autres']
+    .map(id => document.getElementById(id).value.trim());
+  if (detail.some(v => v !== '')) {
+    const centimes = detail.reduce((s, v) => s + (v === '' ? 0 : Math.round((parseFloat(v) || 0) * 100)), 0);
+    const somme = (centimes / 100).toFixed(2);
+    champDed.readOnly = true;
+    if (champDed.value !== somme) {
+      champDed.value = somme;
+      champDed.dispatchEvent(new Event('input'));
+    }
+  } else {
+    // Les 4 champs de détail sont redevenus vides après avoir été remplis : le total
+    // enregistré (valeur d'ouverture) est remis, le champ redevient modifiable.
+    const etaitVerrouille = champDed.readOnly;
+    champDed.readOnly = false;
+    if (etaitVerrouille && champDed.dataset.totalInitial !== undefined
+        && champDed.value !== champDed.dataset.totalInitial) {
+      champDed.value = champDed.dataset.totalInitial;
+      champDed.dispatchEvent(new Event('input'));
+    }
+  }
+  const ded = parseFloat(champDed.value || 0);
+  const rest = Math.max(0, dg - ded);
+  document.getElementById('rDG').textContent   = dg.toFixed(2) + ' €';
+  document.getElementById('rDed').textContent  = ded.toFixed(2) + ' €';
+  document.getElementById('rRest').textContent = rest.toFixed(2) + ' €';
+  document.getElementById('rRest').className = 'fw-bold fs-5 ' + (rest > 0 ? 'text-success' : 'text-danger');
+  direProvision();
+}
+// La provision que l'enregistrement notera (miroir de provision_a_noter), montrée avant de valider.
+function direProvision() {
+  const zone = document.getElementById('provision_dite'), vue = JSON.parse(zone.dataset.vue);
+  const motif = document.getElementById('motif_deductions').value;
+  const centimes = id => Math.round((parseFloat(document.getElementById(id).value) || 0) * 100);
+  const euros = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+  const mots = t => t.trim().split(/\s+/).join(' ');
+  zone.textContent = '';
+  if (!/(?<![\p{L}\d_])provisions?(?![\p{L}\d_])/iu.test(motif)) return;
+  if (vue.refus) { zone.textContent = vue.refus; return; }
+  const garde = centimes('retenue_loyers'), plafond = Math.floor(centimes('montantDG') / 5);
+  const pareil = garde === vue.case && mots(motif) === mots(vue.motif);
+  const dite = pareil || (garde === vue.case && vue.dite) ? vue.dite : Math.max(0, garde - vue.du);
+  const montree = Math.max(0, Math.min(dite, plafond, garde - vue.du) - vue.complement - vue.viree);
+  zone.textContent = 'Dont provision sur charges : ' + euros(montree)
+    + (dite > plafond && !vue.viree ? '. Au plus 20 % du dépôt : ce qui dépasse est à rendre.' : '.')
+    + (pareil && !dite ? ' Pour en garder une, changez la case ou le motif.' : '')
+    + (montree > 0 ? ' Un impayé noté payé avec la somme gardée ? Passez-le de « Loyers et charges dus » à « Autres retenues »,'
+                     + ' et écrivez le mois dans le motif.' : '');
+}
+document.getElementById('montantDG').addEventListener('input', calcRestitution);
+calcRestitution();
+
+// ── Mission R11 (§3) : case de confirmation forfait bloquante ──
+// Quand les déductions correspondent encore au forfait de 50 €/dégradation
+// (source='fallback', ±1 €), le bouton d'enregistrement reste désactivé tant
+// que la case dédiée n'est pas cochée. Si le bailleur ajuste le montant (≠
+// forfait), la case n'est plus requise et le bouton est réactivé.
+// Miroir exact du contrôle serveur _confirmation_forfait_requise.
+(function () {
+  const bloc = document.getElementById('blocConfirmationForfait');
+  const btnEnregistrer = document.getElementById('btnEnregistrerDG');
+  if (!bloc || !btnEnregistrer) return;
+  const caseForfait = document.getElementById('confirmationForfait');
+  const inputDed = document.getElementById('deductions');
+  const forfaitEuros = parseFloat(bloc.getAttribute('data-forfait-euros') || '0');
+
+  function forfaitApplique() {
+    // Vrai si le montant de déductions correspond encore au forfait (±1 €).
+    const ded = parseFloat(inputDed.value || 0);
+    return Math.abs(ded - forfaitEuros) <= 1.0;
+  }
+  function majEtatBouton() {
+    const requiseEtNonCochee = forfaitApplique() && !caseForfait.checked;
+    btnEnregistrer.disabled = requiseEtNonCochee || btnEnregistrer.form.dataset.carteEtatSaisie === 'a_verifier';
+    btnEnregistrer.title = requiseEtNonCochee
+      ? 'Confirmez la retenue au forfait (case ci-dessus) ou ajustez le montant des déductions.'
+      : '';
+  }
+  caseForfait.addEventListener('change', majEtatBouton);
+  inputDed.addEventListener('input', majEtatBouton);
+  majEtatBouton();
+})();
+
+function calcDateLimite() {
+  const remise = document.getElementById('date_remise_cles').value;
+  // Miroir de etat_des_lieux_non_conforme : la case, ou une somme gardée en dégradations ou en nettoyage.
+  const deg    = document.getElementById('presence_degradations').checked
+    || ['retenue_degradations', 'retenue_nettoyage'].some(id => parseFloat(document.getElementById(id).value) > 0);
+  const bloc   = document.getElementById('bloc_date_limite');
+  const affiche= document.getElementById('date_limite_affiche');
+  const alerte = document.getElementById('alerte_limite');
+  if (!remise || bloc.dataset.sansDelai) { bloc.style.display = 'none'; return; }
+
+  // Ajouter 1 ou 2 mois à la date de remise des clés.
+  // Campagne « chiffres remis » 16/07 (constat dg[6]) : setMonth déborde en
+  // fin de mois (31/01 + 1 mois = 03/03 en JS natif) alors que le serveur
+  // (relativedelta) rend le 28/02 — l'écran affichait jusqu'à 3 jours de
+  // marge légale inexistants. Débordement rabattu au DERNIER jour du mois
+  // cible, comme le serveur.
+  const d = new Date(remise);
+  const jourOrigine = d.getDate();
+  d.setMonth(d.getMonth() + (deg ? 2 : 1));
+  if (d.getDate() !== jourOrigine) {
+    d.setDate(0);  // dernier jour du mois précédent = mois cible
+  }
+  const limitISO = d.toISOString().slice(0, 10);
+  const [y, m, j] = limitISO.split('-');
+  affiche.textContent = j + '/' + m + '/' + y;
+  bloc.style.display = 'block';
+
+  // Vérifier si la date de restitution dépasse la limite
+  const restitution = document.getElementById('date_restitution').value;
+  if (restitution) {
+    const depasse = new Date(restitution) > d;
+    alerte.classList.toggle('d-none', !depasse);
+    affiche.classList.toggle('dg-date-alerte', depasse);
+    affiche.classList.toggle('dg-date-ok', !depasse);
+  }
+}
+
+// Tooltips Bootstrap
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el =>
+  new bootstrap.Tooltip(el));
+
+// ── Mission R04 (acte 2) : confirmation récapitulative avant statut « Restitué » ──
+(function () {
+  const form = document.getElementById('formRestitutionDG');
+  const statutSelect = document.getElementById('statutRestitution');
+  const confirmationInput = document.getElementById('confirmationRestitutionDG');
+  const modalEl = document.getElementById('modalConfirmerRestitutionDG');
+  if (!form || !statutSelect || !modalEl) return;
+  const modal = new bootstrap.Modal(modalEl);
+
+  form.addEventListener('submit', function (evt) {
+    if (form.dataset.carteEtatSaisie === 'a_verifier') { evt.preventDefault(); return; }
+    // Déjà confirmé (revalidation après clic sur le bouton du modal) : laisser passer.
+    if (confirmationInput.value === '1') return;
+    // Uniquement pour le statut « Restitué » — « En cours »/« Litige » gardent le flux actuel.
+    if (statutSelect.value !== 'Restitué') return;
+
+    evt.preventDefault();
+
+    const nomLocataire = {{ (loc['identite_complete'] or '')|tojson }};
+    const dg  = parseFloat(document.getElementById('montantDG').value || 0);
+    const ded = parseFloat(document.getElementById('deductions').value || 0);
+    const rest = Math.max(0, dg - ded);
+    const dateRestitution = document.getElementById('date_restitution').value || '';
+    let dateAffichee = dateRestitution;
+    if (dateRestitution) {
+      const [y, m, j] = dateRestitution.split('-');
+      if (y && m && j) dateAffichee = j + '/' + m + '/' + y;
+    }
+
+    document.getElementById('mConfLocataire').textContent = nomLocataire;
+    document.getElementById('mConfDG').textContent = dg.toFixed(2).replace('.', ',') + ' €';
+    document.getElementById('mConfRetenu').textContent = ded.toFixed(2).replace('.', ',') + ' €';
+    document.getElementById('mConfRestitue').textContent = rest.toFixed(2).replace('.', ',') + ' €';
+    document.getElementById('mConfDate').textContent = dateAffichee || '—';
+    document.getElementById('mConfBoutonLabel').textContent =
+      'Confirmer la restitution de ' + rest.toFixed(2).replace('.', ',') + ' €';
+
+    modal.show();
+  });
+
+  document.getElementById('btnConfirmerRestitutionDG').addEventListener('click', function () {
+    confirmationInput.value = '1';
+    modal.hide();
+    form.submit();
+  });
+})();
+</script>
+{% endblock %}

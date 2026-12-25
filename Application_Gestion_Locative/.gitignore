@@ -1,0 +1,37 @@
+# Secrets — NE JAMAIS VERSIONNER
+.secret_key
+.env
+
+# Base de données
+données/gestion.db
+données/backups/
+
+# Uploads utilisateurs
+uploads/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Environnement virtuel local
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Mission P4 — Infrastructure Gemma locale (binaires et modeles non versionnes)
+# Installes via scripts/install_gemma.ps1 ou install_gemma.py depuis releases officielles.
+tools/llama-cpp/*
+!tools/llama-cpp/.gitkeep
+tools/modeles_gemma/*.gguf
+tools/modeles_gemma/*.bin
+
+# PDFs exemples de decomptes syndic (materiel de cadrage, non versionnes)
+exemples_decomptes_syndic/

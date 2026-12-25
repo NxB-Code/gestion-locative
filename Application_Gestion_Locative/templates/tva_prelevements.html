@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% block title %}Prélèvements de TVA{% endblock %}
+{% block page_title %}Prélèvements de TVA{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('tva_controle.controle', societe=ctx.id_societe, **({'exercice': ctx.exercice.id_exercice} if ctx.exercice else {})) }}" class="text-decoration-none">Contrôle de la TVA</a></li>
+<li class="breadcrumb-item active" aria-current="page">Prélèvements</li>
+{% endblock %}
+{% block content %}
+{% set page = 'prelevements' %}
+{% set avec_exercice = false %}
+{% set ex = {'exercice': ctx.exercice.id_exercice} if ctx.exercice else {} %}
+<div data-testid="tva-prelevements">
+  {% include 'tva_entete.html' %}
+  {% if ctx.id_societe %}
+  <p class="text-muted small">Le logiciel repère les débits du relevé qui portent le motif ci-dessous et vous les propose : aucun rattachement n'est automatique. Rattachez chaque prélèvement à la période qu'il paie.</p>
+
+  <form method="post" action="{{ url_for('tva_controle.prelevements') }}" class="d-flex flex-wrap gap-2 align-items-end mb-4" data-testid="formulaire-motif">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+    <input type="hidden" name="geste" value="motif">
+    <div><label class="form-label" for="tva-motif">Motif cherché dans le libellé du relevé</label>
+      <input class="form-control" type="text" id="tva-motif" name="motif" value="{{ motif }}" maxlength="200" autocomplete="off" placeholder="par exemple : DGFIP"></div>
+    <button type="submit" class="btn btn-outline-primary">Enregistrer le motif</button>
+  </form>
+
+  <h2 class="h5">Prélèvements repérés dans le relevé</h2>
+  {% if not motif %}
+  <div class="alert alert-info" role="status" data-testid="tva-sans-motif">Indiquez le motif ci-dessus pour repérer les prélèvements dans le relevé.</div>
+  {% elif not candidats %}
+  <div class="alert alert-info" role="status" data-testid="tva-sans-candidat">Aucun débit du relevé ne porte ce motif, ou tous sont déjà rattachés.</div>
+  {% else %}
+  {% if total_candidats > candidats|length %}<div class="small text-muted mb-2" data-testid="tva-plafond">{{ total_candidats }} débits repérés : les {{ candidats|length }} plus récents sont affichés.</div>{% endif %}
+  <div class="card mb-4">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="liste-candidats">
+        <thead><tr><th>Date</th><th>Libellé</th><th class="text-end">Montant</th><th>Période payée</th><th></th></tr></thead>
+        <tbody>
+          {% for c in candidats %}
+          <tr data-testid="candidat" data-ligne="{{ c.id_ligne }}">
+            <td>{{ date_fr(c.date_operation) if c.date_operation else '' }}</td>
+            <td>{{ c.libelle }}</td>
+            <td class="text-end" data-testid="candidat-montant">{{ euros(c.montant_centimes) }}</td>
+            <td colspan="2">
+              <form method="post" action="{{ url_for('tva_controle.prelevements') }}" class="d-flex flex-wrap gap-2 justify-content-end" data-testid="formulaire-rattachement">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+                <input type="hidden" name="geste" value="rattacher">
+                <input type="hidden" name="id_ligne" value="{{ c.id_ligne }}">
+                <input class="form-control form-control-sm w-auto" type="date" name="periode_debut" value="{{ c.periode_debut }}" aria-label="Début de la période payée" required>
+                <input class="form-control form-control-sm w-auto" type="date" name="periode_fin" value="{{ c.periode_fin }}" aria-label="Fin de la période payée" required>
+                <button type="submit" class="btn btn-sm btn-success">Rattacher</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <h2 class="h5">Saisir un prélèvement à la main</h2>
+  <form method="post" action="{{ url_for('tva_controle.prelevements') }}" class="card card-body mb-4" data-testid="formulaire-manuel" style="max-width:900px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+    <input type="hidden" name="geste" value="manuel">
+    <div class="row g-2 mb-3">
+      <div class="col-md-3"><label class="form-label" for="man-date">Date du prélèvement</label>
+        <input class="form-control" type="date" id="man-date" name="date_prelevement" value="{{ manuel.date_prelevement }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="man-montant">Montant (€)</label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="man-montant" name="montant" value="{{ manuel.montant }}" autocomplete="off" required></div>
+      <div class="col-md-3"><label class="form-label" for="man-debut">Début de la période payée</label>
+        <input class="form-control" type="date" id="man-debut" name="periode_debut" value="{{ manuel.periode_debut }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="man-fin">Fin de la période payée</label>
+        <input class="form-control" type="date" id="man-fin" name="periode_fin" value="{{ manuel.periode_fin }}" required></div>
+    </div>
+    <div><button type="submit" class="btn btn-success">Enregistrer le prélèvement</button></div>
+  </form>
+
+  <h2 class="h5">Prélèvements rattachés</h2>
+  {% if not lignes %}
+  <div class="alert alert-info" role="status">Aucun prélèvement rattaché pour cette société.</div>
+  {% else %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="liste-prelevements">
+        <thead><tr><th>Date</th><th class="text-end">Montant</th><th>Période payée</th><th>Origine</th><th></th></tr></thead>
+        <tbody>
+          {% for l in lignes %}
+          {% set annule = l.id in annulees %}
+          <tr id="prelevement-{{ l.id }}" data-testid="ligne-prelevement" data-id="{{ l.id }}" data-etat="{{ 'annulation' if l.annule_id else ('annule' if annule else 'en_vigueur') }}"{% if annule or l.annule_id %} class="text-muted"{% endif %}>
+            <td>{{ date_fr(l.date_prelevement) }}</td>
+            <td class="text-end">{{ euros(l.montant_centimes) }}</td>
+            <td>{{ date_fr(l.periode_debut) }} au {{ date_fr(l.periode_fin) }}</td>
+            <td>{{ 'ligne du relevé' if l.id_ligne_releve else 'saisie manuelle' }}</td>
+            <td class="text-end">
+              {% if l.annule_id %}<span class="small">annulation du n° {{ l.annule_id }}</span>
+              {% elif annule %}<span class="small">annulé</span>
+              {% else %}
+              <form method="post" action="{{ url_for('tva_controle.prelevements') }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="id_prelevement" value="{{ l.id }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Annuler le rattachement</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Vue d’ensemble{% endblock %}
+{% block page_title %}Vue d’ensemble{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ nav_url('parametres.espace_navigation', espace='finances') }}" class="text-decoration-none">Finances</a></li>
+<li class="breadcrumb-item active" aria-current="page">Vue d’ensemble</li>
+{% endblock %}
+{% block content %}
+{% include '_vc05_impression.html' %}
+
+
+
+{% set _onglets = [
+  ('vue-ensemble', 'Vue d\'ensemble', 'bi-pie-chart'),
+  ('par-entite',   'Par entité',      'bi-buildings'),
+  ('par-bien',     'Par bien',        'bi-house-door'),
+  ('a-verifier',   'Points à vérifier', 'bi-clipboard2-check'),
+] %}
+
+<ul class="nav nav-tabs mb-3" role="tablist" data-testid="compta-hub-onglets">
+  {% for id_onglet, libelle, icone in _onglets %}
+    <li class="nav-item" role="presentation">
+      <a class="nav-link {% if onglet_actif == id_onglet %}active{% endif %}"
+         href="{{ nav_url('comptabilite.hub_comptabilite', onglet=id_onglet) }}"
+         role="tab"
+         aria-selected="{% if onglet_actif == id_onglet %}true{% else %}false{% endif %}">
+        <i class="bi {{ icone }} me-1"></i>{{ libelle }}
+        {% if id_onglet == 'a-verifier' and alertes and alertes.get('erreur_technique') is defined and not alertes.erreur_technique %}
+          {% set _total_a_verifier = (alertes.loyers_non_encaisses|length) + (alertes.flux_non_rapproches|length)
+             + (alertes.regul_sans_justificatif|length) + (alertes.paiements_tiers_sans_document|length)
+             + (alertes.ecarts_de_montant|length) %}
+          {% if _total_a_verifier > 0 %}
+            <span class="badge bg-danger ms-1">{{ _total_a_verifier }}</span>
+          {% endif %}
+        {% endif %}
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+
+{% if onglet_actif == 'vue-ensemble' %}
+  {% include '_comptabilite_dashboard_contenu.html' %}
+{% elif onglet_actif == 'par-entite' %}
+  
+  {% set _params_controle = {'id_societe': filtre_id_societe, 'annee': filtre_annee} if filtre_id_societe else {} %}
+  <p class="small mb-3 no-print" data-testid="compta-lien-vue-controle">
+    <a href="{{ nav_url('comptabilite.comptabilite_controle_vue', **_params_controle) }}">Vue comptable de contrôle</a>
+  </p>
+  {% include '_comptabilite_entite_contenu.html' %}
+{% elif onglet_actif == 'par-bien' %}
+  {% include '_comptabilite_bien_contenu.html' %}
+{% elif onglet_actif == 'a-verifier' %}
+  {% include '_comptabilite_a_verifier_contenu.html' %}
+{% endif %}
+
+{% endblock %}

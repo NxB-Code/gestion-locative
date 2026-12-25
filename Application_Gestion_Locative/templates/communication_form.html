@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% block title %}Nouvelle communication{% endblock %}
+{% block content %}
+
+<div style="max-width:680px">
+{% if not (carte_interne and fiche_contexte) %}<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="{{ fiche_contexte.retour_url }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Retour
+  </a>
+  <h4 class="mb-0">
+    <i class="bi bi-chat-dots me-2 text-primary"></i>
+    Enregistrer une communication
+  </h4>
+</div>{% endif %}
+
+<p class="small text-muted">Journalisation : enregistrer cet échange ne transmet aucun message au destinataire.</p>
+<div class="card">
+  <div class="card-body">
+    <form method="post" action="{{ communication_action }}" class="ux-formulaire" data-nav-formulaire="{{ communication_cle }}" data-carte-formulaire="{{ communication_cle }}" data-carte-etat-saisie="{{ fiche_etat_saisie }}">
+      {% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="row g-3">
+
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Locataire <span class="text-danger">*</span></label>
+{% if carte_interne and cible_communication %}<details class="fiche-section"><summary>Dossier : {{ cible_communication.identite_complete or cible_communication.id_locataire }} · modifier</summary>{% endif %}
+          <select name="id_locataire" class="form-select" required>
+            <option value="">— Sélectionner —</option>
+            {% if pre_loc and not cible_communication %}<option value="{{ pre_loc }}" selected>Locataire introuvable : {{ pre_loc }}</option>{% endif %}
+            {% for loc in locataires %}
+            <option value="{{ loc.id_locataire }}"
+                    {% if loc.id_locataire == pre_loc %}selected{% endif %}>
+              {{ loc.identite_complete }}
+            </option>
+            {% endfor %}
+          </select>
+{% if carte_interne and cible_communication %}</details>{% endif %}
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Date <span class="text-danger">*</span></label>
+          <input type="date" name="date_communication" class="form-control"
+                 value="{{ today_date }}" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Type</label>
+          <select name="type_communication" class="form-select">
+            {% for t in types %}
+            <option value="{{ t }}" {% if t == pre_type %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label fw-semibold">Objet <span class="text-danger">*</span></label>
+          <input type="text" name="objet" class="form-control"
+                 placeholder="Ex: Relance loyer janvier 2024, Envoi quittance…" value="{{ request.form.get('objet', '') }}" required>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label fw-semibold">Contenu / Notes</label>
+          <textarea name="contenu" class="form-control" rows="4"
+                    placeholder="Corps du message, résumé d'un appel, notes…">{{ request.form.get('contenu', '') }}</textarea>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Destinataire</label>
+          <input type="text" name="destinataire" class="form-control"
+                 placeholder="Email ou nom" value="{{ request.form.get('destinataire', '') }}">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Envoyé par</label>
+          <input type="text" name="envoye_par" class="form-control"
+                 placeholder="Nom du gestionnaire" value="{{ request.form.get('envoye_par', '') }}">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Statut</label>
+          <select name="statut" class="form-select">
+            {% for s in statuts %}
+            <option value="{{ s }}"{% if request.form.get('statut') == s %} selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        {% if pre_flux %}
+        <input type="hidden" name="id_flux" value="{{ pre_flux }}">
+        <div class="col-12">
+          <div class="alert alert-info py-2 small">
+            <i class="bi bi-link me-1"></i>
+            Référence de transaction pour cet échange : <code>{{ pre_flux }}</code>.
+          </div>
+        </div>
+        {% else %}
+        <div class="col-12">
+          <label class="form-label fw-semibold">Lien vers une transaction (optionnel)</label>
+          <input type="text" name="id_flux" class="form-control" value="{{ pre_flux }}"
+                 placeholder="ID de la transaction flux (ex: TXN-202401-LOC-001)">
+        </div>
+        {% endif %}
+
+      </div>
+
+      <div class="d-flex gap-2 mt-4 ux-form-actions">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-check-circle me-1"></i>Enregistrer
+        </button>
+        <a href="{{ nav_retour_url or fiche_contexte.retour_url }}" class="btn btn-outline-secondary">
+          Annuler
+        </a>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+</div>
+{% endblock %}

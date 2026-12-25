@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% block title %}Correspondances QIF{% endblock %}
+{% block page_title %}Correspondances QIF{% endblock %}
+{% block content %}
+
+<div style="max-width:1100px">
+<a href="{{ url_for('parametres_hub') }}" class="btn btn-sm btn-outline-secondary mb-3">
+  <i class="bi bi-arrow-left"></i> Retour aux paramètres
+</a>
+
+<div class="alert alert-info d-flex align-items-start gap-2 mb-4">
+  <i class="bi bi-info-circle mt-1"></i>
+  <div>
+    <strong>Le contrat, en une phrase.</strong>
+    Chaque compte QIF (le libellé exact du compte dans votre export bancaire)
+    doit être associé à une société pour que ses lignes soient importées. Un
+    compte QIF non associé n'est <strong>jamais</strong> affecté silencieusement :
+    ses lignes sont ignorées à l'import et signalées nominativement.
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-arrow-left-right me-1 text-primary"></i>
+    <strong>Correspondances enregistrées</strong>
+  </div>
+  <div class="card-body p-0">
+    {% if mappings %}
+    <div class="table-responsive">
+    <table class="table table-hover mb-0" data-testid="table-qif-mapping">
+      <thead class="table-light">
+        <tr>
+          <th>Compte QIF</th>
+          <th>Société</th>
+          <th style="width:120px"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in mappings %}
+        <tr data-testid="ligne-qif-mapping">
+          <td class="fw-semibold">{{ m.compte_qif }}</td>
+          <td>{{ m.nom_societe or m.id_societe }}</td>
+          <td>
+            
+            <form method="post" action="{{ url_for('parametres.qif_mapping_supprimer') }}"
+                  class="js-form-suppr-mapping" data-compte="{{ m.compte_qif }}" data-carte-formulaire="qif-supprimer:{{ m.compte_qif }}" data-carte-etat-saisie="propre">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="compte_qif" value="{{ m.compte_qif }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger" data-testid="btn-qif-mapping-supprimer">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-inbox display-4 d-block mb-2"></i>
+      Aucune correspondance enregistrée pour l'instant.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-plus-circle me-1 text-primary"></i>
+    <strong>Ajouter ou modifier une correspondance</strong>
+  </div>
+  <div class="card-body">
+    <p class="text-muted small mb-3">
+      Le libellé du compte QIF doit correspondre exactement à celui affiché
+      dans votre fichier d'export (colonne « Comptes détectés » de l'aperçu
+      d'import). Ré-enregistrer un libellé déjà présent met à jour sa société.
+    </p>
+    <form method="post" class="row g-2 align-items-end" data-testid="form-qif-mapping-ajout" data-carte-formulaire="qif-correspondance" data-carte-etat-saisie="propre">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1">Libellé du compte QIF</label>
+        <input type="text" name="compte_qif" class="form-control form-control-sm"
+               placeholder="ex : 1. BIC" required>
+      </div>
+      <div class="col-12 col-md-5">
+        <label class="form-label small mb-1">Société</label>
+        <select name="id_societe" class="form-select form-select-sm" required>
+          <option value="">— Choisir une société —</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}">{{ s.nom_societe or s.id_societe }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <button type="submit" class="btn btn-sm btn-primary w-100">
+          <i class="bi bi-check2 me-1"></i>Enregistrer
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Revue mission B (FLUX-01) : confirmation de suppression branchée par
+  // listener — le libellé du compte vient d'un data-attribute auto-échappé,
+  // jamais interpolé dans un attribut d'événement.
+  document.querySelectorAll('.js-form-suppr-mapping').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (!window.confirm('Supprimer la correspondance « '
+                          + (f.dataset.compte || '') + ' » ?')) {
+        e.preventDefault();
+      }
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>EDL_{{ edl['type_edl']|slug }}_{{ (bien['adresse_complete'] if bien else '')|slug }}_{{ edl['date_edl']|slug }}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:10.5pt; color:#1a1a1a; background:#fff; padding:1.5cm; }
+    .header { text-align:center; margin-bottom:1.5em; border-bottom:2px solid #1a2035; padding-bottom:.8em; }
+    .header h1 { font-size:1.3em; text-transform:uppercase; letter-spacing:.1em; color:#1a2035; }
+    .header .num { font-size:.85em; color:#555; margin-top:.3em; }
+    .brouillon { border:2px solid #c0392b; color:#c0392b; text-align:center; font-weight:700;
+                 text-transform:uppercase; letter-spacing:.2em; padding:.5em; margin-bottom:1.2em; }
+    .section { margin-bottom:1.2em; }
+    .section h3 { font-size:.82em; text-transform:uppercase; letter-spacing:.08em; color:#555;
+                  border-bottom:1px solid #ddd; padding-bottom:.3em; margin-bottom:.6em; }
+    .infos { width:100%; border-collapse:collapse; }
+    .infos td { padding:.25em .8em .25em 0; vertical-align:top; }
+    .infos .lib { font-size:.78em; color:#888; white-space:nowrap; }
+    .infos .val { font-weight:600; }
+    .table { width:100%; border-collapse:collapse; margin-top:.4em; }
+    .table th { background:#f4f6f9; padding:.45em; text-align:left; font-size:.76em; text-transform:uppercase; }
+    .table td { padding:.45em; border-bottom:1px solid #eee; font-size:.92em; }
+    .piece-titre { background:#1a2035; color:#fff; padding:.45em .6em; font-size:.85em;
+                   text-transform:uppercase; letter-spacing:.06em; margin-top:1em; }
+    .mention { font-size:.7em; color:#888; margin-top:1.6em; border-top:1px solid #eee; padding-top:.7em; }
+  </style>
+</head>
+<body>
+
+{% if est_brouillon %}
+<div class="brouillon">Brouillon — état des lieux non validé</div>
+{% endif %}
+
+<div class="header">
+  <h1>État des lieux {% if edl['type_edl'] == 'Sortie' %}de sortie{% else %}d'entrée{% endif %}</h1>
+  <div class="num">Établi le {{ edl['date_edl'] or '—' }}{% if edl['realise_par'] %} — réalisé par {{ edl['realise_par'] }}{% endif %}
+    — statut : {{ edl['statut'] or 'Brouillon' }}</div>
+</div>
+
+<div class="section">
+  <h3>Bailleur</h3>
+  <table class="infos">
+    <tr>
+      <td class="lib">Société</td><td class="val">{{ societe['nom_societe'] if societe else '—' }}</td>
+      <td class="lib">Représentant</td><td class="val">{{ (societe['representant_legal'] if societe else '') or '—' }}</td>
+    </tr>
+    <tr>
+      <td class="lib">Adresse siège</td><td class="val" colspan="3">{{ societe['adresse_siege'] if societe else '—' }}</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <h3>Locataire et logement</h3>
+  <table class="infos">
+    <tr>
+      <td class="lib">Locataire</td><td class="val">{{ locataire['identite_complete'] if locataire else '—' }}</td>
+      <td class="lib">Bien</td><td class="val">{{ bien['adresse_complete'] if bien else '—' }}</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <h3>Relevés des compteurs et clés</h3>
+  <table class="infos">
+    <tr>
+      <td class="lib">Eau</td><td class="val">{{ edl['releve_compteur_eau'] or 'Non renseigné' }}</td>
+      <td class="lib">Électricité</td><td class="val">{{ edl['releve_compteur_elec'] or 'Non renseigné' }}</td>
+      <td class="lib">Gaz</td><td class="val">{{ edl['releve_compteur_gaz'] or 'Non renseigné' }}</td>
+      <td class="lib">Jeux de clés remis</td><td class="val">{{ edl['nb_jeux_cles'] if edl['nb_jeux_cles'] is not none else '—' }}</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section">
+  <h3>État détaillé par pièce</h3>
+  {% for piece in edl['pieces'] %}
+  <div class="piece-titre">{{ piece['nom_piece'] }}</div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th style="width:35%">Élément</th>
+        <th style="width:20%">État</th>
+        <th>Commentaire</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for elem in piece['elements'] %}
+      <tr>
+        <td>{{ elem['nom_element'] }}</td>
+        <td>{{ elem['etat'] or 'Non renseigné' }}</td>
+        <td>{{ elem['commentaire'] or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+</div>
+
+{% if edl['observations_generales'] %}
+<div class="section">
+  <h3>Observations générales</h3>
+  <p>{{ edl['observations_generales'] }}</p>
+</div>
+{% endif %}
+
+<div class="section" style="margin-top:1.6em">
+  <table class="infos" style="width:100%">
+    <tr>
+      <td style="width:50%; padding-right:1.5em">
+        <p style="font-size:.8em;color:#555;margin-bottom:.4em">Signature du bailleur :</p>
+        <div style="border:1px solid #ddd;height:5em;"></div>
+      </td>
+      <td style="width:50%">
+        <p style="font-size:.8em;color:#555;margin-bottom:.4em">Signature du locataire :</p>
+        <div style="border:1px solid #ddd;height:5em;"></div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="mention">
+  État des lieux établi contradictoirement entre les parties conformément à
+  l'article 3-2 de la loi n°89-462 du 6 juillet 1989 et au décret n°2016-382
+  du 30 mars 2016. Document généré automatiquement le {{ today }} ; chaque
+  partie en conserve un exemplaire.
+</div>
+
+{% if qr_base64 %}
+<div style="margin-top:1.6em; padding-top:.8em; border-top:1px solid #ddd;">
+  <table class="infos"><tr>
+    <td style="width:90px"><img src="data:image/png;base64,{{ qr_base64 }}" alt="QR code d'authenticité du document"
+         style="width:80px; height:80px;" /></td>
+    <td style="font-size:.7em; color:#888; line-height:1.4;">
+      <strong>Document authentifié</strong><br>
+      Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+      Code de vérification : {{ code_verification or 'non disponible' }}<br>
+      ID : EDL-{{ edl['id_edl'] }} — {{ today }}
+    </td>
+  </tr></table>
+</div>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,66 @@
+
+{% if dates_a_corriger %}
+<div class="alert alert-danger no-print" role="alert" id="dates_a_corriger">
+  <strong>Dates à corriger</strong>
+  <div>{{ dates_a_corriger }}</div>
+  {% if loc['statut_locataire'] == 'Sorti' %}
+  <form method="post" action="{{ url_for('locataires.locataire_sortie_dates', id_locataire=loc['id_locataire']) }}" class="row g-2 mt-1 align-items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for champ, nom, valeur in champs_dates %}
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label small mb-1" for="corrige_{{ champ }}">{{ nom }}</label>
+      <input type="date" class="form-control form-control-sm" id="corrige_{{ champ }}" name="{{ champ }}" value="{{ valeur }}"{% if champ == 'date_entree_bail' %} required{% endif %}>
+    </div>
+    {% endfor %}
+    <div class="col-12">
+      <button type="submit" class="btn btn-sm btn-primary">Corriger ces dates</button>
+      <a href="{{ url_for('locataires.locataire_sortie', id_locataire=loc['id_locataire']) }}" class="btn btn-sm btn-outline-secondary">Corriger la date de sortie</a>
+    </div>
+  </form>
+  {% else %}
+  <a href="{{ url_for('locataires.locataires_modifier', id_locataire=loc['id_locataire']) }}" class="alert-link">Ouvrir la fiche du locataire</a>
+  {% endif %}
+</div>
+{% elif logement_depart %}
+{% if logement_depart.alerte %}
+<div class="alert alert-warning no-print" id="logement_modifie">
+  <strong>Logement modifié depuis le départ</strong>
+  <div>Ce solde compte le logement comme il était au départ : {{ logement_depart.garde }}, loyer dû jusqu'au {{ logement_depart.jour }}. Sa fiche dit aujourd'hui {{ logement_depart.fiche }} : ce serait le {{ logement_depart.jour_fiche }}.</div>
+  <div>Si le logement a changé après le départ, ne faites rien. Si c'était une erreur de saisie, corrigez le solde.</div>
+  <form method="post" action="{{ url_for('locataires.locataire_sortie_logement', id_locataire=loc['id_locataire']) }}" class="mt-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="garde" value="{{ logement_depart.brut }}">
+    <input type="hidden" name="regime" value="{{ logement_depart.ctx_fiche.regime }}">
+    <input type="hidden" name="type_lot" value="{{ logement_depart.ctx_fiche.type_lot }}">
+    <input type="hidden" name="zone" value="{{ '1' if logement_depart.ctx_fiche.zone_tendue else '0' }}">
+    <button type="submit" class="btn btn-sm btn-outline-primary">C'était une erreur : utiliser la fiche d'aujourd'hui</button>
+  </form>
+</div>
+{% endif %}
+<details class="small mb-3 no-print" id="logement_au_depart">
+  <summary>Logement au départ : {{ logement_depart.tout }}. Corriger</summary>
+  <form method="post" action="{{ url_for('locataires.locataire_sortie_logement', id_locataire=loc['id_locataire']) }}" class="row g-2 mt-1 align-items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="garde" value="{{ logement_depart.brut }}">
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label mb-1" for="logement_regime">Régime</label>
+      <select class="form-select form-select-sm" id="logement_regime" name="regime">
+        {% for valeur in choix_logement.regimes %}<option value="{{ valeur }}"{% if valeur == logement_depart.ctx.regime %} selected{% endif %}>{{ valeur }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label mb-1" for="logement_type">Type</label>
+      <select class="form-select form-select-sm" id="logement_type" name="type_lot">
+        {% for valeur in choix_logement.types %}<option value="{{ valeur }}"{% if valeur == logement_depart.ctx.type_lot %} selected{% endif %}>{{ valeur or 'Non renseigné' }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label mb-1" for="logement_zone">Zone tendue</label>
+      <select class="form-select form-select-sm" id="logement_zone" name="zone">
+        <option value="0">Non</option><option value="1"{% if logement_depart.ctx.zone_tendue %} selected{% endif %}>Oui</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-3"><button type="submit" class="btn btn-sm btn-outline-primary">Corriger ce logement</button></div>
+  </form>
+</details>
+{% endif %}

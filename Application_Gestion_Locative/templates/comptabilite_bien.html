@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Comptabilité — {% if synthese and synthese.bien %}{{ synthese.bien.id_bien }}{% else %}Bien{% endif %}{% endblock %}
+{% block page_title %}Comptabilité du bien{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.vue_bien_hub') }}" class="text-decoration-none">Vue par bien</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">
+  {% if synthese and synthese.bien %}{{ synthese.bien.id_bien }}{% else %}{{ id_bien }}{% endif %}
+</li>
+{% endblock %}
+{% block content %}
+{% include '_vc05_impression.html' %}
+
+
+
+{% include '_comptabilite_bien_contenu.html' %}
+
+{% endblock %}

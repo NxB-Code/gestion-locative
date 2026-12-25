@@ -1,0 +1,264 @@
+{% extends 'base.html' %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Révision IRL — Application en masse{% endblock %}
+{% block content %}
+
+<div style="max-width:900px">
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <a href="{{ nav_url('revision_liste') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Retour aux révisions
+  </a>
+  <h4 class="mb-0">
+    <i class="bi bi-percent me-2 text-primary"></i>
+    Indexation IRL — Application en masse
+  </h4>
+</div>
+
+
+
+{% if resultats %}
+<div class="card mb-4 border-success">
+  <div class="card-header bg-success text-white py-2">
+    <i class="bi bi-check-circle me-1"></i><strong>Résultats de l'indexation</strong>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0">
+      <thead class="table-light"><tr><th>Locataire</th><th>Résultat</th><th>Nouveau loyer / Action</th></tr></thead>
+      <tbody>
+        {% for r in resultats %}
+        <tr class="{{ '' if r.ok else 'table-danger' }}">
+          <td>{{ r.locataire }}</td>
+          <td>
+            {% if r.ok %}
+              <span class="badge bg-success"><i class="bi bi-check me-1"></i>Appliqué</span>
+            {% else %}
+              <span class="badge bg-danger">Erreur</span>
+              <span class="small text-danger ms-1">{{ r.erreur }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.ok %}
+              <strong class="text-success">{{ r.nouveau_loyer|montant_fr }}</strong>
+              {% if r.variation_pct %}
+                <span class="badge bg-info text-dark ms-1">+{{ "%.2f"|format(r.variation_pct) }}%</span>
+              {% endif %}
+              {% if r.avertissement %}<div class="small text-warning">{{ r.avertissement }}</div>{% endif %}
+            {% else %}
+              
+              <div class="d-flex gap-1 flex-wrap align-items-center">
+                {% if r.motif == 'commercial' %}
+                  
+                  <a href="{{ url_for('locatif.revision_references_commerciales', id_locataire=r.id_locataire) }}"
+                     class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-pencil me-1"></i>Références du bail
+                  </a>
+                {% elif r.motif == 'dpe' %}
+                  
+                  {% if r.id_locataire %}
+                  <a href="{{ nav_url('locataires_modifier', id_locataire=r.id_locataire) }}"
+                     class="btn btn-outline-secondary btn-sm" title="Voir/compléter la fiche du bien (DPE)">
+                    <i class="bi bi-pencil me-1"></i>Voir la fiche
+                  </a>
+                  {% endif %}
+                {% else %}
+                  {% if r.id_locataire and r.nouveau_loyer %}
+                  <form method="post"
+                        action="{{ url_for('revision_appliquer_new', id_locataire=r.id_locataire) }}"
+                        onsubmit='return confirm({{ ("Réessayer la révision pour " ~ r.locataire ~ " ?")|tojson }})' data-carte-formulaire="revision_appliquer_tous-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="nouveau_loyer" value="{{ r.nouveau_loyer }}">
+                    <input type="hidden" name="variation_pct" value="{{ r.variation_pct or 0 }}">
+                    <input type="hidden" name="ancien_loyer"  value="{{ r.ancien_loyer or '' }}">
+                    <input type="hidden" name="irl_ref"       value="{{ r.irl_ref or '' }}">
+                    <input type="hidden" name="irl_nouveau"   value="{{ r.irl_dernier or '' }}">
+                    <input type="hidden" name="trimestre_ref" value="{{ r.trimestre_ref or '' }}">
+                    <input type="hidden" name="indice"        value="{{ r.indice or 'IRL' }}">
+                    <input type="hidden" name="trimestre_new"
+                      value="{{ r.irl_dernier_cle|replace((r.indice or 'IRL')+'-','') if r.irl_dernier_cle else '' }}">
+                    <button class="btn btn-outline-warning btn-sm">
+                      <i class="bi bi-arrow-clockwise me-1"></i>Réessayer
+                    </button>
+                  </form>
+                  {% endif %}
+                {% endif %}
+                {% if r.id_journal %}
+                <a href="{{ nav_url('journal_audit_page', type_action='revision_echec') }}"
+                   class="btn btn-outline-info btn-sm" title="Voir le détail dans le journal des actions">
+                  <i class="bi bi-journal-text me-1"></i>Journal #{{ r.id_journal }}
+                </a>
+                {% endif %}
+              </div>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+
+<div class="alert alert-info small mb-4 py-2">
+  <i class="bi bi-info-circle me-1"></i>
+  L'indexation IRL calcule le nouveau loyer selon la formule légale :
+  <strong>Loyer actuel × (IRL du trimestre contractuel année N ÷ même trimestre année N−1)</strong>.
+  Seuls les locataires pour lesquels les deux indices IRL sont disponibles sont affichés ici.
+  Pour les autres, complétez les références contractuelles et la série territoriale vérifiée depuis le tableau de révision.
+</div>
+
+{% if eligibles %}
+<div class="card">
+  <div class="card-header d-flex align-items-center gap-2 py-2">
+    <strong><i class="bi bi-list-check me-1"></i>Révisions calculables</strong>
+    <span class="badge bg-primary ms-1">{{ eligibles|length }}</span>
+    <span class="ms-auto text-muted small">Cochez les locataires à mettre à jour</span>
+  </div>
+  <div class="card-body p-0">
+    <form method="post" data-carte-formulaire="revision_appliquer_tous-2-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <table class="table table-hover table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th width="40">
+              <input type="checkbox" id="selectAll" class="form-check-input" title="Tout sélectionner">
+            </th>
+            <th>Locataire</th>
+            <th>Loyer actuel</th>
+            <th>IRL réf.</th>
+            <th>IRL nouveau</th>
+            <th>Nouveau loyer</th>
+            <th>Variation</th>
+            <th>Dernière révision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for loc in eligibles %}
+          {% if loc.variation_pct and loc.variation_pct != 0 %}
+          <tr class="{{ 'table-danger' if loc.dpe_gel_bloque else ('table-warning' if loc.revision_en_retard else '') }}">
+            <td>
+              
+              <input type="hidden" name="irl_empreinte_{{ loc.id_locataire }}" value="{{ loc.irl_empreinte or '' }}">
+              <input type="checkbox" name="ids" value="{{ loc.id_locataire }}"
+                     class="form-check-input chk-item"
+                     data-plafonne="{{ '1' if (loc.plafonne_irl or loc.plafonne_encadrement) else '0' }}"
+                     {% if loc.dpe_gel_bloque %}disabled title="Bloqué — gel DPE F/G"{% else %}checked{% endif %}>
+            </td>
+            <td>
+              <strong>{{ loc.identite }}</strong>
+              {% if loc.revision_en_retard %}
+                <span class="badge bg-warning text-dark ms-1">En retard</span>
+              {% endif %}
+              {% if loc.dpe_gel_bloque %}
+                <span class="badge bg-danger ms-1"
+                      title="Gel des loyers — logement {{ loc.dpe_classe }} au DPE (art. 159 loi Climat). Hausse interdite.">
+                  <i class="bi bi-thermometer-snow"></i> Gel DPE {{ loc.dpe_classe }}
+                </span>
+              {% elif loc.dpe_non_renseigne %}
+                <span class="badge bg-warning text-dark ms-1"
+                      title="DPE non renseigné : complétez la fiche du bien pour vérifier le gel F/G.">
+                  <i class="bi bi-question-circle"></i> DPE ?
+                </span>
+              {% endif %}
+              <br><small class="text-muted">{{ (loc.adresse or '')[:40] }}</small>
+            </td>
+            <td>{{ loc.loyer_actuel|montant_fr }}</td>
+            <td>
+              <span class="badge bg-secondary">{{ loc.indice }}-{{ loc.trimestre_ref }}</span>
+              {% if loc.irl_ref %}<br><small class="text-muted">{{ "%.2f"|format(loc.irl_ref) }}</small>{% endif %}
+            </td>
+            <td>
+              {% if loc.irl_dernier_cle %}
+                <span class="badge bg-info text-dark">{{ loc.irl_dernier_cle }}</span>
+                {% if loc.irl_dernier %}<br><small class="text-muted">{{ "%.2f"|format(loc.irl_dernier) }}</small>{% endif %}
+              {% endif %}
+            </td>
+            <td class="fw-bold text-success">
+              {{ loc.nouveau_loyer|montant_fr }}
+              
+              {% if loc.plafonne_irl and not loc.is_commercial %}
+                <span class="badge bg-warning text-dark ms-1"
+                      title="Plafonné à +{{ '%.1f'|format(loc.variation_pct) }} % — plafond légal IRL temporaire (Loi Pouvoir d'Achat)">
+                  <i class="bi bi-shield-exclamation"></i> Plafond 3,5 %
+                </span>
+              {% endif %}
+              {% if loc.plafonne_encadrement %}
+                <span class="badge bg-danger ms-1"
+                      title="Plafonné — encadrement zone tendue (dépassement de {{ ((loc.nouveau_loyer_avant_cap or 0) - (loc.nouveau_loyer or 0))|montant_fr }} évité)">
+                  <i class="bi bi-exclamation-triangle"></i> Encadrement
+                </span>
+              {% endif %}
+              {% if loc.encadrement_non_controle %}
+                <span class="badge bg-warning text-dark ms-1"
+                      title="Zone tendue sans loyer de référence — plafond d'encadrement non contrôlable">
+                  <i class="bi bi-question-circle"></i> Réf. manquante
+                </span>
+              {% endif %}
+              <div class="mt-1 fw-normal">{{ calc.justif_revision('masse-' ~ loc.id_locataire, loc) }}</div>
+            </td>
+            <td>
+              {% if loc.variation_pct %}
+                <span class="badge bg-{{ 'success' if loc.variation_pct > 0 else 'secondary' }}">
+                  {{ '+' if loc.variation_pct > 0 else '' }}{{ "%.2f"|format(loc.variation_pct) }}%
+                </span>
+              {% endif %}
+            </td>
+            <td class="small text-muted">{{ loc.date_derniere_revision or '—' }}</td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div class="ux-form-actions p-3 border-top d-flex gap-2 align-items-center">
+        <button type="submit" class="btn btn-primary" onclick="return confirmerIndexationMasse();">
+          <i class="bi bi-check-circle me-2"></i>Appliquer l'indexation sélectionnée
+        </button>
+        <span class="text-muted small ms-2">
+          La révision met à jour le loyer indexé. Les lettres de notification restent à générer individuellement.
+        </span>
+      </div>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle-fill text-success display-4 d-block mb-2"></i>
+    <p>Aucune révision calculable automatiquement.</p>
+    <p class="small">Vérifiez que les indices IRL de référence et les derniers indices sont bien renseignés
+    dans <a href="{{ nav_url('revision_liste') }}">le tableau de révision</a>.</p>
+  </div>
+</div>
+{% endif %}
+
+</div>
+
+<script>
+document.getElementById('selectAll').addEventListener('change', function() {
+  // Ne (dé)coche que les lignes actives (les lignes bloquées DPE sont disabled).
+  document.querySelectorAll('.chk-item:not(:disabled)').forEach(cb => cb.checked = this.checked);
+});
+
+// Mission R09, volet 5 : le message de confirmation rappelle le nombre de
+// locataires sélectionnés et signale la présence d'au moins un plafonnement.
+function confirmerIndexationMasse() {
+  var coches = Array.prototype.slice.call(document.querySelectorAll('.chk-item:checked'));
+  if (coches.length === 0) {
+    alert("Aucun locataire sélectionné. Cochez au moins une ligne.");
+    return false;
+  }
+  var nbPlafonnes = coches.filter(function(cb) { return cb.dataset.plafonne === '1'; }).length;
+  var msg = "Appliquer l'indexation IRL à " + coches.length + " locataire(s) sélectionné(s) ? "
+          + "Cette action met à jour les loyers indexés.";
+  if (nbPlafonnes > 0) {
+    msg += "\n\n⚠ " + nbPlafonnes + " loyer(s) sélectionné(s) ont été plafonnés "
+         + "(plafond légal 3,5 % ou encadrement zone tendue) : le montant appliqué "
+         + "sera le montant plafonné.";
+  }
+  return confirm(msg);
+}
+</script>
+{% endblock %}

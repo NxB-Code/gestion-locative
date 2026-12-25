@@ -1,0 +1,184 @@
+{% extends 'base.html' %}
+{% block title %}Communications{% endblock %}
+{% block content %}
+
+{% if not (carte_interne and fiche_contexte) %}<div class="mb-3">
+  <h4 class="mb-0"><i class="bi bi-chat-dots me-2 text-primary"></i>Historique des communications</h4>
+  <div class="text-muted small mt-1">Historique lie aux locataires, conserve pour consultation et liens profonds.</div>
+</div>{% endif %}
+
+
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" action="{{ url_for('communications_liste') }}" class="row g-2 align-items-end">
+      
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold"><i class="bi bi-building me-1"></i>Société</label>
+        <select name="societe" class="form-select form-select-sm">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="col-md-4">
+        <label class="form-label form-label-sm mb-1 fw-semibold"><i class="bi bi-person me-1"></i>Locataire</label>
+        <select name="locataire" class="form-select form-select-sm">
+          <option value="">Tous</option>
+          {% for loc in locataires %}
+          <option value="{{ loc.id_locataire }}" {% if loc.id_locataire == filtre_locataire %}selected{% endif %}>
+            {{ loc.identite_complete }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+        <a href="{{ nav_url('communications.communications_liste') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x-lg"></i></a>
+      </div>
+      <div class="col-auto ms-auto">
+        {% if filtre_locataire %}
+        <a href="{{ communication_action }}" class="btn btn-sm btn-outline-success">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter pour ce locataire
+        </a>
+        {% else %}
+        <a href="{{ communication_action }}" class="btn btn-sm btn-primary">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter une communication
+        </a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% with endpoint='communications_liste', args={'locataire': filtre_locataire, 'societe': filtre_societe} %}
+  {% include '_recherche.html' %}
+{% endwith %}
+<div class="card">
+  <div class="card-body p-0">
+    {% if communications %}
+    <table class="table table-hover mb-0 small sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Date</th>
+          <th data-col="1">Type</th>
+          <th data-col="2">Locataire</th>
+          <th data-col="3">Objet</th>
+          <th data-col="4">Destinataire</th>
+          <th data-col="5">Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in communications %}
+        <tr>
+          <td class="text-muted">{{ c.date_communication or '—' }}</td>
+          <td>
+            {% set type_colors = {
+              'Email': 'info', 'Courrier': 'secondary', 'SMS': 'primary',
+              'Appel': 'success', 'Relance': 'warning', 'Quittance': 'success', 'Note': 'light'
+            } %}
+            {% set tc = type_colors.get(c.type_communication, 'secondary') %}
+            <span class="badge bg-{{ tc }} {{ 'text-dark' if tc in ['info','warning','light'] else '' }}">
+              {{ c.type_communication }}
+            </span>
+          </td>
+          <td>
+            {% if c.identite_complete %}
+              <a href="{{ url_for('communications_liste', locataire=c.id_locataire) }}"
+                 class="text-decoration-none">{{ c.identite_complete }}</a>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {{ c.objet or '—' }}
+            {% if c.contenu %}<details><summary>Contenu complet</summary><div style="white-space:pre-wrap">{{ c.contenu }}</div></details>{% endif %}
+            {% if c.contenu %}
+              <button class="btn btn-link btn-sm p-0 ms-1" data-bs-toggle="tooltip"
+                      title="{{ c.contenu[:200] }}">
+                <i class="bi bi-eye text-muted"></i>
+              </button>
+            {% endif %}
+          </td>
+          <td class="text-muted">{{ c.destinataire or '—' }}</td>
+          <td>
+            {% set s_colors = {'Envoyé':'success','Reçu':'info','En attente':'warning','Annulé':'secondary'} %}
+            {% set sc = s_colors.get(c.statut, 'secondary') %}
+            <span class="badge bg-{{ sc }} {{ 'text-dark' if sc in ['info','warning'] else '' }}">
+              {{ c.statut }}
+            </span>
+          </td>
+          <td>
+            {% if c.id_flux %}
+              <a href="{{ url_for('quittance_apercu', id_transaction=c.id_flux) }}"
+                 class="btn btn-outline-primary btn-action btn-sm" title="Voir la quittance liée" target="_blank">
+                <i class="bi bi-receipt"></i>
+              </a>
+            {% endif %}
+            <form method="post"
+                  action="{{ url_for('communication_supprimer', id_communication=c.id_communication, **journal_params) }}"
+                  class="d-inline"
+                  onsubmit="return confirm('Supprimer définitivement cette communication ? Cette action est irréversible.')" data-nav-formulaire="communication:supprimer:{{ c.id_communication }}" data-carte-formulaire="communication:supprimer:{{ c.id_communication }}" data-carte-etat-saisie="propre">
+              {% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-danger btn-action btn-sm" title="Supprimer définitivement">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted text-center py-5">
+      <i class="bi bi-chat-dots fs-2 d-block mb-2"></i>
+      Aucune communication trouvee{% if filtre_locataire or filtre_societe or recherche %} avec ce contexte{% endif %}.<br>
+      <small>Ajoutez une note depuis le locataire concerne si un echange doit rester dans l'historique.</small>
+      {% if filtre_locataire or filtre_societe or recherche %}
+      <br><a href="{{ url_for('communications_liste') }}">Effacer les filtres</a>
+      {% endif %}
+    </p>
+    {% endif %}
+  {% with endpoint='communications_liste', args={'locataire': filtre_locataire, 'societe': filtre_societe, 'q': recherche} %}
+    {% include '_pagination.html' %}
+  {% endwith %}
+  </div>
+</div>
+
+{% if carte_interne %}<details class="fiche-section" id="communications-statistiques"><summary>Statistiques globales du journal</summary>{% endif %}
+
+<div class="row g-3 mb-4">
+  {% for val, label, color, icon in [
+    (stats.get('total',0),    'Total',     'primary',   'bi-chat-dots'),
+    (stats.get('emails',0),   'Emails',    'info',      'bi-envelope'),
+    (stats.get('courriers',0),'Courriers', 'secondary', 'bi-envelope-paper'),
+    (stats.get('relances',0), 'Relances',  'warning',   'bi-exclamation-circle'),
+  ] %}
+  <div class="col-6 col-md-3">
+    <div class="card border-{{ color }} h-100">
+      <div class="card-body py-3 text-center">
+        <i class="bi {{ icon }} text-{{ color }} fs-4"></i>
+        <div class="fw-bold fs-4 mt-1">{{ val }}</div>
+        <div class="small text-muted">{{ label }}</div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+// Activer les tooltips après le bundle Bootstrap.
+document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+  new bootstrap.Tooltip(el, { html: false });
+});
+</script>
+{% endblock %}

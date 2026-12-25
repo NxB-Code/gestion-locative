@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Exercice clos : confirmation{% endblock %}
+{% block page_title %}Exercice déjà clos{% endblock %}
+{% block content %}
+
+<div style="max-width:760px">
+  <div class="alert alert-warning" data-exercice-clos="{{ annees|join(',') }}" role="alert">
+    <strong>{% if geste == 'restaurer' %}Restaurer{% else %}Archiver{% endif %} ce loyer de {{ mois }} ({{ nom }})
+    change les recettes d'un exercice déjà clos{% if nom_societe %} de {{ nom_societe }}{% endif %}.</strong>
+    <p class="mb-0 mt-2">
+      La déclaration de {{ annees|join(', ') }} déjà déposée devra être rectifiée : voyez votre comptable.
+      Rien n'est écrit tant que vous n'avez pas confirmé.
+    </p>
+  </div>
+  <form method="post" action="{{ action_url }}" class="d-flex gap-2 align-items-center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="geste" value="confirmer">
+    {% if nav_retour %}<input type="hidden" name="nav_retour" value="{{ nav_retour }}">{% endif %}
+    <button type="submit" class="btn btn-warning">
+      <i class="bi bi-check2-circle me-1"></i>Confirmer : {% if geste == 'restaurer' %}restaurer{% else %}archiver{% endif %} ce loyer
+    </button>
+    <a href="{{ retour_url }}" class="btn btn-outline-secondary">Annuler</a>
+  </form>
+</div>
+{% endblock %}

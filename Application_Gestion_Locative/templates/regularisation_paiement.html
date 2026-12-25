@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}{{ titre }} — {{ reg['identite_complete'] }}{% endblock %}
+{% block page_title %}{{ titre }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="fw-semibold">{{ reg['identite_complete'] or reg['id_locataire'] }} — régularisation {{ reg['annee'] }}</div>
+        <div>Écart : {% if lu['ecart'] > 0 %}+{% endif %}{{ lu['ecart']|montant_fr }}</div>
+        <div data-testid="reste-paiement-regul">
+          {% if reste > 0 %}Reste à payer : {{ reste|montant_fr }}{% elif reste < 0 %}Reste à rendre : {{ (-reste)|montant_fr }}{% else %}Reste : {{ 0|montant_fr }}{% endif %}
+        </div>
+        {% if deja_retenu %}
+        <div data-testid="deja-retenu">Dont {{ deja_retenu|montant_fr }} déjà {{ 'retenus sur le dépôt' if reste > 0 else 'comptés dans la retenue sur le dépôt' }}.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if message and message != refus %}<div class="alert alert-warning" role="alert">{{ message }}</div>{% endif %}
+    {% if a_confirmer %}<div class="alert alert-warning" role="alert">{{ a_confirmer }}</div>{% endif %}
+    {% if deja_sur_loyer %}
+    <div class="alert alert-warning" role="alert" data-testid="avertissement-versement-loyer">
+      Le compte porte déjà {{ deja_sur_loyer|montant_fr }} versés en trop. Est-ce ce paiement, noté sur un loyer ?
+      <a href="{{ nav_url('flux.flux_liste', locataire=reg['id_locataire']) }}" class="alert-link">Voir ses loyers</a>
+    </div>
+    {% endif %}
+
+    {% if lu['paiements'] %}
+    <div class="card mb-3">
+      <div class="card-header">Déjà noté</div>
+      <ul class="list-group list-group-flush">
+        {% for p in lu['paiements'] %}
+        <li class="list-group-item d-flex align-items-center gap-3">
+          <span class="flex-grow-1">{{ 'Reçu' if p['sens'] == 'recu' else 'Rendu' }} {{ p['montant']|montant_fr }} le {{ p['date_paiement'][8:10] }}/{{ p['date_paiement'][5:7] }}/{{ p['date_paiement'][:4] }} ({{ p['moyen'] }}){% if p['notes'] %} — {{ p['notes'] }}{% endif %}</span>
+          <div class="flex-shrink-0">
+          <form method="post" action="{{ url_for('locatif.regularisation_paiement_annuler', id_reg=reg['id_reg'], id_paiement=p['id']) }}"
+                class="ux-formulaire m-0" onsubmit="return confirm('Retirer ce paiement ? Il restera au journal.')">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-danger btn-sm">Retirer ce paiement</button>
+          </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if lien_depot %}
+    <p><a href="{{ nav_url('locatif.dg_restitution', id_locataire=reg['id_locataire']) }}">Ouvrir la restitution du dépôt</a></p>
+    {% endif %}
+
+    {% if refus %}
+    <div class="alert alert-info" role="alert">{{ refus }}</div>
+    <a href="{{ nav_url('locatif.regularisation_liste', annee=reg['annee']) }}" class="btn btn-outline-secondary">Retour à la liste</a>
+    {% else %}
+    <div class="card">
+      <div class="card-body">
+        <form method="post" action="{{ url_for('locatif.regularisation_paiement', id_reg=reg['id_reg']) }}" id="form-paiement-regul"
+              data-carte-formulaire="regularisation_paiement-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% elif request.values.get('retour_liste') %}<input type="hidden" name="retour_liste" value="{{ request.values.get('retour_liste') }}">{% endif %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="reste_affiche" value="{{ reste }}">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="date_paiement">Date</label>
+              <input type="date" class="form-control" id="date_paiement" name="date_paiement" value="{{ valeurs['date_paiement'] }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="montant">Montant (€)</label>
+              <input type="text" inputmode="decimal" class="form-control" id="montant" name="montant" value="{{ valeurs['montant'] }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="moyen">Moyen</label>
+              <select class="form-select" id="moyen" name="moyen">
+                {% for m in moyens %}<option value="{{ m }}" {% if m == valeurs['moyen'] %}selected{% endif %}>{{ m }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="notes">Note (facultative)</label>
+              <input type="text" class="form-control" id="notes" name="notes" value="{{ valeurs['notes'] }}">
+            </div>
+          </div>
+          <div class="mt-3">
+            <button type="submit" class="btn btn-primary">{{ titre }}</button>
+            <a href="{{ nav_url('locatif.regularisation_liste', annee=reg['annee']) }}" class="btn btn-outline-secondary">Retour à la liste</a>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}

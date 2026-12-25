@@ -1,0 +1,540 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Preview import — validation' if lecture_ia else 'Informations du document' }}{% endblock %}
+{% block page_title %}{{ "Verifier et valider l'import" if lecture_ia else 'Informations du document' }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('documents.documents_liste') }}">Documents</a></li>
+<li class="breadcrumb-item"><a href="{{ url_for('documents.documents_importer_formulaire') }}">Importer</a></li>
+<li class="breadcrumb-item active">Preview</li>
+{% endblock %}
+{% block content %}
+{% set donnees = dict(payload.get('donnees_ia') or {}) %}
+{% set saisie = payload.get('saisie_finale') or {} %}
+{% set _ = donnees.update(saisie) %}
+{% set statut_ia = payload.get('statut_ia') %}
+
+{% set warnings_ia = payload.get('warnings_ia') or [] %}
+{% set warnings_par_champ = {} %}
+{% for w in warnings_ia %}
+  {% set champ = w.get('champ') %}
+  {% if champ %}
+    {% set _lst = warnings_par_champ.setdefault(champ, []) %}
+    {% set _ = _lst.append(w.get('message') or w.get('code') or '') %}
+  {% endif %}
+{% endfor %}
+
+{% set ecarts_base = payload.get('ecarts_base') or [] %}
+{% set ecart_bloquant = payload.get('comporte_ecart_bloquant') %}
+{% set identite_entite_source = payload.get('identite_entite_source') or '' %}
+{% set ecarts_par_champ = {} %}
+{% for e in ecarts_base %}
+  {% set champ_e = e.get('champ_ia') %}
+  {% if champ_e %}
+    {% set _lst_e = ecarts_par_champ.setdefault(champ_e, []) %}
+    {% set _ = _lst_e.append(e) %}
+  {% endif %}
+{% endfor %}
+
+<p class="fiche-resume">Fichier reçu : {{ payload.get('nom_fichier_original') }} · Vérifiez la destination et les données, puis validez.</p>
+{% if payload.get('issue_a_verifier') %}
+<div class="alert alert-warning" role="alert">L'enregistrement reste à vérifier. Cette validation est verrouillée.
+<a href="{{ url_for('documents.documents_liste') }}" target="_blank" rel="noopener noreferrer">Consulter les documents</a></div>
+{% endif %}
+<div class="row g-4">
+
+  
+  <div class="{{ 'col-12' if carte_interne else 'col-lg-6' }}">
+    <details class="fiche-section" id="import-apercu"><summary>Aperçu du fichier reçu</summary>
+    <div class="card shadow-sm h-100">
+      <div class="card-header fw-semibold py-2 d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-file-earmark me-2"></i>Apercu du document</span>
+        <span class="text-muted small">{{ payload.get('nom_fichier_original') }}</span>
+      </div>
+      <div class="card-body p-2" style="min-height: 600px;">
+        {% set ext = (payload.get('extension') or '')|lower %}
+        {% if ext == '.pdf' %}
+          <iframe src="{{ url_for('documents.documents_importer_preview_fichier', id_session=id_session) }}"
+                  class="w-100 border rounded"
+                  style="height: 70vh;"
+                  title="Apercu PDF"></iframe>
+        {% elif ext in ['.jpg', '.jpeg', '.png', '.webp'] %}
+          <img src="{{ url_for('documents.documents_importer_preview_fichier', id_session=id_session) }}"
+               alt="Apercu image" class="img-fluid rounded border"
+               style="max-height: 70vh; display: block; margin: 0 auto;">
+        {% else %}
+          <div class="alert alert-warning">Format non previsualisable.</div>
+        {% endif %}
+      </div>
+    </div>
+    </details>
+  </div>
+
+  
+  <div class="{{ 'col-12' if carte_interne else 'col-lg-6' }}">
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold py-2">
+        <i class="bi bi-pencil-square me-2"></i>
+        {{ 'Metadonnees extraites' if lecture_ia else 'Informations du document' }}
+        {% if statut_ia == 'ok' and lecture_ia %}
+          <span class="badge bg-success ms-2">
+            <i class="bi bi-check-circle me-1"></i>Analyse Gemma OK
+          </span>
+          {% if donnees.get('score_confiance') is not none %}
+            <span class="badge bg-info text-dark ms-1">
+              Confiance : {{ "%.0f"|format((donnees.get('score_confiance') or 0) * 100) }}%
+            </span>
+          {% endif %}
+        {% else %}
+          <span class="badge bg-warning text-dark ms-2">
+            <i class="bi bi-exclamation-triangle me-1"></i>Saisie manuelle
+          </span>
+        {% endif %}
+        
+        {% if payload.get('cascade_doute') %}
+          <span class="badge bg-warning text-dark ms-2"
+                id="indicateurAnalyseIaIncomplete"
+                title="L'OCR cascade s'est execute mais aucun champ exploitable n'a pu etre extrait. Renseignez les champs manuellement.">
+            &#9888; Analyse IA incomplete
+          </span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+
+        {% if payload.get('lecture_eteinte') %}
+          <div class="alert alert-info py-2 px-3 small" role="status" data-testid="lecture-eteinte">La lecture automatique viendra dans une prochaine version : complétez les champs. Votre fichier est gardé.</div>
+        {% elif payload.get('lecture_indisponible') %}
+          <div class="alert alert-warning py-2 px-3 small" role="alert" data-testid="lecture-indisponible">
+            La lecture automatique n'est pas disponible. Votre fichier est gardé :
+            remplissez les champs ci-dessous, puis enregistrez.
+          </div>
+        {% elif payload.get('erreur_ia') %}
+          <div class="alert alert-warning py-2 px-3 small" role="alert">
+            <strong>Ollama :</strong> {{ payload.get('erreur_ia') }}
+            <br>
+            Saisissez les metadonnees manuellement ci-dessous.
+          </div>
+        {% endif %}
+
+        <div class="alert alert-info py-2 px-3 small" role="alert">
+          <i class="bi bi-eye-fill me-1"></i>
+          <strong>Verifiez les montants et les dates</strong> avant de sauvegarder.
+          {% if lecture_ia %}Les valeurs pre-remplies par Gemma sont indicatives.{% endif %}
+        </div>
+
+        
+        {% if payload.get('pipeline_utilise') == 'ocr_cascade' %}
+          <div class="alert alert-primary py-1 px-2 small d-inline-block mb-2"
+               role="alert" id="badgePipelineOcrCascade">
+            <i class="bi bi-scan me-1"></i>
+            <strong>Mode OCR cascade</strong> &mdash; scan detecte,
+            transcription OCR puis extraction sur texte.
+          </div>
+        {% endif %}
+
+        
+        {% if payload.get('mode_auto_actif_pour_type') and payload.get('auto_motifs_libelles') %}
+          <div class="alert alert-info py-2 px-3 small" role="alert"
+               id="bandeauMotifsAutoPreparer"
+               data-testid="bandeau-motifs-auto-preparer">
+            <i class="bi bi-robot me-1"></i>
+            <strong>Mode automatique actif pour ce type</strong> —
+            import préparé pour votre validation car&nbsp;:
+            <ul class="mb-0 mt-1 ps-4">
+              {% for motif in payload.get('auto_motifs_libelles') %}
+                <li>{{ motif }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+
+        
+        {% if warnings_ia %}
+          <div class="alert alert-warning py-2 px-3 small" role="alert"
+               id="bandeauWarningsIA">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            <strong>Attention — {{ warnings_ia|length }} champ(s) a verifier :</strong>
+            <ul class="mb-0 mt-1 ps-4">
+              {% for w in warnings_ia %}
+                <li><strong>{{ w.get('champ') }}</strong> : {{ w.get('message') }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% elif payload.get('garde_fous_erreur_technique') %}
+          
+          <div class="alert alert-danger py-2 px-3 small" role="alert"
+               id="bandeauGardeFousErreurTechnique">
+            <i class="bi bi-exclamation-octagon-fill me-1"></i>
+            <strong>Vérification automatique indisponible pour ce document</strong> —
+            erreur technique lors du contrôle anti-hallucination IA. Ceci ne veut PAS
+            dire que les champs proposés sont corrects : relisez attentivement chaque
+            champ avant d'enregistrer.
+          </div>
+        {% endif %}
+
+        
+        
+        <details class="fiche-section mb-3" id="import-confiance"><summary>Détail de la confiance par champ</summary>
+        {% set confiance = payload.get('scores_confiance') %}
+        {% if confiance and confiance.get('par_champ') %}
+          {% set cpt = confiance.get('compteurs') or {} %}
+          {% set brut = donnees.get('extraction_pure_raw') or {} %}
+          <div class="card border mb-3" id="blocConfianceParChamp"
+               data-testid="bloc-confiance-par-champ">
+            <div class="card-header py-1 small fw-semibold">
+              <i class="bi bi-shield-check me-1"></i>
+              Confiance par champ :
+              {{ cpt.get('sur', 0) }} Sûr ·
+              {{ cpt.get('a_verifier', 0) }} À vérifier ·
+              {{ cpt.get('douteux', 0) }} Douteux ·
+              {{ cpt.get('manquant', 0) }} Manquant
+              {% if confiance.get('source_cache') %}
+                <span class="badge bg-secondary ms-1" id="badgeConfianceCache">
+                  résultat de cache — vérification du texte non rejouée
+                </span>
+              {% elif confiance.get('texte_verifie') %}
+                <span class="text-muted fw-normal ms-1">
+                  (PDF natif — texte vérifié)
+                </span>
+              {% else %}
+                <span class="text-muted fw-normal ms-1">
+                  (scan : texte non vérifiable)
+                </span>
+              {% endif %}
+            </div>
+            <ul class="list-group list-group-flush small"
+                id="listeConfianceParChamp">
+              {% for champ in confiance.get('ordre_relecture') or [] %}
+                {% set info = (confiance.get('par_champ') or {}).get(champ) or {} %}
+                {% set niveau = info.get('niveau') %}
+                <li class="list-group-item py-1 d-flex justify-content-between align-items-start"
+                    data-champ-confiance="{{ champ }}"
+                    data-niveau-confiance="{{ niveau }}">
+                  <span class="me-2">
+                    <strong>{{ champ }}</strong>
+                    {% if niveau != 'manquant' %}
+                      {% set valeur_brute = brut.get(champ) if brut.get(champ) is not none else donnees.get(champ) %}
+                      : {{ valeur_brute if valeur_brute is not none else '' }}
+                    {% endif %}
+                    {% if info.get('raisons') %}
+                      <br><span class="text-muted">{{ info.get('raisons')|join(' · ') }}</span>
+                    {% endif %}
+                  </span>
+                  <span class="badge
+                    {% if niveau == 'sur' %}bg-success
+                    {% elif niveau == 'a_verifier' %}bg-warning text-dark
+                    {% elif niveau == 'douteux' %}bg-danger
+                    {% else %}bg-secondary{% endif %}"
+                    title="{{ (info.get('raisons') or [])|join(' | ') }}">
+                    {{ info.get('libelle') or niveau }}
+                  </span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+
+        </details>
+
+        <form method="post"
+              data-carte-formulaire="import-sauvegarde-{{ id_session }}"
+              data-carte-etat-saisie="{{ etat_saisie|default('propre') }}"
+              action="{{ url_for('documents.documents_importer_sauvegarder') }}">
+          {% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="id_session" value="{{ id_session }}">
+
+          <div class="mb-3">
+            <label for="type_document" class="form-label fw-semibold">
+              Type de document <span class="text-danger">*</span>
+            </label>
+            <select name="type_document" id="type_document" class="form-select" required>
+              <option value="">— Choisir —</option>
+              {% for v, label in types_document %}
+                <option value="{{ v }}" {% if v == type_document_choisi %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <details class="fiche-section" id="import-metadonnees" {% if ecart_bloquant or etat_saisie|default('propre') != 'propre' %}open{% endif %}>
+            <summary>Dates, montant et références du document</summary>
+          <div class="mb-3">
+            <label for="type_document_sous_type" class="form-label fw-semibold">
+              Sous-type <span class="text-muted small">(optionnel)</span>
+            </label>
+            <input type="text" name="type_document_sous_type" id="type_document_sous_type"
+                   class="form-control"
+                   value="{{ donnees.get('type_document_sous_type') or '' }}"
+                   placeholder="ex : quittance mensuelle, facture plomberie">
+          </div>
+
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label for="annee_document" class="form-label fw-semibold">
+                Annee
+                <span class="badge bg-warning text-dark ms-1" title="Verifiez la valeur">
+                  <i class="bi bi-eye-fill"></i>
+                </span>
+              </label>
+              <input type="number" name="annee_document" id="annee_document"
+                     class="form-control{% if 'date_document' in warnings_par_champ %} border-warning{% endif %}"
+                     min="1900" max="2100"
+                     value="{{ donnees.get('annee_document') or '' }}">
+            </div>
+            <div class="col-md-8">
+              <label for="date_document" class="form-label fw-semibold">
+                Date du document
+                <span class="badge bg-warning text-dark ms-1" title="Verifiez la valeur">
+                  <i class="bi bi-eye-fill"></i>
+                </span>
+                {% if 'date_document' in warnings_par_champ %}
+                  <i class="bi bi-exclamation-triangle-fill text-warning ms-1"
+                     data-bs-toggle="tooltip"
+                     data-warning-champ="date_document"
+                     title="{{ warnings_par_champ['date_document']|join(' | ') }}"></i>
+                {% endif %}
+              </label>
+              <input type="date" name="date_document" id="date_document"
+                     class="form-control{% if 'date_document' in warnings_par_champ %} border-warning{% endif %}"
+                     value="{{ donnees.get('date_document') or '' }}">
+            </div>
+          </div>
+
+          <div class="mb-3 mt-2">
+            <label for="montant_euros" class="form-label fw-semibold">
+              Montant (€)
+              <span class="badge bg-warning text-dark ms-1" title="Verifiez la valeur">
+                <i class="bi bi-eye-fill"></i> Verifiez
+              </span>
+            </label>
+            <input type="number" step="0.01" name="montant_euros" id="montant_euros"
+                   class="form-control"
+                   value="{{ donnees.get('montant_euros') if donnees.get('montant_euros') is not none else '' }}"
+                   placeholder="ex : 1234.56">
+            <div class="form-text">
+              Laissez vide si le document n'a pas de montant significatif.
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="numero_piece" class="form-label fw-semibold">
+              Numero de piece <span class="text-muted small">(optionnel)</span>
+            </label>
+            <input type="text" name="numero_piece" id="numero_piece"
+                   class="form-control"
+                   value="{{ donnees.get('numero_piece') or '' }}"
+                   placeholder="ex : FACT-2024-015">
+          </div>
+
+          </details>
+          <hr class="my-3">
+
+          <div class="mb-3">
+            <label for="id_bien" class="form-label fw-semibold">
+              Bien concerne {% if bien_facultatif %}<span class="text-muted small">(optionnel)</span>{% else %}<span class="text-danger">*</span>{% endif %}
+              {% if 'adresse_bien' in warnings_par_champ %}
+                <i class="bi bi-exclamation-triangle-fill text-warning ms-1"
+                   data-bs-toggle="tooltip"
+                   data-warning-champ="adresse_bien"
+                   title="{{ warnings_par_champ['adresse_bien']|join(' | ') }}"></i>
+              {% endif %}
+            </label>
+            {% if 'adresse_bien' in warnings_par_champ %}
+              <div class="form-text text-warning small mb-1">
+                <i class="bi bi-info-circle me-1"></i>
+                L'IA a extrait l'adresse
+                « {{ donnees.get('adresse_bien') or '' }} ».
+                {{ warnings_par_champ['adresse_bien']|join(' ') }}
+              </div>
+            {% endif %}
+            
+            {% set _ecarts_adr = ecarts_par_champ.get('adresse_bien') or [] %}
+            {% set _adr_bloquant = _ecarts_adr|selectattr('severite', 'equalto', 'bloquant')|list|length > 0 %}
+            <select name="id_bien" id="id_bien" class="form-select
+              {% if _adr_bloquant %} border-danger
+              {% elif 'adresse_bien' in warnings_par_champ %} border-warning
+              {% endif %}" {% if not bien_facultatif %}required{% endif %}>
+              <option value="">{{ '— Aucun bien précis —' if bien_facultatif else '— Choisir un bien —' }}</option>
+              {% for b in biens %}
+                <option value="{{ b['id_bien'] }}"
+                        {% if b['id_bien'] == saisie.get('id_bien', payload.get('id_bien_prefer')) %}selected{% endif %}>
+                  {{ b['id_bien'] }} — {{ b.get('adresse_complete') or b.get('adresse_numero_rue') or '' }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label for="id_locataire" class="form-label fw-semibold">
+              Locataire concerne <span class="text-muted small">(optionnel)</span>
+            </label>
+            <select name="id_locataire" id="id_locataire" class="form-select">
+              <option value="">— Aucun locataire specifique —</option>
+              {% for l in locataires %}
+                <option value="{{ l['id_locataire'] }}"
+                        data-id-bien="{{ l.get('id_bien_affecte') or '' }}"
+                        {% if l['id_locataire'] == saisie.get('id_locataire', payload.get('id_locataire_prefer')) %}selected{% endif %}>
+                  {{ l.get('identite_complete') or l['id_locataire'] }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          
+          <div data-carte-confirmation id="import-confirmation">
+        {% if ecarts_base %}
+          <div class="{% if etat_saisie|default('propre') == 'confirmation' %}border rounded {% if ecart_bloquant %}border-danger text-danger{% else %}border-warning{% endif %}{% else %}alert {% if ecart_bloquant %}alert-danger{% else %}alert-warning{% endif %}{% endif %} py-2 px-3 small"
+               role="alert" id="bandeauEcartsBaseIA">
+            {% if ecart_bloquant %}
+              <i class="bi bi-x-octagon-fill me-1"></i>
+              <strong>Ecarts bloquants detectes ({{ ecarts_base|length }})
+                par rapport a la fiche enregistree
+                {% if identite_entite_source %}
+                  &laquo; {{ identite_entite_source }} &raquo;
+                {% endif %} :</strong>
+            {% else %}
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+              <strong>Ecarts detectes ({{ ecarts_base|length }})
+                par rapport a la fiche enregistree
+                {% if identite_entite_source %}
+                  &laquo; {{ identite_entite_source }} &raquo;
+                {% endif %} :</strong>
+            {% endif %}
+            <ul class="mb-0 mt-1 ps-4">
+              {% for e in ecarts_base %}
+                <li>
+                  <strong>{{ e.get('champ_ia') }}</strong>
+                  : IA = &laquo; {{ e.get('valeur_ia') }} &raquo;
+                  | Base = &laquo; {{ e.get('valeur_base') }} &raquo;
+                  <span class="badge ms-1
+                    {% if e.get('severite') == 'bloquant' %}bg-danger
+                    {% elif e.get('severite') == 'majeur' %}bg-warning text-dark
+                    {% elif e.get('severite') == 'mineur' %}bg-info text-dark
+                    {% else %}bg-secondary{% endif %}">
+                    {{ e.get('severite') }}
+                  </span>
+                  <br>
+                  <span class="text-muted">{{ e.get('message') }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+
+          {% if ecart_bloquant %}
+            <div class="form-check mt-3 p-3 border border-danger rounded bg-light"
+                 id="blocAcquittementEcarts">
+              <input class="form-check-input" type="checkbox"
+                     id="confirme_ecarts_bloquants"
+                     name="confirme_ecarts_bloquants" value="1">
+              <label class="form-check-label small fw-semibold text-danger"
+                     for="confirme_ecarts_bloquants">
+                Je confirme vouloir enregistrer ces donnees malgre les
+                ecarts detectes avec
+                {% if identite_entite_source %}
+                  &laquo; {{ identite_entite_source }} &raquo;
+                {% else %}
+                  l'entite source
+                {% endif %}.
+              </label>
+            </div>
+          {% endif %}
+
+          </div>
+
+          <div class="d-flex gap-2 flex-wrap mt-3">
+            <button type="submit"
+                    id="btnSauvegarderImport"
+                    class="btn btn-success"
+                    {% if ecart_bloquant or payload.get('issue_a_verifier') %}disabled{% endif %}>
+              <i class="bi bi-check2 me-1"></i>Sauvegarder
+            </button>
+            <a href="{{ nav_url('documents.documents_importer_formulaire', nav_conserver_retour=True) }}"
+               class="btn btn-outline-secondary">
+              <i class="bi bi-x-circle me-1"></i>Annuler
+            </a>
+          </div>
+        </form>
+
+      </div>
+    </div>
+
+    
+    {% if donnees and lecture_ia %}
+    <details class="mt-3">
+      <summary class="small text-muted">Donnees brutes extraites par Gemma (debug)</summary>
+      <pre class="small text-muted bg-light p-2 rounded border" style="max-height: 200px; overflow: auto;">{{ donnees|tojson(indent=2) }}</pre>
+    </details>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Filtrage dynamique des locataires selon le bien selectionne ─────────── */
+(function() {
+  var selBien = document.getElementById('id_bien');
+  var selLoc = document.getElementById('id_locataire');
+  if (!selBien || !selLoc) return;
+
+  function filtrer() {
+    var idBien = selBien.value;
+    var valeurCourante = selLoc.value;
+    Array.from(selLoc.options).forEach(function(opt) {
+      if (opt.value === '') { opt.style.display = ''; return; }
+      var idb = opt.getAttribute('data-id-bien') || '';
+      opt.style.display = (!idBien || idb === idBien) ? '' : 'none';
+    });
+    // Si la valeur courante est masquee, on la remet a vide
+    var optCourante = Array.from(selLoc.options).find(function(o) { return o.value === valeurCourante; });
+    if (optCourante && optCourante.style.display === 'none') {
+      selLoc.value = '';
+    }
+  }
+
+  selBien.addEventListener('change', filtrer);
+  filtrer();
+})();
+
+/* ── Correction P5 Gardes-fous anti-hallucination (2026-04-24) ───────────── */
+/* Active les tooltips Bootstrap sur les icones d'avertissement ajoutees a   */
+/* cote des labels quand un garde-fou post-extraction a detecte un champ     */
+/* suspect (adresse inconnue, date future, annee incoherente avec le nom    */
+/* de fichier, etc.). Informatif uniquement : ne bloque pas le bouton        */
+/* "Enregistrer" — le bailleur garde le dernier mot.                         */
+(function() {
+  if (typeof bootstrap === 'undefined' || !bootstrap.Tooltip) return;
+  var nodes = document.querySelectorAll(
+    '[data-bs-toggle="tooltip"][data-warning-champ]'
+  );
+  Array.prototype.forEach.call(nodes, function(el) {
+    try { new bootstrap.Tooltip(el); } catch (e) { /* silencieux */ }
+  });
+})();
+
+/* ── Correction P5 Detection ecarts IA vs base entite (2026-04-25) ──────── */
+/* Quand au moins un ecart `bloquant` a ete detecte (#blocAcquittementEcarts */
+/* est present dans le DOM), on lie l'etat `disabled` du bouton Sauvegarder */
+/* a la case d'acquittement #confirme_ecarts_bloquants : tant qu'elle n'est  */
+/* pas cochee, le bouton reste desactive. Une double securite identique     */
+/* existe cote backend dans documents_importer_sauvegarder (refus si la     */
+/* session porte comporte_ecart_bloquant=True ET le POST n'a pas la cle).   */
+(function() {
+  var form = document.querySelector('form[data-carte-formulaire]');
+  var btn = document.getElementById('btnSauvegarderImport');
+  if (!form || !btn) return;
+  function syncEtat() {
+    var caseAcquit = form.querySelector('#confirme_ecarts_bloquants');
+    btn.disabled = form.dataset.carteEtatSaisie === 'a_verifier' || {{ payload.get('issue_a_verifier', false)|tojson }} || !!(caseAcquit && !caseAcquit.checked);
+  }
+  form.addEventListener('change', syncEtat);
+  form.addEventListener('carte:saisie-resynchronisee', function() {
+    // Le socle ajoute les confirmations neuves avant le bloc initial.
+    Array.from(form.querySelectorAll('#import-confirmation')).slice(1).forEach(function(bloc) { bloc.remove(); });
+    syncEtat();
+  });
+  form.addEventListener('carte:soumission-terminee', syncEtat);
+  syncEtat();
+})();
+</script>
+{% endblock %}

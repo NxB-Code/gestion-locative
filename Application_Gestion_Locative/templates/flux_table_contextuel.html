@@ -1,0 +1,27 @@
+{% from '_montants_flux.html' import cellule_encaisse, cellule_reste, infobulle_statut %}
+<div class="table-responsive mb-3" data-testid="flux-table-contextuelle" role="region" aria-label="Loyers et paiements du dossier" tabindex="0">
+  <table class="table table-sm table-hover align-middle">
+    <caption class="ux-tri-prefix">Trier les loyers</caption>
+    <thead><tr><th>{{ th_tri('mois_facturation', 'Mois') }}</th>{% if not filtre_loc %}<th class="ux-entete-secondaire">Dossier</th>{% endif %}<th class="text-end">{{ th_tri('appele', 'Appelé') }}</th><th class="text-end">{{ th_tri('encaisse', 'Encaissé') }}</th><th class="text-end ux-entete-secondaire">{{ th_tri('reste', 'Reste') }}</th><th class="ux-entete-secondaire">Statut</th><th class="ux-entete-secondaire">Actions</th></tr></thead>
+    <tbody>
+    
+    {% for f in flux %}
+      <tr>
+        <td class="ux-flux-mois"><span class="ux-cell-label">Mois</span>{{ f.mois_facturation }}</td>
+        {% if not filtre_loc %}<td class="ux-flux-dossier"><span class="ux-cell-label">Dossier</span>{{ f.identite_complete }}<small class="d-block text-muted">{{ f.id_locataire }}</small></td>{% endif %}
+        <td class="text-end text-nowrap ux-flux-montant"><span class="ux-cell-label">Appelé</span>{{ f.appel_propre|montant_fr }}</td>
+        <td class="text-end text-nowrap ux-flux-montant"><span class="ux-cell-label">Encaissé</span>{{ cellule_encaisse(f) }}</td>
+        <td class="text-end text-nowrap ux-flux-montant"><span class="ux-cell-label">Reste</span>{{ cellule_reste(f, false) }}</td>
+        <td class="ux-flux-statut"><span class="ux-cell-label">Statut</span><span{% if infobulle_statut(f) %} title="{{ infobulle_statut(f) }}"{% endif %}>{{ f.vignette_flux }}</span>{% if f.rapproche %}<small class="d-block">Rapproché</small>{% endif %}</td>
+        <td class="ux-flux-actions"><span class="ux-cell-label">Actions</span><div class="d-flex gap-1 flex-wrap">
+          {% if not f.rapproche %}
+          <a class="btn btn-sm btn-primary" href="{{ url_for('flux.flux_enregistrer_paiement', id_transaction=f.id_transaction, retour_liste=url_liste_flux, **carte_params) }}">Paiement</a>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('flux.flux_modifier', id_transaction=f.id_transaction, retour_liste=url_liste_flux, **carte_params) }}">Détail / modifier</a>
+          {% else %}<button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('flux-actions-completes').open=true; document.getElementById('flux-actions-completes').scrollIntoView({block:'start'});">Actions bancaires</button>{% endif %}
+        </div></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="text-muted py-3 ux-flux-vide">Aucun flux dans cette période. Les filtres du dossier restent conservés.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% with endpoint='flux_liste', args={'societe': filtre_societe, 'bien': filtre_bien, 'locataire': filtre_loc, 'statut': filtre_statut, 'mois_debut': filtre_mois_debut, 'mois_fin': filtre_mois_fin, 'avant_reprise': filtre_avant_reprise, 'tri': tri, 'ordre': ordre} %}{% include '_pagination.html' %}{% endwith %}

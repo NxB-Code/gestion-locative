@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}Factures réparties{% endblock %}
+{% block page_title %}Factures réparties{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('depenses_liste') }}">Dépenses</a></li>
+<li class="breadcrumb-item active">Factures réparties</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+  <a class="btn btn-primary" href="{{ url_for('factures_reparties.facture_nouvelle') }}" data-testid="facture-nouvelle">Répartir une facture</a>
+  <small class="text-muted">Pour une dépense déjà importée de la banque, la répartition se fera sur la dépense elle-même (prochain lot).</small>
+</div>
+
+{% if message %}
+<div class="card border-danger mb-3"><div class="card-body small" data-testid="facture-distinctes-message">{{ message }}</div></div>
+{% endif %}
+
+{% if anomalies %}
+<div class="card border-warning mb-3" data-testid="facture-controles">
+  <div class="card-header"><strong>À vérifier</strong></div>
+  <ul class="list-group list-group-flush">
+    {% for a in anomalies %}
+    <li class="list-group-item small" data-testid="facture-anomalie" data-code="{{ a.code }}">
+      <span class="badge bg-warning text-dark me-2">{{ a.code }}</span>{{ a.texte }}
+      {% if a.id_facture %}<a href="{{ url_for('factures_reparties.facture_etat', id_facture=a.id_facture) }}">{{ a.id_facture }}</a>{% endif %}
+      {% if a.code == 'K6' and a.id_depense %}
+      <form method="post" action="{{ url_for('factures_reparties.factures_distinctes') }}" class="d-inline ms-2" data-testid="facture-distinctes-declarer">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="id_facture" value="{{ a.id_facture }}">
+        <input type="hidden" name="id_depense" value="{{ a.id_depense }}">
+        <button type="submit" name="geste" value="declarer" class="btn btn-sm btn-outline-secondary">{{ libelle_declarer }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if distinctes %}
+<div class="card mb-3" data-testid="facture-distinctes">
+  <ul class="list-group list-group-flush">
+    {% for d in distinctes %}
+    <li class="list-group-item small" data-testid="facture-distinctes-ligne" data-facture="{{ d.id_facture }}" data-depense="{{ d.id_depense }}">
+      {{ mention_distinctes.format(date=d.levee[8:10] ~ '/' ~ d.levee[5:7] ~ '/' ~ d.levee[0:4]) }}
+      : <a href="{{ url_for('factures_reparties.facture_etat', id_facture=d.id_facture) }}">{{ d.id_facture }}</a> et la dépense {{ d.id_depense }}
+      <form method="post" action="{{ url_for('factures_reparties.factures_distinctes') }}" class="d-inline ms-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="id_facture" value="{{ d.id_facture }}">
+        <input type="hidden" name="id_depense" value="{{ d.id_depense }}">
+        <button type="submit" name="geste" value="annuler" class="btn btn-sm btn-outline-secondary">{{ libelle_annuler }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card" data-testid="facture-liste">
+  <div class="card-body p-0">
+    {% if factures %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr><th>Payée le</th><th>Fournisseur</th><th>Nature</th><th>Payé par</th><th class="text-end">Total</th><th>Parts</th><th></th></tr></thead>
+      <tbody>
+      {% for f in factures %}
+        <tr data-testid="facture-ligne-liste" {% if f.archive %}class="text-muted"{% endif %}>
+          <td>{{ f.date_paiement[8:10] }}/{{ f.date_paiement[5:7] }}/{{ f.date_paiement[0:4] }}</td>
+          <td>{{ f.fournisseur or f.libelle or '—' }}</td>
+          <td>{{ f.categorie }}</td>
+          <td>{{ f.payeur_nom }}</td>
+          <td class="text-end fw-semibold">{{ f.montant_total|montant_fr }}</td>
+          <td>{{ f.nb_parts }}{% if f.archive %} · annulée{% elif not f.scellee %} · brouillon{% endif %}</td>
+          <td><a href="{{ url_for('factures_reparties.facture_etat', id_facture=f.id_facture) }}">Ouvrir</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="px-3 py-3 mb-0" data-testid="facture-liste-vide">Aucune facture répartie.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

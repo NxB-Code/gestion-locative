@@ -1,0 +1,845 @@
+
+{% set avec_intermediaires_effectif = (avec_intermediaires is not defined) or avec_intermediaires %}
+<style>
+  /* Organigramme patrimoine (lot 2026-07-18, extrait en composant partagé
+     le 2026-07-19) : boites + traits par bordures, vanilla CSS, variables
+     --gl-* existantes (theme sombre ET clair). */
+  .carto-toggle-bar { display:flex; gap:.5rem; margin-bottom:1rem; }
+
+  .carto-pills { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:1rem; }
+  .carto-pill {
+    border:1px solid var(--gl-border); background:var(--gl-surface-2); color:var(--gl-text-soft);
+    border-radius:999px; padding:.3rem .8rem; font-size:.82rem; cursor:pointer;
+  }
+  .carto-pill:hover { background:var(--gl-hover); color:var(--gl-text); }
+  .carto-pill-count { color:var(--gl-text-muted); margin-left:.3rem; }
+
+  /* P2 (mission Carte unifiee lot 3, 2026-07-19) : retour bailleur -- les
+     pastilles de societes ne bougent plus JAMAIS (la deployee reste dans la
+     rangee, cf. la fonction JS deployerSociete du script partage) et
+     l'active est FRANCHEMENT coloree, memes conventions que le bouton "Par
+     societe" actif
+     (classe Bootstrap .btn-primary, --bs-primary est fourni par le CDN
+     Bootstrap et n'est PAS surcharge par theme ici -- lisible identique en
+     sombre et clair). Regles :hover et :active dupliquees explicitement
+     (specificite egale a .carto-pill:hover ci-dessus, l'ordre du fichier ne
+     doit pas etre la seule garantie). Le lisere blanc sur la pastille
+     d'action est un choix de contraste documente (rouge/orange restent
+     lisibles sur le fond bleu plein). */
+  .carto-pill.is-active,
+  .carto-pill.is-active:hover {
+    background:var(--bs-primary, #0d6efd); border-color:var(--bs-primary, #0d6efd); color:#fff;
+  }
+  .carto-pill.is-active .carto-pill-count { color:rgba(255,255,255,.85); }
+  .carto-pill.is-active .carto-pill-hors-suivi { color:rgba(255,255,255,.85) !important; }
+  .carto-pill.is-active .carto-pill-pastille { box-shadow:0 0 0 1px rgba(255,255,255,.75); }
+
+  .carto-box {
+    background:var(--gl-surface); border:1px solid var(--gl-border); border-radius:8px;
+    padding:.55rem .8rem; text-align:left; cursor:pointer; box-shadow:var(--gl-card-shadow);
+    min-width:150px; max-width:260px;
+  }
+  .carto-box:hover, .carto-box.is-selected { border-color:var(--gl-primary-border); background:var(--gl-hover); }
+  .carto-box-title { font-weight:600; font-size:.86rem; color:var(--gl-text); line-height:1.25; }
+  .carto-box-sub { font-size:.76rem; color:var(--gl-text-muted); margin-top:.15rem; }
+  .carto-badges { margin-top:.35rem; display:flex; flex-wrap:wrap; gap:.25rem; }
+
+  /* Pastilles de notification (mission Aujourd'hui v2, 2026-07-19, D2) :
+     rouge si au moins une action P0 du nœud, orange sinon, jamais posee si
+     zero action (le gabarit n'insere le <span> que si nb_actions > 0). Meme
+     rendu en theme sombre ET clair (couleurs de fond opaques, texte blanc). */
+  .carto-pastille {
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:1.15rem; height:1.15rem; padding:0 .3rem; border-radius:999px;
+    font-size:.68rem; font-weight:700; line-height:1; color:#fff; margin-left:.4rem;
+    vertical-align:middle;
+  }
+  .carto-pastille-rouge { background:#dc3545; }
+  .carto-pastille-orange { background:#fd7e14; }
+  .carto-pill-pastille { margin-left:.3rem; }
+
+  /* Section "Actions (N)" du panneau de detail (D3) */
+  /* T1 (mission Carte unifiee lot 4, 2026-07-19) : largeur LISIBLE (~640px
+     de texte) -- sans ce plafond, une seule colonne d'actions courtes
+     pourrait s'etirer jusqu'au plafond de la fenetre (1160px, cf. plus
+     bas), illisible en une ligne. */
+  .carto-detail-actions { margin-top:1rem; max-width:640px; }
+  .carto-detail-actions-title { font-weight:600; color:var(--gl-text); margin-bottom:.4rem; }
+  .carto-detail-actions-groupe { font-weight:600; font-size:.85rem; color:var(--gl-text); opacity:.85; margin:.5rem 0 .3rem; }
+  .carto-detail-action-item {
+    display:flex; align-items:flex-start; gap:.5rem; padding:.4rem 0;
+    border-bottom:1px solid var(--gl-border-soft);
+  }
+  .carto-detail-action-item:last-child { border-bottom:none; }
+  .carto-detail-action-titre { font-weight:500; color:var(--gl-text); font-size:.84rem; overflow-wrap:anywhere; }
+  .carto-detail-action-sub { font-size:.74rem; color:var(--gl-text-muted); overflow-wrap:anywhere; }
+
+  /* T4 (mission Carte unifiee lot 4, 2026-07-19) : au-dela d'un seuil
+     d'items (pose par le JS, classe `carto-detail-actions--multi`, jamais
+     en CSS statique), la section actions se scinde en 2 colonnes de
+     lecture. `columns` retenu plutot que `grid` : les items ont une
+     hauteur VARIABLE (titre + sous-titre + lien optionnels) et `columns`
+     remplit naturellement la colonne 1 de haut en bas PUIS la colonne 2
+     (ordre de lecture demande, priorites d'abord) sans recalcul JS d'un
+     nombre de lignes par colonne (un `grid-auto-flow:column` l'aurait
+     exige). Le titre "Actions (N)" sort du flux des colonnes via
+     `column-span:all` (reste au-dessus, pleine largeur). Le sous-groupe
+     "General (N)" ne doit jamais rester seul en bas de colonne (orphelin)
+     -> `break-after:avoid-column` sur son propre titre. Chaque item est
+     insecable -> `break-inside:avoid-column`. Le passage a 2 colonnes est
+     lui-meme reserve au desktop (`@media (min-width:900px)`, meme logique
+     de breakpoint d'ECRAN que le repli 700px plus bas, aucune container
+     query) : sous 900px, 2 colonnes de ~640px ne tiendraient pas (le
+     plafond de la fenetre y est de toute façon deja contraint par la
+     largeur d'ecran) -- un seul item par ligne reste lisible meme au-dela
+     du seuil. */
+  @media (min-width:900px) {
+    .carto-detail-actions.carto-detail-actions--multi {
+      max-width:1280px; columns:2; column-gap:1.5rem;
+    }
+    .carto-detail-actions.carto-detail-actions--multi .carto-detail-actions-title {
+      column-span:all;
+    }
+    .carto-detail-actions.carto-detail-actions--multi .carto-detail-actions-groupe {
+      break-after:avoid-column;
+    }
+    .carto-detail-actions.carto-detail-actions--multi .carto-detail-action-item {
+      break-inside:avoid-column;
+    }
+  }
+
+  .carto-box-societe { min-width:220px; margin:0 auto; }
+
+  /* D3 (mission Groupes adresse 2026-07-19) : liseré gauche 3px uniforme
+     pour les 3 statuts (vert occupé / rouge anomalie / gris vacant) --
+     l'anomalie portait avant un contour complet 2px, harmonisé ici avec
+     les 2 autres statuts comme demandé par la mission. */
+  .carto-box-bien.is-occupe   { border-left:3px solid #198754; }
+  .carto-box-bien.is-vacant   { border-left:3px solid #6c757d; opacity:.7; }
+  .carto-box-bien.is-anomalie { border-left:3px solid #dc3545; }
+  .carto-box-bien.is-famille  { border-left:3px solid #0dcaf0; }
+
+  .carto-societe-org { text-align:center; margin-bottom:1.5rem; }
+
+  /* ── Traits de réseau (D3, révisé en revue R1) ────────────────────────
+     Couleur var(--gl-text-muted) (var(--gl-border) trop clair, cause des
+     traits "quasi disparus"). Schéma multi-rangées : chaque créneau
+     (`.carto-adresse-slot`) porte un segment de rail (border-top 2px) qui
+     s'étend jusqu'à MI-ESPACEMENT de part et d'autre (padding horizontal
+     interne, AUCUN column-gap sur la grille) -> le rail est CONTINU sur
+     toute la rangée, le tronc centré le touche toujours, pair ou impair
+     (l'ancien column-gap laissait un trou pile au centre avec un nombre
+     pair de cartes). La descente verticale vers chaque carte est le
+     ::before (2px, centré) -- l'ancien padding-top nu laissait ~11px de
+     vide sans trait. Chaque rangée supplémentaire du flex-wrap reproduit
+     le même motif (row-gap conservé). Léger débord symétrique du rail
+     au-delà des cartes extrêmes (~10px) : assumé, CSS ne sait pas cibler
+     les extrémités PAR RANGÉE d'un conteneur qui wrappe. */
+  .carto-tronc { width:2px; height:16px; background:var(--gl-text-muted); margin:0 auto; }
+  .carto-adresses-grid { display:flex; flex-wrap:wrap; justify-content:center; gap:1.4rem 0; margin-top:0; }
+  .carto-adresse-slot { border-top:2px solid var(--gl-text-muted); padding:0 10px; width:280px; }
+  .carto-adresse-slot::before { content:""; display:block; width:2px; height:.7rem; background:var(--gl-text-muted); margin:0 auto; }
+  .carto-adresse-card {
+    background:var(--gl-surface); border:1px solid var(--gl-border); border-radius:8px;
+    box-shadow:var(--gl-card-shadow); overflow:hidden;
+  }
+  .carto-adresse-header {
+    display:flex; align-items:flex-start; gap:.35rem; padding:.5rem .65rem;
+    background:var(--gl-surface-2); border-bottom:1px solid var(--gl-border);
+    font-size:.8rem; font-weight:600; color:var(--gl-text); line-height:1.3;
+  }
+  .carto-adresse-body { padding:.55rem .65rem; display:flex; flex-direction:column; gap:.5rem; }
+  .carto-bien-row { display:flex; flex-direction:column; }
+
+  /* Locataire actif rattaché SOUS son bien par un petit trait vertical
+     2px (D3, gabarit maquette) -- remplace l'ancienne bordure pointillée
+     du haut de `.carto-box-locataire`. */
+  .carto-locataire-trait { width:2px; height:10px; background:var(--gl-text-muted); margin:0 0 0 1.2rem; }
+  .carto-box-locataire { margin-top:0; }
+
+  .carto-inter-group { margin-bottom:1.25rem; }
+  .carto-inter-biens { border-top:2px solid var(--gl-border); margin-top:.6rem; padding-top:.6rem; display:flex; flex-wrap:wrap; gap:.4rem; }
+  .carto-chip {
+    display:flex; flex-direction:column; align-items:flex-start; gap:.05rem;
+    border:1px solid var(--gl-border); background:var(--gl-surface-2); color:var(--gl-text-soft);
+    border-radius:6px; padding:.3rem .6rem; font-size:.78rem; cursor:pointer;
+  }
+  .carto-chip:hover, .carto-chip.is-selected { background:var(--gl-hover); color:var(--gl-text); border-color:var(--gl-primary-border); }
+  .carto-chip-title { font-weight:600; color:var(--gl-text); }
+  .carto-chip-sub { font-size:.7rem; color:var(--gl-text-muted); }
+
+  /* ── Lot 10 (mission Carte pilotage, lentille « Par détenteur »,
+     2026-07-23) : lien personne -> société avec badge % de parts (design
+     grave point 3, variante A -- badge entre 2 traits, devant la boîte
+     société). Trait = même motif que .carto-locataire-trait ci-dessus,
+     badge = fond discret patron .carto-pill (variables --gl-* existantes). */
+  .carto-det-groupe { margin-bottom:1.25rem; }
+  .carto-det-societes { display:flex; flex-wrap:wrap; gap:1.4rem; margin-top:.6rem; }
+  .carto-det-societe { display:flex; flex-direction:column; align-items:center; }
+  .carto-det-lien { display:flex; flex-direction:column; align-items:center; gap:.1rem; }
+  .carto-det-trait { width:2px; height:8px; background:var(--gl-text-muted); }
+  .carto-det-badge {
+    border:1px solid var(--gl-border); background:var(--gl-surface-2); color:var(--gl-text-soft);
+    border-radius:999px; padding:.15rem .6rem; font-size:.76rem; font-weight:600; white-space:nowrap;
+  }
+  /* Design grave point 2 : boîte d'en-tête « Détention en nom propre »
+     pointillée, NON cliquable (patron Gestion directe repris tel quel --
+     un <div>, pas un <button>, cf. plus bas). */
+  .carto-det-nom-propre { border-style:dashed; }
+
+  /* ── Lot 11 (mission Carte pilotage, armature zoom + altitude A1
+     « Portefeuille », 2026-07-23) : barre d'altitude + fil d'Ariane (design
+     grave §1.1/§1.3) et cartes KPI de l'altitude 1 (design grave §1.5) --
+     patron visuel de .carto-box (mêmes variables --gl-*), nouvelles classes
+     préfixées .carto-alt- (PAS de réutilisation de .carto-box : les cartes
+     A1 sont des boutons de DRILL, pas des nœuds de détail -- aucun
+     data-detail-type/id dessus, jamais capturées par onDetailClick (générique
+     sur [data-detail-type]) ni par la recherche L8 (scope viewSociete
+     uniquement, cf. journal). */
+  .carto-alt-bar { display:flex; gap:.5rem; margin-bottom:.5rem; }
+  .carto-fil-ariane { font-size:.82rem; color:var(--gl-text-muted); margin-bottom:1rem; }
+  .carto-fil-lien {
+    border:none; background:transparent; color:var(--gl-link); text-decoration:underline;
+    font-size:inherit; padding:0; cursor:pointer;
+  }
+  /* Design grave §1.3 : en A1, « Portefeuille » est SEUL et NON cliquable --
+     le lien reste le même <button> (accessibilité), simplement désactivé. */
+  .carto-fil-lien:disabled { color:var(--gl-text-muted); text-decoration:none; cursor:default; }
+  .carto-alt-grid { display:flex; flex-wrap:wrap; gap:1rem; margin-bottom:1rem; }
+  .carto-alt-carte {
+    background:var(--gl-surface); border:1px solid var(--gl-border); border-radius:8px;
+    padding:.55rem .8rem; text-align:left; cursor:pointer; box-shadow:var(--gl-card-shadow);
+    min-width:150px; max-width:min(260px, 100%);
+  }
+  .carto-alt-carte:hover { border-color:var(--gl-primary-border); background:var(--gl-hover); }
+  /* Carte « Portefeuille » (totaux) : NON cliquable (aucune société de
+     destination pour un drill, patron Détention en nom propre -- <div>, pas
+     <button>) -- curseur et hover neutralisés. */
+  .carto-alt-carte-portefeuille { cursor:default; }
+  .carto-alt-carte-portefeuille:hover { border-color:var(--gl-border); background:var(--gl-surface); }
+  .carto-alt-titre { font-weight:600; font-size:.86rem; color:var(--gl-text); line-height:1.25; }
+  .carto-alt-occupation { font-size:.76rem; color:var(--gl-text-muted); margin-top:.15rem; }
+  /* Lignes KPI chiffrées (encaissé/impayés/échéance) : masquées en niveau
+     Essentiel (design §1.7 -- il RESTE titre + Occupation), même patron que
+     .carto-ind (masquage CSS pur, HTML strictement identique aux 2 niveaux,
+     JAMAIS de contenu conditionné serveur). */
+  .carto-alt-ind { font-size:.72rem; color:var(--gl-text-muted); margin-top:.25rem; }
+  html[data-niveau-affichage="essentiel"] .carto-alt-ind { display:none; }
+
+  /* Densité 2 crans (patron lot9 M-2, plancher 10px) -- 2 règles seulement
+     (padding de la carte + taille des indicateurs), cf. journal décision. */
+  html[data-densite-carte="compact"] .carto-alt-carte { padding:.4rem .55rem; }
+  html[data-densite-carte="compact"] .carto-alt-ind { font-size:.625rem; margin-top:.15rem; }
+  /* Correctif revue lot 12 (m-2) : .small (0.875em) sous .carto-alt-ind
+     compact donnait 8.75px -- sous le plancher 10px GRAVE (lot 9 M-2).
+     .625rem = 10px, meme valeur que les regles compactes ci-dessus. */
+  html[data-densite-carte="compact"] .carto-alt-fiche-sparkline-libelle { font-size:.625rem; }
+
+  /* ── Lot 12 (mission Carte pilotage, altitude A3 « mini-fiche bien »,
+     2026-07-23) : coquille de la fiche bien (design grave §1.5/§1.8) -- le
+     corps réutilise .carto-detail-row (patron detail existant) pour ses
+     lignes, ces classes n'habillent que le cadre propre à cette section.
+     Densité/masquage Essentiel : aucune règle nouvelle nécessaire, les
+     chiffres réutilisent .carto-alt-ind EXISTANT ci-dessus (masquage +
+     compact déjà scopés). */
+  .carto-alt-fiche-titre { font-weight:600; font-size:1rem; color:var(--gl-text); margin-bottom:.6rem; }
+  .carto-alt-fiche-corps { max-width:640px; }
+  /* Sparkline (design §1.4) : SVG sobre, dimension FIXE mais responsive --
+     min() plafonne la largeur sans jamais déborder d'un conteneur étroit. */
+  .carto-alt-fiche-sparkline svg { width:min(280px, 100%); height:56px; display:block; }
+  .carto-alt-fiche-sparkline-libelle { margin-top:.2rem; }
+
+  .carto-detail-panel { background:var(--gl-surface); border:1px solid var(--gl-border); border-radius:8px; padding:1rem; }
+  /* Retouche bailleur 19/07 (variante B validee sur maquette) : libelle a
+     largeur FIXE, valeur collee a gauche juste apres -- fini les lignes
+     etirees libelle→valeur sur toute la demi-page. */
+  .carto-detail-row { display:flex; justify-content:flex-start; gap:.75rem; padding:.25rem 0; border-bottom:1px solid var(--gl-border-soft); font-size:.86rem; }
+  .carto-detail-row:last-child { border-bottom:none; }
+  .carto-detail-label { color:var(--gl-text-muted); flex:0 0 9rem; }
+  .carto-detail-value { color:var(--gl-text); font-weight:500; text-align:left; min-width:0; overflow-wrap:anywhere; }
+
+  /* ── P3 (mission Carte unifiee lot 3, 2026-07-19, retouche de l'option C) ──
+     Retour bailleur sur le lot 1/2 : le detail EN FLUX deplacait les blocs
+     suivants ("ca ne me convient pas" sur maquette) -- il se SUPERPOSE
+     desormais en position:absolute (jamais fixed) sur .carto-carte
+     (conteneur racine, position:relative, seul ancetre positionne entre lui
+     et n'importe quel bloc cliquable de la carte : le JS calcule le top
+     depuis l'offset du bloc clique). Le conteneur .carto-carte peut
+     recevoir un min-height inline (pose/retire par le JS) pour ne jamais
+     recouvrir ce qui SUIT la carte -- les blocs internes, eux, peuvent
+     etre recouverts (valide bailleur). */
+  /* ── T1 (mission Carte unifiee lot 4, 2026-07-19) ──────────────────────
+     Retour bailleur post-lot 3 : "l'espace ouvert est beaucoup trop grand,
+     trop de vide, il faudrait que la fenetre s'agrandisse de maniere
+     dynamique" -- l'ancien left:0; right:0 (pleine largeur systematique)
+     est retire : la largeur epouse desormais son CONTENU
+     (width:max-content) entre un plancher ~480px (lisibilite minimale) et
+     un plafond min(1160px, 100%) -- jamais plus large que .carto-carte
+     elle-meme (100% = la largeur du conteneur positionne le plus proche,
+     .carto-carte). Le JS mesure la largeur REELLE une fois le contenu
+     rendu puis pose `left` (ancrage T2, aligne au bloc clique et clampe
+     pour ne jamais deborder de la carte) et positionne la fleche (T3) --
+     tout dans la meme execution synchrone que le calcul du `top` existant
+     ci-dessous, donc aucun paint entre les deux -> pas de flash a une
+     position provisoire. */
+  .carto-carte { position:relative; }
+  .carto-detail-inline {
+    position:absolute; z-index:5; margin-top:.5rem; text-align:left;
+    border:2px solid var(--gl-primary-border);
+    /* Revue lot 4 (M-1) : min() sur le plancher aussi — en CSS min-width
+       l'emporte sur max-width, un plancher fixe de 480px faisait deborder
+       la fenetre des cartes plus etroites (mobile 375px : +129px). */
+    width:max-content; min-width:min(480px, 100%); max-width:min(1160px, 100%);
+  }
+  .carto-detail-close {
+    position:absolute; top:.4rem; right:.4rem; border:none; background:transparent;
+    color:var(--gl-text-muted); font-size:.85rem; line-height:1.4; cursor:pointer;
+    display:inline-flex; align-items:center; gap:.25rem; min-height:30px;
+    padding:.2rem .5rem; border-radius:4px;
+  }
+  .carto-detail-close:hover { background:var(--gl-hover); color:var(--gl-text); }
+  .carto-detail-inline--fiche { width:min(1160px, 100%); }
+  .carto-fiche-interne { display:block; width:100%; height:65vh; min-height:360px; border:0; }
+
+  /* T3 (mission Carte unifiee lot 4, 2026-07-19) : fleche (caret) pointant
+     le CENTRE du bloc clique -- carre ~12px rotate 45deg, meme fond/bordure
+     2px primaire que la fenetre, "pose sur son bord haut" (moitie
+     au-dessus/moitie a l'interieur via top:-6px sur une boite de 12px). La
+     bordure n'est posee QUE sur les 2 cotes qui forment la pointe visible
+     vers le haut (border-top + border-left, cf. rotation 45deg) -- les 2
+     autres cotes restent SANS bordure : ils sont caches a l'interieur de
+     la fenetre, une bordure y laisserait un trait residuel visible.
+     Position horizontale (`left`, centree via margin-left:-6px) et clamp
+     (~10px des coins) calcules par le JS a chaque (re)ancrage, jamais en
+     CSS statique -- thème sombre/clair : `var(--gl-surface)` est deja la
+     variable de theme (memes noms que .carto-detail-panel). */
+  .carto-detail-caret {
+    position:absolute; top:-6px; width:12px; height:12px; margin-left:-6px;
+    background:var(--gl-surface);
+    border-top:2px solid var(--gl-primary-border);
+    border-left:2px solid var(--gl-primary-border);
+    transform:rotate(45deg);
+  }
+
+  /* Contenu en 2 colonnes (fiche/lignes a gauche, "Actions (N)" a droite) --
+     grid explicite plutot que column-count (les lignes de la fiche ne
+     doivent pas se scinder arbitrairement entre colonnes). Repli 1 colonne
+     sous ~700px : choix pragmatique en @media de largeur d'ECRAN (pas de
+     container query ici, aucune autre partie du projet n'en utilise) --
+     documente au rapport. --sans-actions : evite une colonne droite vide
+     quand le noeud clique n'a pas de section actions (locataire,
+     gestionnaire, syndic, mandat non reference). */
+  /* Retouche bailleur 19/07 : colonne fiche BORNEE (~400px), les actions
+     prennent tout le reste (fini le 50/50 aveugle au contenu) ;
+     --sans-fiche (noeud sans lignes de fiche, ex. Actions generales) :
+     les actions occupent toute la largeur, plus de colonne gauche vide. */
+  .carto-detail-grid { display:grid; grid-template-columns:minmax(0, 400px) 1fr; gap:1rem 1.5rem; align-items:start; }
+  .carto-detail-grid.carto-detail-grid--sans-actions { grid-template-columns:1fr; }
+  .carto-detail-grid.carto-detail-grid--sans-fiche { grid-template-columns:1fr; }
+  @media (max-width:700px) {
+    .carto-detail-grid { grid-template-columns:1fr; }
+  }
+
+  /* T4 (mission Carte unifiee lot 5, 2026-07-19) : rangee "Aller a" (D1),
+     sous un separateur, APRES la grille fiche/actions ci-dessus -- HORS
+     grid (pleine largeur de la fenetre de detail, jamais dans une colonne).
+     Le titre reutilise .carto-detail-actions-title (ci-dessus, meme rendu),
+     aucune classe supplementaire pour lui. */
+  /* Retouche D1-r (retour bailleur 20/07 sur prod) : la rangee vit EN HAUT
+     de la fenetre (entre l'en-tete et la grille fiche/actions) -- le
+     separateur passe donc SOUS la rangee (border-bottom, marge basse). */
+  .carto-detail-destinations {
+    margin-bottom:1rem; padding-bottom:.75rem; border-bottom:1px solid var(--gl-border-soft);
+  }
+  /* Revue lot 5 (M-1) : le conteneur est PERMANENT (cree une fois par le JS,
+     vide par innerHTML="" a chaque clic) -- sans cette regle, un noeud SANS
+     destinations (Actions generales, mandat non reference, replis) affiche
+     un separateur pleine largeur + ~29px d'espace mort en bas de fenetre,
+     contraire au design grave D1 ("aucune rangee vide"). :empty matche
+     exactement l'etat pose par le reset JS. */
+  .carto-detail-destinations:empty { display:none; }
+  .carto-destination-lien {
+    display:inline-block; margin:0 .4rem .4rem 0;
+    border:1px solid var(--gl-border); background:var(--gl-surface-2); color:var(--gl-text-soft);
+    border-radius:999px; padding:.3rem .8rem; font-size:.8rem;
+    text-decoration:none; overflow-wrap:anywhere; white-space:normal;
+  }
+  .carto-destination-lien:hover { background:var(--gl-hover); color:var(--gl-text); }
+
+  /* ── Lot 8 (mission Carte centre de pilotage, Recherche et filtres
+     in-carte, 2026-07-23) : barre de recherche + puces de filtre, sous la
+     barre de bascule des vues et au-dessus des pastilles de sociétés --
+     variables --gl-* uniquement, mêmes 2 thèmes que le reste du composant.
+     État TRANSIENT (jamais d'écriture d'URL, cf. le script partagé). */
+  .carto-recherche { margin-bottom:1rem; }
+  .carto-recherche-champ { position:relative; display:flex; align-items:center; max-width:420px; }
+  .carto-recherche-icone { position:absolute; left:.7rem; color:var(--gl-text-muted); pointer-events:none; }
+  .carto-recherche-input {
+    width:100%; padding:.4rem .55rem .4rem 2rem; border:1px solid var(--gl-border);
+    border-radius:6px; background:var(--gl-surface); color:var(--gl-text); font-size:.86rem;
+  }
+  .carto-recherche-input:focus { outline:none; border-color:var(--gl-primary-border); }
+  .carto-recherche-effacer {
+    position:absolute; right:.35rem; border:none; background:transparent; cursor:pointer;
+    color:var(--gl-text-muted); font-size:1rem; line-height:1; padding:.15rem .4rem; border-radius:4px;
+  }
+  .carto-recherche-effacer:hover { background:var(--gl-hover); color:var(--gl-text); }
+  .carto-recherche-filtres { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.55rem; }
+  .carto-filtre-puce {
+    border:1px solid var(--gl-border); background:var(--gl-surface-2); color:var(--gl-text-soft);
+    border-radius:999px; padding:.25rem .75rem; font-size:.78rem; cursor:pointer;
+  }
+  .carto-filtre-puce:hover { background:var(--gl-hover); color:var(--gl-text); }
+  .carto-filtre-puce.is-active,
+  .carto-filtre-puce.is-active:hover {
+    background:var(--bs-primary, #0d6efd); border-color:var(--bs-primary, #0d6efd); color:#fff;
+  }
+  .carto-recherche-message { margin-top:.4rem; font-size:.8rem; color:var(--gl-text-muted); min-height:1.1em; }
+
+  /* Surlignage/estompage (T1/T3 de la mission) : classes posées sur les
+     mêmes boîtes cliquables existantes (carto-box-*), jamais un nouvel
+     élément -- estompage = opacité SEULE (jamais display:none/hidden, gravé
+     maquette « jamais retirés »). Outline plutôt que border-width : indique
+     l'état sans décaler la mise en page (contrairement à un changement de
+     largeur de bordure). */
+  .carto-noeud-correspondance { outline:2px solid var(--gl-primary-border); outline-offset:1px; }
+  /* !important : verrou de specificite -- .carto-box-bien.is-vacant pose deja
+     opacity:.7 (2 classes, specificite superieure a carto-noeud-estompe
+     seule) ; sans ce verrou un bien vacant estompe restait affiche a .7 au
+     lieu de .3 (bug constate en verification navigateur). Meme convention
+     que .fav-btn.is-fav/.ui-status-* dans base.html : etat pilote par le JS,
+     doit toujours l'emporter sur les styles de base du noeud. */
+  .carto-noeud-estompe { opacity:.3 !important; }
+
+  /* ── T3 (mission Carte pilotage lot 9, indicateurs par nœud, 2026-07-23) ──
+     Ligne d'indicateurs sobres (P4 gravé : une seule ligne, petite, AUCUN
+     mini-graphe, aucune couleur nouvelle) posée dans les boîtes bien/société
+     -- carto-money/carto-date réutilisent le formatage existant (JS). */
+  .carto-ind { font-size:.72rem; color:var(--gl-text-muted); margin-top:.25rem; }
+
+  /* Masquage CSS PUR (niveau Essentiel) : le HTML est IDENTIQUE aux deux
+     niveaux, seul l'affichage change -- l'attribut racine change côté
+     SERVEUR (context processor + base.html), jamais de JS d'état ici.
+     Principe gravé : JAMAIS masquer sans signal (cf. .carto-niveau-signal
+     ci-dessous, gaté par le MÊME attribut, en sens inverse). */
+  html[data-niveau-affichage="essentiel"] .carto-ind { display:none; }
+
+  /* Signal explicite en niveau Essentiel (sous la barre de recherche lot 8) --
+     visible UNIQUEMENT via l'attribut racine, jamais par défaut. */
+  .carto-niveau-signal { display:none; font-size:.82rem; color:var(--gl-text-muted); margin:-.4rem 0 1rem; }
+  html[data-niveau-affichage="essentiel"] .carto-niveau-signal { display:block; }
+  .carto-niveau-signal-lien {
+    border:none; background:transparent; color:var(--gl-link); text-decoration:underline;
+    font-size:inherit; padding:0; cursor:pointer;
+  }
+
+  /* Densité 2 crans EXACTEMENT (Confort par défaut) -- aucun cran
+     intermédiaire. Revue lot 9 (M-2) : le -30 % mécanique sur la POLICE
+     descendait les titres a ~9,6 px (illisible ; la maquette validée
+     montrait ~12 px, le cran compact de référence comprime l'ESPACEMENT
+     en gardant la typo >= ~12 px). Compact = paddings -30 %, typo ~-15 %
+     avec plancher 10 px. */
+  html[data-densite-carte="compact"] .carto-box { padding:.4rem .55rem; }
+  html[data-densite-carte="compact"] .carto-box-title { font-size:.73rem; }
+  html[data-densite-carte="compact"] .carto-box-sub { font-size:.65rem; }
+  html[data-densite-carte="compact"] .carto-ind { font-size:.625rem; margin-top:.15rem; }
+</style>
+
+<div class="carto-carte" data-carto-detail-mode="{{ mode_detail|default('panel') }}">
+
+{% if carte.hors_perimetre and carte.hors_perimetre.nb_actions %}
+  
+  <div class="mb-3" id="carto-hors-perimetre">
+    <button type="button" class="carto-box" data-detail-type="hors_perimetre" data-detail-id="hors_perimetre">
+      <div class="carto-box-title">
+        <i class="bi bi-globe2 me-1"></i>Actions générales
+        <span class="carto-pastille carto-pastille-{{ carte.hors_perimetre.couleur_pastille }}">{{ carte.hors_perimetre.nb_actions }}</span>
+      </div>
+      <div class="carto-box-sub">Non rattachées à un bien ou une société précise</div>
+    </button>
+  </div>
+{% endif %}
+
+{% if avec_intermediaires_effectif %}
+
+<div class="carto-commandes" data-testid="carto-commandes">
+<div class="carto-alt-bar" data-testid="carto-alt-bar">
+  <button type="button" class="btn btn-sm btn-outline-secondary" id="carto-alt-toggle-1" data-carto-alt-btn="1">
+    <i class="bi bi-globe2 me-1"></i>Portefeuille
+  </button>
+  <button type="button" class="btn btn-sm btn-primary" id="carto-alt-toggle-2" data-carto-alt-btn="2">
+    <i class="bi bi-diagram-3 me-1"></i>Société
+  </button>
+  
+  <button type="button" class="btn btn-sm btn-outline-secondary" id="carto-alt-toggle-3" data-carto-alt-btn="3" hidden>
+    <i class="bi bi-house-door me-1"></i>Bien
+  </button>
+</div>
+<div class="carto-toggle-bar">
+  <button type="button" class="btn btn-sm btn-primary" id="carto-toggle-societe" data-carto-view-btn="societe">
+    <i class="bi bi-diagram-3 me-1"></i>Par société
+  </button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" id="carto-toggle-intermediaire" data-carto-view-btn="intermediaire">
+    <i class="bi bi-people me-1"></i>Par intermédiaire
+  </button>
+  
+  <button type="button" class="btn btn-sm btn-outline-secondary" id="carto-toggle-detenteur" data-carto-view-btn="detenteur">
+    <i class="bi bi-person-badge me-1"></i>Par détenteur
+  </button>
+</div>
+<nav class="carto-fil-ariane" data-testid="carto-fil-ariane" aria-label="Fil d'Ariane">
+  
+  <button type="button" class="carto-fil-lien" id="carto-fil-portefeuille">Portefeuille</button><button type="button" class="carto-fil-lien" id="carto-fil-societe" hidden></button><button type="button" class="carto-fil-lien" id="carto-fil-bien" hidden disabled></button>
+</nav>
+</div>
+
+<div id="carto-alt-portefeuille" hidden data-testid="carto-alt-portefeuille">
+  <div class="carto-alt-grid">
+    <div class="carto-alt-carte carto-alt-carte-portefeuille">
+      <div class="carto-alt-titre"><i class="bi bi-globe2 me-1"></i>Portefeuille</div>
+      <div class="carto-alt-occupation">{{ carte.synthese.nb_societes }} société(s) — Occupation {{ carte.synthese.nb_occupes }} / {{ carte.synthese.nb_biens - carte.synthese.nb_famille|default(0) }}{% if carte.synthese.nb_famille|default(0) %} · {{ carte.synthese.nb_famille }} occupé{{ 's' if carte.synthese.nb_famille > 1 }} par la famille{% endif %}</div>
+      <div class="carto-alt-ind">
+        <span class="carto-money" data-cents="{{ carte.synthese.total_encaisse_cents }}"></span> encaissé {{ carte.annee_reference }}
+        · {{ carte.synthese.nb_impayes }} impayé{{ 's' if carte.synthese.nb_impayes != 1 }} (loyers directs)
+      </div>
+    </div>
+    {% for societe in carte.societes %}
+      {% set ns = namespace(occ=0, famille=0) %}
+      {% for bien in societe.biens %}{% if bien.statut_occupation == 'occupe' %}{% set ns.occ = ns.occ + 1 %}{% elif bien.statut_occupation == 'famille' %}{% set ns.famille = ns.famille + 1 %}{% endif %}{% endfor %}
+      <button type="button" class="carto-alt-carte carto-alt-carte-societe" data-carto-alt-societe="{{ societe.id_societe }}">
+        <div class="carto-alt-titre"><i class="bi bi-building me-1"></i>{{ societe.nom_societe }}</div>
+        <div class="carto-alt-occupation">Occupation {{ ns.occ }} / {{ societe.biens|length - ns.famille }}{% if ns.famille %} · {{ ns.famille }} occupé{{ 's' if ns.famille > 1 }} par la famille{% endif %}</div>
+        <div class="carto-alt-ind">
+          <span class="carto-money" data-cents="{{ societe.loyers_directs_encaisses_cents + societe.net_gestion_deleguee_cents }}"></span> encaissé {{ societe.annee_reference }}
+          · {{ societe.nb_impayes_annee }} impayé{{ 's' if societe.nb_impayes_annee != 1 }} (loyers directs)
+          · échéance <span class="carto-date" data-iso="{{ societe.prochaine_echeance_bail }}"></span>
+        </div>
+      </button>
+    {% endfor %}
+  </div>
+</div>
+
+<div id="carto-alt-fiche" hidden data-testid="carto-alt-fiche">
+  <div class="carto-alt-fiche-titre" id="carto-alt-fiche-titre"></div>
+  <div class="carto-alt-fiche-corps" id="carto-alt-fiche-corps"></div>
+</div>
+
+{% endif %}
+
+
+<div class="carto-recherche" data-testid="carto-recherche">
+  <div class="carto-recherche-champ">
+    <i class="bi bi-search carto-recherche-icone" aria-hidden="true"></i>
+    <input type="text" class="carto-recherche-input" id="carto-recherche-input"
+           placeholder="Rechercher un bien, un locataire, une adresse…"
+           aria-label="Rechercher un bien, un locataire, une adresse…" autocomplete="off">
+    <button type="button" class="carto-recherche-effacer" id="carto-recherche-effacer" aria-label="Effacer la recherche">&times;</button>
+  </div>
+  <div class="carto-recherche-filtres" id="carto-recherche-filtres" role="group" aria-label="Filtrer par statut d'occupation">
+    <button type="button" class="carto-filtre-puce is-active" data-filtre="tous" aria-pressed="true">Tous</button>
+    <button type="button" class="carto-filtre-puce" data-filtre="occupe" aria-pressed="false">Occupés</button>
+    <button type="button" class="carto-filtre-puce" data-filtre="vacant" aria-pressed="false">Vacants</button>
+    {% if carte.synthese.nb_famille|default(0) %}<button type="button" class="carto-filtre-puce" data-filtre="famille" aria-pressed="false">Famille</button>{% endif %}
+    <button type="button" class="carto-filtre-puce" data-filtre="anomalie" aria-pressed="false">Anomalies</button>
+  </div>
+  <div class="carto-recherche-message" id="carto-recherche-message" aria-live="polite"></div>
+</div>
+
+
+<div class="carto-niveau-signal" data-testid="carto-niveau-signal">
+  Niveau Essentiel : les indicateurs sont masqués —
+  <form method="post" action="{{ url_for('parametres.basculer_niveau_affichage') }}" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="carto-niveau-signal-lien">passer en Complet</button>
+  </form>
+</div>
+
+<div id="carto-view-societe" data-carto-default-societe="{{ carte.scope.id_societe }}">
+  <div class="carto-pills" id="carto-societe-pills">
+    {% for societe in carte.societes %}
+      
+      <button type="button" class="carto-pill" data-societe-pill="{{ societe.id_societe }}" aria-pressed="false">
+        {{ societe.nom_societe }} <span class="carto-pill-count">({{ societe.biens|length }})</span>
+        {% if societe.nb_biens_hors_suivi %}
+          
+          <span class="carto-pill-hors-suivi text-muted small" data-carto-pill-hors-suivi="{{ societe.nb_biens_hors_suivi }}">({{ societe.nb_biens_hors_suivi }} hors suivi)</span>
+        {% endif %}
+        {% if societe.nb_actions %}
+          <span class="carto-pastille carto-pill-pastille carto-pastille-{{ societe.couleur_pastille }}">{{ societe.nb_actions }}</span>
+        {% endif %}
+      </button>
+    {% endfor %}
+  </div>
+
+  {% if not carte.societes %}
+    
+    <p class="text-muted" id="carto-societe-vide">Aucune société active.</p>
+  {% endif %}
+
+  <div id="carto-societe-orgs">
+    {% for societe in carte.societes %}
+      <div class="carto-societe-org" data-societe-org="{{ societe.id_societe }}">
+        <button type="button" class="carto-box carto-box-societe" data-detail-type="societe" data-detail-id="{{ societe.id_societe }}" data-detail-url="{{ societe.url_fiche }}">
+          <div class="carto-box-title">
+            <i class="bi bi-building me-1"></i>{{ societe.nom_societe }}
+            {% if societe.nb_actions %}
+              <span class="carto-pastille carto-pastille-{{ societe.couleur_pastille }}">{{ societe.nb_actions }}</span>
+            {% endif %}
+          </div>
+          <div class="carto-box-sub">{{ societe.regime or 'Régime non renseigné' }} — {{ societe.biens|length }} bien(s)</div>
+          
+          <div class="carto-ind">
+            <span class="carto-money" data-cents="{{ societe.loyers_directs_encaisses_cents }}"></span> encaissé {{ societe.annee_reference }}
+            · {{ societe.nb_impayes_annee }} impayé{{ 's' if societe.nb_impayes_annee != 1 }} (loyers directs)
+            · échéance <span class="carto-date" data-iso="{{ societe.prochaine_echeance_bail }}"></span>
+          </div>
+        </button>
+
+        <div class="carto-branch">
+          {% if societe.groupes_adresse %}
+          <div class="carto-tronc"></div>
+          <div class="carto-adresses-grid">
+            {% for groupe in societe.groupes_adresse %}
+              
+              <div class="carto-adresse-slot">
+                <div class="carto-adresse-card">
+                  <div class="carto-adresse-header">
+                    <i class="bi bi-geo-alt-fill"></i>
+                    <span>{{ groupe.adresse }}</span>
+                    {% if groupe.nb_actions %}
+                      <span class="carto-pastille carto-pastille-{{ groupe.couleur_pastille }}">{{ groupe.nb_actions }}</span>
+                    {% endif %}
+                  </div>
+                  <div class="carto-adresse-body">
+                    {% for bien in groupe.biens %}
+                      {% set dossiers_actifs = bien.locataires_actifs if bien.locataires_actifs is defined else ([bien.locataire_actif] if bien.locataire_actif else []) %}
+                      <div class="carto-bien-row">
+                        <button type="button" class="carto-box carto-box-bien is-{{ bien.statut_occupation }}" data-detail-type="bien" data-detail-id="{{ bien.id_bien }}" data-detail-url="{{ bien.url_fiche }}">
+                          <div class="carto-box-title">
+                            {{ bien.nom_bien|truncate(30) }}
+                            {% if bien.nb_actions %}
+                              <span class="carto-pastille carto-pastille-{{ bien.couleur_pastille }}">{{ bien.nb_actions }}</span>
+                            {% endif %}
+                          </div>
+                          <div class="carto-box-sub">{{ bien.type_lot or 'Type non renseigné' }}{% if bien.statut_bien %} — {{ bien.statut_bien }}{% endif %}</div>
+                          <div class="carto-badges">
+                            {% if bien.statut_occupation == 'occupe' %}
+                              <span class="badge ui-status-green">Occupé</span>
+                            {% elif bien.statut_occupation == 'anomalie' %}
+                              <span class="badge ui-status-red" title="Loué sans locataire actif">Anomalie</span>
+                            {% elif bien.statut_occupation == 'famille' %}
+                              <span class="badge ui-status-gray" title="Occupé par un membre de la famille">Famille</span>
+                            {% else %}
+                              <span class="badge ui-status-gray">Vacant</span>
+                            {% endif %}
+                            {% if bien.gestion_deleguee %}
+                              <span class="badge bg-primary bg-opacity-25 text-primary border border-primary" title="Gestion déléguée{% if bien.gestionnaire_nom %} : {{ bien.gestionnaire_nom }}{% endif %}">
+                                <i class="bi bi-building-gear"></i> Délégué
+                              </span>
+                            {% endif %}
+                          </div>
+                          {% if dossiers_actifs|length > 1 %}
+                            <div class="carto-box-sub">{{ dossiers_actifs|length }} dossiers locataires actifs — consultez chaque dossier</div>
+                          {% elif bien.locataire_actif %}
+                            
+                            <div class="carto-ind">
+                              <span class="carto-money" data-cents="{{ bien.locataire_actif.loyer_cc_cents }}"></span>
+                              · bail <span class="carto-date" data-iso="{{ bien.locataire_actif.date_expiration_bail }}"></span>
+                              · {{ 'À jour' if bien.locataire_actif.flux_a_jour else 'À vérifier' }}
+                            </div>
+                          {% endif %}
+                        </button>
+                        {% for locataire in dossiers_actifs %}
+                          <div class="carto-locataire-trait"></div>
+                          <button type="button" class="carto-box carto-box-locataire" data-detail-type="locataire" data-detail-id="{{ locataire.id_locataire }}" data-detail-url="{{ locataire.url_fiche }}">
+                            <div class="carto-box-title">{{ locataire.identite_complete|truncate(24) }}</div>
+                            {% if dossiers_actifs|length > 1 %}<div class="carto-box-sub text-break">Dossier {{ locataire.id_locataire }}</div>{% endif %}
+                            <div class="carto-box-sub carto-money" data-cents="{{ locataire.loyer_cc_cents }}"></div>
+                          </button>
+                        {% endfor %}
+                      </div>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          {% elif societe.nb_biens_hors_suivi %}
+            
+            <p class="text-muted small mb-0">
+              {{ societe.nb_biens_hors_suivi }} bien{{ 's' if societe.nb_biens_hors_suivi != 1 }} hors suivi locatif — visibles sur la cartographie complète.
+            </p>
+          {% else %}
+            <p class="text-muted small">Aucun bien rattaché à cette société.</p>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if avec_intermediaires_effectif %}
+<div id="carto-view-intermediaire" hidden>
+  <div class="carto-intermediaire-groups">
+    {% for g in carte.intermediaires.gestionnaires %}
+      <div class="carto-inter-group">
+        <button type="button" class="carto-box carto-box-gestionnaire" data-detail-type="gestionnaire" data-detail-id="{{ g.id_gestionnaire }}" data-detail-url="{{ g.url_fiche }}">
+          <div class="carto-box-title"><i class="bi bi-building-gear me-1"></i>{{ g.nom }}</div>
+          <div class="carto-box-sub">Gestionnaire — {{ g.biens|length }} bien(s) sous mandat actif</div>
+        </button>
+        <div class="carto-inter-biens">
+          {% for b in g.biens %}
+            <button type="button" class="carto-chip" data-detail-type="bien" data-detail-id="{{ b.id_bien }}" data-detail-url="{{ b.url_fiche }}">
+              <span class="carto-chip-title">{{ b.nom_bien|truncate(20) }}</span>
+              <span class="carto-chip-sub">{{ b.adresse_complete|truncate(28) }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+
+    {% for s in carte.intermediaires.syndics %}
+      <div class="carto-inter-group">
+        <button type="button" class="carto-box carto-box-syndic" data-detail-type="syndic" data-detail-id="{{ s.id_syndic }}" data-detail-url="{{ s.url_fiche }}">
+          <div class="carto-box-title"><i class="bi bi-buildings me-1"></i>{{ s.nom }}</div>
+          <div class="carto-box-sub">Syndic — {{ s.biens|length }} bien(s) sous mandat actif</div>
+        </button>
+        <div class="carto-inter-biens">
+          {% for b in s.biens %}
+            <button type="button" class="carto-chip" data-detail-type="bien" data-detail-id="{{ b.id_bien }}" data-detail-url="{{ b.url_fiche }}">
+              <span class="carto-chip-title">{{ b.nom_bien|truncate(20) }}</span>
+              <span class="carto-chip-sub">{{ b.adresse_complete|truncate(28) }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+
+    
+    {% for f in carte.intermediaires.fournisseurs %}
+      <div class="carto-inter-group">
+        <button type="button" class="carto-box carto-box-fournisseur" data-detail-type="fournisseur" data-detail-id="{{ f.id_fournisseur }}" data-detail-url="{{ f.url_fiche }}">
+          <div class="carto-box-title"><i class="bi bi-tools me-1"></i>{{ f.nom }}</div>
+          <div class="carto-box-sub">{{ f.famille }} — {{ f.rattachements|length }} contrat(s) actif(s)</div>
+        </button>
+        <div class="carto-inter-biens">
+          {% for r in f.rattachements %}
+            <button type="button" class="carto-chip" data-detail-type="{{ r.type }}" data-detail-id="{{ r.id }}" data-detail-url="{{ r.url_fiche }}">
+              <span class="carto-chip-title">{{ r.nom|truncate(20) }}</span>
+              <span class="carto-chip-sub">{{ r.objet|truncate(22) }}{% if r.date_echeance %} · {{ r.date_echeance[8:10] }}/{{ r.date_echeance[5:7] }}/{{ r.date_echeance[0:4] }}{% endif %}</span>
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+
+    {% if carte.intermediaires.gestion_directe.nb_biens %}
+      <div class="carto-inter-group">
+        <div class="carto-box carto-box-direct">
+          <div class="carto-box-title"><i class="bi bi-person-check me-1"></i>Gestion directe</div>
+          <div class="carto-box-sub">{{ carte.intermediaires.gestion_directe.nb_biens }} bien(s) sans intermédiaire</div>
+        </div>
+        <div class="carto-inter-biens">
+          {% for b in carte.intermediaires.gestion_directe.biens %}
+            <button type="button" class="carto-chip" data-detail-type="bien" data-detail-id="{{ b.id_bien }}" data-detail-url="{{ b.url_fiche }}">
+              <span class="carto-chip-title">{{ b.nom_bien|truncate(20) }}</span>
+              <span class="carto-chip-sub">{{ b.adresse_complete|truncate(28) }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if not carte.intermediaires.gestionnaires and not carte.intermediaires.syndics and not carte.intermediaires.fournisseurs and not carte.intermediaires.gestion_directe.nb_biens %}
+      <p class="text-muted">Aucun bien à afficher.</p>
+    {% endif %}
+  </div>
+</div>
+
+
+<div id="carto-view-detenteur" hidden>
+  <div class="carto-det-personnes">
+    {% for p in carte.detenteurs.personnes %}
+      <div class="carto-det-groupe" data-detenteur-groupe="{{ p.cle }}">
+        <button type="button" class="carto-box carto-box-detenteur" data-detail-type="detenteur" data-detail-id="{{ p.cle }}">
+          <div class="carto-box-title"><i class="bi bi-person-badge me-1"></i>{{ p.nom }}</div>
+          
+          <div class="carto-box-sub">Détenteur — {{ p.nb_societes }} société(s) · {{ p.nb_biens }} bien(s)</div>
+        </button>
+        <div class="carto-det-societes">
+          {% for s in p.societes %}
+            <div class="carto-det-societe">
+              <div class="carto-det-lien">
+                <div class="carto-det-trait"></div>
+                
+                <span class="carto-det-badge" data-pourcentage="{{ s.pourcentage }}"></span>
+                <div class="carto-det-trait"></div>
+              </div>
+              <button type="button" class="carto-box carto-box-societe" data-detail-type="societe" data-detail-id="{{ s.id_societe }}" data-detail-url="{{ s.url_fiche }}">
+                <div class="carto-box-title"><i class="bi bi-building me-1"></i>{{ s.nom_societe }}</div>
+                <div class="carto-box-sub">{{ s.regime or 'Régime non renseigné' }} — {{ s.biens|length }} bien(s)</div>
+              </button>
+              <div class="carto-inter-biens">
+                {% for b in s.biens %}
+                  <button type="button" class="carto-chip" data-detail-type="bien" data-detail-id="{{ b.id_bien }}" data-detail-url="{{ b.url_fiche }}">
+                    <span class="carto-chip-title">{{ b.nom_bien|truncate(20) }}</span>
+                    <span class="carto-chip-sub">{{ b.adresse_complete|truncate(28) }}</span>
+                  </button>
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% for qualification, titre, sous_titre in [
+      ('nom_propre', 'Détention en nom propre — forme déclarée', 'Forme Nom propre explicitement renseignée'),
+      ('a_renseigner', 'Détention à renseigner', 'Aucun associé actif nommé dans le dossier'),
+      ('indisponible', 'Détention — lecture indisponible', 'Associés non accessibles : leur absence ne peut pas être établie')
+  ] %}
+    {% set entites_groupe = [] %}
+    {% for e in carte.detenteurs.sans_detenteur.entites %}
+      {% if e.get('detention_affichage', 'a_renseigner') == qualification %}{% set _ = entites_groupe.append(e) %}{% endif %}
+    {% endfor %}
+  {% if entites_groupe %}
+    <div class="carto-det-groupe">
+      
+      <div class="carto-box carto-box-direct carto-det-nom-propre">
+        <div class="carto-box-title"><i class="bi bi-person me-1"></i>{{ titre }}</div>
+        <div class="carto-box-sub">{{ entites_groupe|length }} entité(s) — {{ sous_titre }}</div>
+      </div>
+      <div class="carto-det-societes">
+        {% for e in entites_groupe %}
+          <div class="carto-det-societe">
+            <button type="button" class="carto-box carto-box-societe" data-detail-type="societe" data-detail-id="{{ e.id_societe }}" data-detail-url="{{ e.url_fiche }}">
+              <div class="carto-box-title"><i class="bi bi-building me-1"></i>{{ e.nom_societe }}</div>
+              <div class="carto-box-sub">{{ e.regime or 'Régime non renseigné' }} — {{ e.biens|length }} bien(s)</div>
+              <div class="carto-box-sub">{{ e.forme_juridique or 'Forme juridique non renseignée' }}</div>
+            </button>
+            <div class="carto-inter-biens">
+              {% for b in e.biens %}
+                <button type="button" class="carto-chip" data-detail-type="bien" data-detail-id="{{ b.id_bien }}" data-detail-url="{{ b.url_fiche }}">
+                  <span class="carto-chip-title">{{ b.nom_bien|truncate(20) }}</span>
+                  <span class="carto-chip-sub">{{ b.adresse_complete|truncate(28) }}</span>
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+  {% endfor %}
+
+  {% if not carte.detenteurs.personnes and not carte.detenteurs.sans_detenteur.entites %}
+    <p class="text-muted">Aucun détenteur à afficher.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ux_explorateur.css') }}">
+<script id="cartographiePatrimoineData" type="application/json">{{ carte|tojson }}</script>
+<script src="{{ url_for('static', filename='js/cartographie_patrimoine.js') }}"></script>
+</div>

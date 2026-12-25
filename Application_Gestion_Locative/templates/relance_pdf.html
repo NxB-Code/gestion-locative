@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Relance — {{ loc['identite_complete']|slug }}</title>
+  <style>
+    /* Styles compatibles xhtml2pdf — pas de flexbox, pas de @media, pas de Bootstrap */
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1a1a1a; background: #fff; padding: 1.2cm; margin: 0; }
+    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 1.2em; }
+    .header-table td { vertical-align: top; padding: 2px 0; }
+    .header-table .col-bailleur { width: 55%; }
+    .header-table .col-date { width: 45%; text-align: right; font-size: .85em; color: #555; }
+    .destinataire { background-color: #f4f6f9; border-left: 3px solid #1a2035; padding: .5em .8em; margin-bottom: 1em; }
+    .objet { font-weight: bold; margin-bottom: .8em; border-bottom: 1px solid #ddd; padding-bottom: .4em; }
+    p { margin: .5em 0; line-height: 1.5; }
+    .table { width: 100%; border-collapse: collapse; margin: .8em 0; }
+    .table th { background-color: #f4f6f9; padding: 4px 8px; text-align: left; font-size: .78em; text-transform: uppercase; border-bottom: 2px solid #ddd; }
+    .table th.right { text-align: right; }
+    .table td { padding: 4px 8px; border-bottom: 1px solid #eee; font-size: .88em; }
+    .table td.right { text-align: right; }
+    .table td.danger { color: #b91c1c; font-weight: bold; }
+    .table tfoot td { font-weight: bold; background-color: #fff8e1; }
+    .signature { margin-top: 1.5em; }
+    .footer-line { font-size: .7em; color: #aaa; text-align: center; margin-top: 1em; border-top: 1px solid #eee; padding-top: .5em; }
+  </style>
+</head>
+<body>
+
+<table class="header-table">
+  <tr>
+    <td class="col-bailleur">
+      <strong>{{ loc.get('representant_legal') or loc.get('nom_societe') or '—' }}</strong><br>
+      {% if loc.get('nom_societe') %}<span style="font-size:.85em;">{{ loc['nom_societe'] }}</span><br>{% endif %}
+      {% if loc.get('adresse_siege') %}<span style="font-size:.8em; color:#555;">{{ loc['adresse_siege'] }}</span>{% endif %}
+    </td>
+    <td class="col-date">Le {{ today }}</td>
+  </tr>
+</table>
+
+<div class="destinataire">
+  <strong>{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}</strong><br>
+  <span style="font-size:.85em;">{{ loc.get('adresse_complete') or '—' }}</span>
+</div>
+
+
+
+{% if restitution_seule %}
+<p class="objet">Objet : Somme à restituer</p>
+<p>Madame, Monsieur,</p>
+<p>{{ phrase_restitution }}</p>
+{% elif regul_seule %}
+<p class="objet">Objet : {{ regul_seule.objet }}</p>
+<p>Madame, Monsieur,</p>
+<p>{{ regul_seule.phrase }}</p>
+{% elif palier == 1 %}
+<p class="objet">Objet : Rappel — loyer impayé</p>
+<p>Madame, Monsieur,</p>
+<p>
+  Sauf erreur de notre part, nous constatons un solde impayé relatif au bien
+  situé <strong>{{ loc.get('adresse_complete') or '—' }}</strong>, pour les périodes suivantes :
+</p>
+{% elif palier == 2 %}
+<p class="objet">Objet : Relance — loyer impayé</p>
+<p>Madame, Monsieur,</p>
+<p>
+  Sauf erreur de notre part, nous constatons que les loyers et charges relatifs au bien
+  situé <strong>{{ loc.get('adresse_complete') or '—' }}</strong> n'ont pas été intégralement réglés,
+  pour les périodes suivantes :
+</p>
+{% else %}
+<p class="objet">Objet : Mise en demeure de payer — loyers impayés</p>
+<p>Madame, Monsieur,</p>
+<p>
+  Sauf erreur de notre part, nous constatons que les loyers et charges relatifs au bien
+  situé <strong>{{ loc.get('adresse_complete') or '—' }}</strong> n'ont pas été intégralement réglés
+  pour les périodes suivantes :
+</p>
+{% endif %}
+
+{% if restitution_seule or regul_seule %}
+<table class="table">
+  <thead>
+    <tr><th>Désignation</th><th class="right">Montant</th></tr>
+  </thead>
+  <tbody>
+  {% for r in periodes.restitutions %}
+    <tr>
+      <td>Remboursement du {{ r.date }} excédant votre crédit, à restituer (art. 1302-1 du Code civil)</td>
+      <td class="right danger">{{ r.montant|montant_fr }}</td>
+    </tr>
+  {% endfor %}
+  {% for a in periodes.ajustements %}
+    <tr>
+      <td>{{ a.libelle }}</td>
+      <td class="right danger">{{ a.montant|montant_fr }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><td>{{ 'Total dû' if regul_seule else 'Total à restituer' }}</td><td class="right danger">{{ montant_total|montant_fr }}</td></tr>
+  </tfoot>
+</table>
+{% else %}
+<table class="table">
+  <thead>
+    <tr>
+      <th>Période</th>
+      <th class="right">Appelé du mois</th>
+      <th class="right">Déjà réglé (imputé)</th>
+      <th class="right">Reste du mois</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for l in periodes.lignes %}
+    <tr>
+      <td>{{ l.mois_libelle }}</td>
+      <td class="right">{{ l.appele|montant_fr }}</td>
+      <td class="right">{{ l.encaisse|montant_fr }}</td>
+      <td class="right danger">{{ l.reste|montant_fr }}</td>
+    </tr>
+  {% endfor %}
+  {% if periodes.arriere %}
+    <tr>
+      <td colspan="3">Arriéré antérieur</td>
+      <td class="right danger">{{ periodes.arriere|montant_fr }}</td>
+    </tr>
+  {% endif %}
+  {% if periodes.restitutions %}
+    <tr>
+      <td colspan="3">Loyers et charges impayés</td>
+      <td class="right danger">{{ periodes.loyers_charges|montant_fr }}</td>
+    </tr>
+  {% endif %}
+  {% for r in periodes.restitutions %}
+    <tr>
+      <td colspan="3">Remboursement du {{ r.date }} excédant votre crédit, à restituer (art. 1302-1 du Code civil)</td>
+      <td class="right danger">{{ r.montant|montant_fr }}</td>
+    </tr>
+  {% endfor %}
+  {% for a in periodes.ajustements %}
+    <tr>
+      <td colspan="3">{{ a.libelle }}</td>
+      <td class="right danger">{{ a.montant|montant_fr }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="3">Total dû</td>
+      <td class="right danger">{{ montant_total|montant_fr }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endif %}
+{% if phrase_tva %}<p>{{ phrase_tva }}</p>{% endif %}
+
+{% if restitution_seule %}
+<p>
+  Nous vous remercions de bien vouloir <strong>procéder à cette restitution dans les meilleurs délais</strong>, ou de
+  nous contacter si vous rencontrez une difficulté.
+</p>
+<p>
+  Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+  l'expression de nos salutations distinguées.
+</p>
+{% elif palier == 1 %}
+<p>
+  Nous vous remercions de bien vouloir <strong>régulariser cette situation dans les meilleurs
+  délais</strong>, ou de nous contacter si vous rencontrez une difficulté passagère.
+</p>
+<p>
+  Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+  l'expression de nos salutations distinguées.
+</p>
+{% elif palier == 2 %}
+<p>
+  Nous vous demandons de bien vouloir <strong>régulariser cette situation sans délai</strong>.
+  À défaut de retour de votre part, nous serons contraints d'engager une procédure de mise en
+  demeure.
+</p>
+<p>
+  Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+  l'expression de nos salutations distinguées.
+</p>
+{% else %}
+
+<p>
+  Nous vous mettons en demeure de régler la somme ci-dessus <strong>sous huit jours</strong>
+  à compter de la réception de ce courrier.
+</p>
+<p>
+  {{ phrase_commandement }}
+</p>
+{% if phrase_fsl %}<p>{{ phrase_fsl }}</p>{% endif %}
+<p>
+  Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+  l'expression de nos salutations distinguées.
+</p>
+{% endif %}
+
+<div class="signature">
+  <p>{{ loc.get('representant_legal') or loc.get('nom_societe') or '—' }}</p>
+  {% if loc.get('nom_societe') %}<p><em>{{ loc['nom_societe'] }}</em></p>{% endif %}
+</div>
+
+<p class="footer-line">
+  {{ loc.get('nom_societe') or '' }}{% if loc.get('adresse_siege') %} — {{ loc['adresse_siege'] }}{% endif %}
+</p>
+
+{% if qr_base64 %}
+<table style="margin-top:.6em; padding-top:.4em; border-top:1px solid #eee; width:auto;">
+  <tr>
+    <td style="vertical-align:middle; padding-right:.6em;">
+      <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité"
+           style="width:60px; height:60px;" />
+    </td>
+    <td style="vertical-align:middle; font-size:.6em; color:#999; line-height:1.3;">
+      <strong>Document authentifié</strong><br>
+      Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+      Code de vérification : {{ code_verification or 'non disponible' }}<br>
+      
+      ID : Relance-{{ today|replace('/', '') }}
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+</body>
+</html>

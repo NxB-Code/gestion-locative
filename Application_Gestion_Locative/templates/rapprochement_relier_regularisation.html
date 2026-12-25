@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}Régularisation des charges{% endblock %}
+{% block page_title %}{{ 'Un virement de régularisation' if ligne['montant'] > 0 else 'Un remboursement de charges' }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <p class="fw-semibold mb-1">Ce {{ 'crédit' if ligne['montant'] > 0 else 'débit' }} de {{ montant|montant_fr }} du {{ date_banque }} {{ 'paie-t-il une régularisation' if ligne['montant'] > 0 else 'rembourse-t-il un trop-perçu' }} de charges ?</p>
+    <p class="text-muted small">{{ ligne['libelle'] }}</p>
+
+    {% for l in loyers %}
+    <p class="alert alert-warning" data-testid="loyer-meme-montant">Le loyer de {{ l['mois'] }} de {{ l['nom'] }} attend exactement ce montant.
+      Si ce virement le paie, <a class="alert-link" href="{{ url_banque }}">reliez-le au loyer depuis la banque</a>.</p>
+    {% endfor %}
+
+    {% for p in lot['autre_annee'] %}
+    <p class="alert alert-warning" data-testid="autre-annee-regul">Ce paiement est noté le {{ date_fr(p['date_paiement']) }} et la banque montre {{ montant|montant_fr }} le {{ date_banque }}. Si c'est le même, deux cas. {{ cheque_garde(p['date_paiement'][:4]) if ligne['montant'] > 0 else 'Un chèque remis en ' ~ p['date_paiement'][:4] ~ ' : laissez la ligne telle quelle. ' }}Un virement : retirez-le, puis notez cette ligne (il passera de {{ p['date_paiement'][:4] }} à {{ ligne['date_operation'][:4] }}). Si c'est un autre paiement, laissez la ligne telle quelle.
+      <a class="alert-link" href="{{ nav_url('locatif.regularisation_paiement', id_reg=p['id_reg']) }}">Voir le paiement de {{ p['nom'] }}</a></p>
+    {% endfor %}
+
+    {% for p in lot['relier'] %}
+    <form method="post" action="{{ url_for('rapprochement.rapprochement_regularisation', id_ligne=ligne['id_ligne']) }}"
+          class="d-flex align-items-center gap-2 mb-2" data-testid="relier-regul" data-nav-formulaire="relier-regul-{{ p['id_paiement'] }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id_paiement" value="{{ p['id_paiement'] }}">
+      <span class="flex-grow-1">{{ p['nom'] }}, régularisation {{ p['annee'] }}. C'est le paiement déjà noté le {{ date_fr(p['date_paiement']) }}.</span>
+      <button type="submit" class="btn btn-sm btn-primary">Relier</button>
+    </form>
+    {% endfor %}
+
+    {% for s in partages %}
+    {% set texte %}{% if s['partage'] == 'depot' %}Dépôt de garantie rendu : {{ s['autre']|montant_fr }}, plus trop-perçu {{ s['annee'] }} : {{ s['part']|montant_fr }}{% else %}Loyer de {{ s['nom_du_mois'] }} : {{ s['autre']|montant_fr }}, plus régularisation {{ s['annee'] }} : {{ s['part']|montant_fr }}{% endif %}{% endset %}
+    {% if s['refus'] %}
+    <p class="alert alert-warning" data-testid="partage-refus">{{ s['nom'] }}. {{ texte }}. {{ s['refus'] }}</p>
+    {% else %}
+    {% if s['avis'] %}<p class="alert alert-warning" data-testid="avis-loyer-note">{{ s['avis'] }}</p>{% endif %}
+    <form method="post" action="{{ url_for('rapprochement.rapprochement_regularisation', id_ligne=ligne['id_ligne']) }}"
+          class="d-flex align-items-center gap-2 mb-2" data-testid="partager-regul"
+          data-nav-formulaire="partager-regul-{{ s['id_reg'] }}-{{ s['partage'] }}-{{ s['choix'] }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id_reg" value="{{ s['id_reg'] }}">
+      <input type="hidden" name="reste_affiche" value="{{ s['reste'] }}">
+      <input type="hidden" name="partage" value="{{ s['partage'] }}">
+      <input type="hidden" name="choix" value="{{ s['choix'] }}">
+      <span class="flex-grow-1">{{ s['nom'] }}. {{ texte }}{% if s['note'] %} ({{ s['note'] }}){% endif %}.</span>
+      <button type="submit" class="btn btn-sm btn-primary">{{ 'Noter ce remboursement' if s['partage'] == 'depot' else 'Partager ce virement' }}</button>
+    </form>
+    {% endif %}
+    {% endfor %}
+
+    {% if lot['noter'] %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Locataire</th><th>Année</th><th>Reste</th><th>Après ce {{ 'paiement' if ligne['montant'] > 0 else 'remboursement' }}</th><th></th></tr></thead>
+        <tbody>
+          {% for d in lot['noter'] %}
+          <tr>
+            <td>{{ d['nom'] }}</td>
+            <td>{{ d['annee'] }}</td>
+            <td>{{ (d['reste']|abs)|montant_fr }}</td>
+            <td>{% if d['apres'] %}il restera {{ d['apres']|montant_fr }}{% else %}plus rien à {{ 'payer' if d['reste'] > 0 else 'rendre' }}{% endif %}</td>
+            <td class="text-end">
+              <form method="post" action="{{ url_for('rapprochement.rapprochement_regularisation', id_ligne=ligne['id_ligne']) }}"
+                    data-testid="noter-regul" data-nav-formulaire="noter-regul-{{ d['id_reg'] }}">
+                {% include '_navigation_champs.html' %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="id_reg" value="{{ d['id_reg'] }}">
+                <input type="hidden" name="reste_affiche" value="{{ d['reste'] }}">
+                <button type="submit" class="btn btn-sm btn-primary">{{ 'Noter ce paiement' if d['reste'] > 0 else 'Noter ce remboursement' }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <a class="btn btn-outline-secondary btn-sm" href="{{ retour }}">Retour au relevé</a>
+  </div>
+</div>
+{% endblock %}

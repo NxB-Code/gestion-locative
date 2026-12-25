@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}{{ espace.titre }}{% endblock %}
+{% block page_title %}{{ espace.titre }}{% endblock %}
+{% block content %}
+<div class="un-hub" data-espace="{{ espace.id }}">
+  {% if espace.id != 'patrimoine' %}<p><a href="{{ url_for('parametres.espace_navigation', espace=espace.id, id_societe=societe_navigation.id_societe if societe_navigation else '') }}">← Accueil {{ espace.titre }}</a></p>{% endif %}
+  {% if espace.id != 'reglages' %}<nav class="un-creations" aria-label="Choisir le contexte société"><a href="{{ nav_url('parametres.espace_navigation', espace=espace.id) }}"{% if not societe_navigation %} aria-current="page"{% endif %}>Toutes les sociétés</a>{% for societe in societes_navigation %}<a href="{{ nav_url('parametres.espace_navigation', espace=espace.id, id_societe=societe.id_societe) }}"{% if societe_navigation and societe.id_societe == societe_navigation.id_societe %} aria-current="page"{% endif %}>{{ societe.nom_societe }}</a>{% endfor %}</nav>{% if societe_navigation %}<p class="un-portee">Société choisie : {{ societe_navigation.nom_societe }}. Les vues d’ensemble et référentiels communs sont indiqués ci-dessous.</p>{% endif %}{% endif %}
+  {% if creations %}<nav class="un-creations" aria-label="Créer dans cet espace"><span>Créer :</span>{% for lien in creations %}<a href="{{ lien.url }}" data-navid="{{ lien.id }}" data-navlabel="{{ lien.libelle }}">{{ lien.libelle }}</a>{% endfor %}</nav>{% endif %}
+  <div class="un-hub-groupes">
+  {% for section in sections %}<section class="un-hub-groupe"><h2>{{ section.titre }}</h2><div class="un-destinations">
+    {% for lien in section.liens %}<div class="un-destination"><a href="{{ lien.url }}" data-navid="{{ lien.id }}" data-navlabel="{{ lien.libelle }}">{{ lien.libelle }}{% if lien.precision %}<small>{{ lien.precision }}</small>{% endif %}{% if lien.portee_libelle %}<small data-portee="{{ lien.portee }}">{{ lien.portee_libelle }}</small>{% endif %}</a><button type="button" data-un-favori="{{ lien.id }}" aria-label="Ajouter {{ lien.libelle }} aux favoris" aria-pressed="false">☆</button></div>{% endfor %}
+  </div></section>
+  {% endfor %}
+  </div>
+  {% if espace.id == 'reglages' %}<details class="un-affichage"><summary>Affichage</summary><form method="post" action="{{ nav_url('parametres.basculer_niveau_affichage') }}">{% include '_navigation_champs.html' %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary" type="submit">Affichage {{ niveau_affichage|default('complet') }} — changer de niveau</button></form><form method="post" action="{{ nav_url('parametres.basculer_densite_carte') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary" type="submit">Changer la densité de la vue d’ensemble</button></form></details>{% endif %}
+</div>
+{% endblock %}

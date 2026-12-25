@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+{% block title %}Relances impayés{% endblock %}
+{% block page_title %}Relances — loyers impayés{% endblock %}
+{% block content %}
+{% if carte_interne and filtres_dossiers %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('locatif.relances_liste') }}">Voir tous les dossiers</a></p>{% endif %}
+<style>
+  @media (max-width: 767.98px) {
+    .relances-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .35rem;
+      min-width: 180px;
+    }
+    .relances-actions .btn { width: 100%; }
+  }
+</style>
+
+{% if impayes %}
+<div class="alert alert-danger d-flex align-items-center mb-4">
+  <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+  <span><strong>{{ impayes|length }} locataire(s)</strong> ont des impayés en cours.</span>
+</div>
+{% else %}
+<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>Aucun impayé en cours.</div>
+{% endif %}
+
+{% for r in regul_retenues %}
+<div class="alert alert-warning py-2" data-testid="relances-regul-retenue"><strong>{{ r['identite_complete'] }}</strong> : {{ r['regul_retenue'] }}</div>
+{% endfor %}
+
+<div class="card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr><th>Locataire</th><th>Bien</th><th>Mois concernés</th><th>Montant dû</th><th>Palier</th><th>Email</th><th>Prochaine relance</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+      {% for imp in impayes %}
+        <tr>
+          <td>
+            <strong>{{ imp['identite_complete'] }}</strong>
+            
+            {% if imp.get('contentieux_ouvert') %}
+            <br>
+            <a href="{{ nav_url('locatif.contentieux_detail', id_locataire=imp['id_locataire']) }}"
+               class="badge bg-dark text-decoration-none" title="Voir le dossier contentieux">
+              <i class="bi bi-folder-fill me-1"></i>Dossier contentieux ouvert — {{ imp['palier']['label'] }}
+            </a>
+            {% endif %}
+          </td>
+          <td><small>{{ (imp['adresse_complete'] or '')[:45] }}</small></td>
+          <td><small>{{ imp['mois_concernes'] }}</small>
+            {% if imp.get('depot_a_verifier') %}
+            <br><small class="text-danger" data-testid="relance-depot-a-verifier">{{ imp['depot_a_verifier'] }} <a href="{{ nav_url('locataires.locataire_sortie_bilan', id_locataire=imp['id_locataire']) }}">Ouvrir le bilan de sortie</a></small>
+            {% endif %}
+            {% if imp.get('regul_retenue') %}
+            <br><small class="text-danger" data-testid="relance-regul-retenue">{{ imp['regul_retenue'] }}</small>
+            {% endif %}
+            {% if imp.get('garde_tva') and imp['garde_tva']['bloquant'] %}
+            <br><small class="text-danger" data-testid="relance-tva-bloquee">{{ imp['garde_tva']['message'] }}</small>
+            {% elif imp.get('garde_tva') and imp['garde_tva']['signal'] %}
+            <br><small class="text-warning" data-testid="relance-tva-signal">{{ imp['garde_tva']['signal'] }}</small>
+            {% endif %}
+          </td>
+          <td class="text-danger fw-semibold">{{ imp['montant_du']|montant_fr }}
+            {% if imp['total_restitution'] %}<br><small class="text-muted fw-normal" data-testid="dont-restituer">dont {{ imp['total_restitution']|montant_fr }} à restituer</small>{% endif %}
+          </td>
+          <td>
+            
+            {% set p = imp['palier'] %}
+            <span class="badge bg-{{ p['couleur'] }} {% if p['couleur'] == 'warning' %}text-dark{% endif %}" title="{{ p['motif'] }}" data-testid="palier-badge">
+              <i class="bi {{ p['icone'] }} me-1"></i>{{ p['palier'] }}. {{ p['label'] }}
+            </span>
+          </td>
+          <td>
+            {% if imp['email_contact'] %}
+              <small>{{ imp['email_contact'] }}</small>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          
+          <td>
+            {% if imp.get('prochaine_relance_disponible') %}
+              <span class="badge bg-success">
+                <i class="bi bi-check-circle me-1"></i>Disponible
+              </span>
+            {% elif imp.get('prochaine_relance_date') %}
+              {% set jours_restants = (imp['prochaine_relance_date'] - now.date()).days %}
+              <span class="text-muted small">
+                <i class="bi bi-clock me-1"></i>Dans {{ jours_restants }} j.<br>
+                <span class="text-muted" style="font-size:.8em">
+                  {{ imp['prochaine_relance_date'].strftime('%d/%m/%Y') }}
+                </span>
+              </span>
+            {% else %}
+              <span class="badge bg-success">
+                <i class="bi bi-check-circle me-1"></i>Disponible
+              </span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="relances-actions">
+            <a href="{{ nav_url('locatif.relance_apercu', id_locataire=imp['id_locataire']) }}"
+               class="btn btn-sm btn-outline-primary" target="_blank">
+              <i class="bi bi-file-text me-1"></i>Courrier
+            </a>
+            {% if imp['email_contact'] and not envoi_desactive_motif %}
+            <form method="post" action="{{ url_for('locatif.relance_email', id_locataire=imp['id_locataire']) }}"
+                  class="ux-formulaire d-inline" onsubmit='return confirm({{ ("Envoyer la relance par email à " ~ imp['email_contact'] ~ " ?")|tojson }})'>
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-warning">
+                <i class="bi bi-envelope me-1"></i>Email
+              </button>
+            </form>
+            {% endif %}
+            
+            {% if not imp.get('contentieux_ouvert') %}
+            <form method="post" action="{{ url_for('locatif.ouvrir_contentieux_route', id_locataire=imp['id_locataire']) }}"
+                  class="ux-formulaire d-inline"
+                  {% if imp.get('nb_relances', 0) == 0 %}
+                  onsubmit='return confirm({{ ("Aucune relance envoyée à ce locataire — ouvrir un dossier contentieux directement pour " ~ imp['identite_complete'] ~ " ?\n\nLe parcours recommandé est : relance amiable → relance insistante → mise en demeure → contentieux. Confirmez-vous vouloir sauter directement à l'ouverture du dossier contentieux ?")|tojson }})'
+                  {% else %}
+                  onsubmit='return confirm({{ ("Ouvrir un dossier contentieux pour " ~ imp['identite_complete'] ~ " ?")|tojson }})'
+                  {% endif %}>
+{% include '_navigation_champs.html' %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="Ouvrir un dossier contentieux">
+                <i class="bi bi-folder-plus"></i> Contentieux
+                {% if imp.get('nb_relances', 0) == 0 %}<i class="bi bi-exclamation-triangle-fill ms-1" title="Aucune relance envoyée"></i>{% endif %}
+              </button>
+            </form>
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-4">Aucun impayé</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+{% if envoi_desactive_motif %}
+<p class="mt-3 text-muted small">
+  <i class="bi bi-envelope-slash me-1"></i>Le logiciel n'envoie aucun courriel. Cliquez « Courrier », imprimez la lettre
+  ou téléchargez-la en PDF, puis envoyez-la vous-même.
+</p>
+{% else %}
+<p class="mt-3 text-muted small">
+  <i class="bi bi-gear me-1"></i>Pour activer l'envoi email, configurez vos
+  <a href="{{ nav_url('parametres.parametres_smtp') }}">paramètres SMTP</a>.
+</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,1290 @@
+{
+ "base": "64cdbe5aa6df123e7f39c691375cb225ff414843",
+ "compte_v10": {
+  "depenses": 4,
+  "flux_financiers": 1
+ },
+ "empreintes_v10": {
+  "_collecter": "6e1715bbbcdf1ef0b33144e65dedfe383bcbef4b3a0560785383bd5d9dfbc154",
+  "_intervalles_bien": "793513963d7601bfe6406630c6596f20dcef9cdabd8cab669bfd7694b8d7dd0b",
+  "jours_vacants": "f07e1765d822966ae27e75cacb737100483daf75026c5f635337ea19baa4debb"
+ },
+ "parite": {
+  "P-1": {
+   "calculer_ir": {
+    "annee": 2025,
+    "id_societe": "SOC-X",
+    "lignes": {
+     "211": 1776000,
+     "215": 1776000,
+     "221": 60000,
+     "222": 6000,
+     "223": 60000,
+     "224": 0,
+     "225": 0,
+     "227": 170000,
+     "229": 90000,
+     "230": 70000,
+     "240": 316000,
+     "250": 200000,
+     "261": 1260000
+    },
+    "par_bien": {
+     "": {
+      "211": 0,
+      "221": 60000,
+      "222": 0,
+      "223": 30000,
+      "224": 0,
+      "225": 0,
+      "227": 120000,
+      "229": 0,
+      "230": 70000,
+      "250": 0,
+      "local": false,
+      "provisions": 0
+     },
+     "B2": {
+      "211": 720000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 50000,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "provisions": 0
+     },
+     "B3": {
+      "211": 0,
+      "221": 0,
+      "222": 0,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": false,
+      "pret_gratuit": true,
+      "provisions": 0
+     },
+     "GAR": {
+      "211": 96000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "provisions": 0
+     },
+     "LOG": {
+      "211": 960000,
+      "221": 0,
+      "222": 2000,
+      "223": 30000,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 90000,
+      "230": 0,
+      "250": 200000,
+      "local": true,
+      "provisions": 0
+     }
+    },
+    "reste_arrondi": {
+     "211": 0,
+     "221": 0,
+     "222": 0,
+     "223": 0,
+     "224": 0,
+     "225": 0,
+     "227": 0,
+     "229": 0,
+     "230": 0,
+     "250": 0
+    },
+    "temoins": {
+     "alertes_emprunt": [],
+     "alertes_provisoires": [
+      {
+       "code": "charges_societe_a_affecter",
+       "libelle_lien": "Affecter les dépenses",
+       "lien": "/depenses?id_societe=SOC-X&annee=2025",
+       "message": "Charges sans bien (2 100,00 €) dans une société qui prête un bien gratuitement : affectez chaque dépense ou l'emprunt au bon bien, rien n'est retiré au hasard.",
+       "montant": 210000,
+       "nombre": 1
+      },
+      {
+       "code": "part_fonds_travaux_non_saisie",
+       "id_depense": "D-COP-LOG",
+       "libelle_lien": "Renseigner le fonds de travaux",
+       "lien": "/fiscal/2072/SOC-X?annee=2025#fonds-travaux",
+       "message": "1 appel de copropriété sans part « fonds de travaux » renseignée (900,00 €) : la cotisation au fonds de travaux n'est pas déductible quand elle est versée ; elle reste comprise pour l'instant dans la ligne des provisions pour charges de copropriété (229 de la 2044) de 2025. Saisissez la part lue sur l'appel du syndic (0,00 € s'il n'y en a pas).",
+       "montant": 90000,
+       "nombre": 1
+      }
+     ],
+     "avertissement_travaux": null,
+     "biens_meubles_hors_2044": [],
+     "biens_pretes_gratuitement": [
+      {
+       "adresse": "30 rue C 99200 Bourg-Exemple",
+       "associe": false,
+       "cases": {
+        "221": 0,
+        "222": 0,
+        "223": 0,
+        "224": 0,
+        "225": 0,
+        "227": 40000,
+        "229": 0,
+        "250": 0
+       },
+       "dont_depenses": 40000,
+       "id_bien": "B3",
+       "occupant": "X.",
+       "partiel": false,
+       "total": 40000
+      }
+     ],
+     "categories_non_mappees": [],
+     "charges_par_categorie": {
+      "Assurance": 60000,
+      "Charges de copropriété": 90000,
+      "Frais de gestion": 60000,
+      "Taxe foncière": 210000
+     },
+     "constats_225": {
+      "constats": [],
+      "montant": 0,
+      "nombre": 0,
+      "par_motif": {}
+     },
+     "depenses_non_deductibles": [],
+     "doublon_possible": {
+      "biens": [],
+      "nb": 0
+     },
+     "encaissements_a_confirmer": {
+      "mois": [],
+      "montant": 0,
+      "motifs": {
+       "date_non_prouvee": 0,
+       "montant_different": 0
+      },
+      "nb": 0
+     },
+     "encaissements_hors_annee": {
+      "factures_payes_ailleurs": {
+       "montant": 0,
+       "nb": 0
+      },
+      "payes_ici_factures_ailleurs": {
+       "montant": 0,
+       "nb": 0
+      }
+     },
+     "encaissements_sans_date": {
+      "mois": [
+       "2025-01",
+       "2025-01",
+       "2025-01",
+       "2025-02",
+       "2025-02",
+       "2025-02",
+       "2025-03",
+       "2025-03",
+       "2025-03",
+       "2025-04",
+       "2025-04",
+       "2025-04",
+       "2025-05",
+       "2025-05",
+       "2025-05",
+       "2025-06",
+       "2025-06",
+       "2025-06",
+       "2025-07",
+       "2025-07",
+       "2025-07",
+       "2025-08",
+       "2025-08",
+       "2025-08",
+       "2025-09",
+       "2025-09",
+       "2025-09",
+       "2025-10",
+       "2025-10",
+       "2025-10",
+       "2025-11",
+       "2025-11",
+       "2025-11",
+       "2025-12",
+       "2025-12",
+       "2025-12"
+      ],
+      "montant": 1776000,
+      "nb": 36
+     },
+     "flux_couverts_par_gestionnaire": {
+      "montant": 0,
+      "nb": 0
+     },
+     "flux_sans_bien": {
+      "locataires": [],
+      "loyers_bruts": 0,
+      "nb_locataires": 0,
+      "provisions": 0
+     },
+     "fonds_travaux_229": {
+      "brut": 90000,
+      "fonds": 0,
+      "fonds_nombre": 0,
+      "lignes": [
+       {
+        "categorie": "Charges de copropriété",
+        "date": "2025-05-01",
+        "fonds": 0,
+        "id_bien": "LOG",
+        "id_depense": "D-COP-LOG",
+        "montant": 90000,
+        "part": null,
+        "pont": false
+       }
+      ],
+      "nombre": 1,
+      "sans_part": [
+       {
+        "categorie": "Charges de copropriété",
+        "id_bien": "LOG",
+        "id_depense": "D-COP-LOG",
+        "montant": 90000,
+        "part_incoherente": false
+       }
+      ]
+     },
+     "frais_gestion_double": {
+      "depenses": [],
+      "montant": 0,
+      "nb": 0
+     },
+     "gestion_deleguee": {
+      "autres_retenues": 0,
+      "honoraires": 0,
+      "loyers_bruts": 0,
+      "nb_versements": 0
+     },
+     "interets_detail": {
+      "depenses": 0,
+      "remplacees": 0,
+      "tableau_assurance": 0,
+      "tableau_interets": 200000
+     },
+     "interets_remplacees": {
+      "biens": [],
+      "categorie": "Intérêts d'emprunt",
+      "montant": 0,
+      "nb": 0
+     },
+     "loyers_bruts": 1776000,
+     "nb_locaux": 3,
+     "note_assiette": "La ligne 211 ne déclare que la part loyer des encaissements (au prorata loyer / charges du mois facturé) : les provisions de charges encaissées ne sont jamais déclarées en recettes. La ligne 225 ne reçoit que les charges non récupérées que vous avez constatées (départ du locataire, vacance du bien) ; tant que le locataire est en place, les charges récupérables payées sont neutres. Un loyer compte dans l'année où il est payé (date de la banque, sinon des paiements saisis), quel que soit le mois facturé ; sans preuve de paiement (date d'une autre année, montant qui ne correspond pas, ou aucune date), il reste compté dans l'année du mois facturé et il est signalé. Les années antérieures affichées suivent les mêmes règles.",
+     "part_teom_non_saisie": {
+      "depenses": [],
+      "montant": 0,
+      "nombre": 0
+     },
+     "provisions_possibles": {
+      "biens": [],
+      "nb": 0
+     },
+     "provisions_probables": {
+      "nb": 0,
+      "versements": []
+     },
+     "recette_superieure_au_brut": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "recuperables_payees": {
+      "dont_teom": 0,
+      "montant": 0,
+      "nombre": 0
+     },
+     "revenu_net": 1260000,
+     "teom_non_deductible": {
+      "montant": 0,
+      "nombre": 0
+     },
+     "total_charges": 316000,
+     "travaux_sans_date_paiement": {
+      "montant": 0,
+      "nombre": 0,
+      "travaux": []
+     },
+     "trop_percus": {
+      "excedent": 0,
+      "nb": 0
+     },
+     "versements_a_cheval": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "versements_sans_date": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "versements_sans_periode": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     }
+    },
+    "tresorerie_par_bien": {
+     "B2": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 720000,
+      "loyers_appeles": 720000
+     },
+     "B3": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 0,
+      "loyers_appeles": 0
+     },
+     "GAR": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 96000,
+      "loyers_appeles": 96000
+     },
+     "LOG": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 960000,
+      "loyers_appeles": 960000
+     }
+    }
+   },
+   "lire_227": {
+    "brut": 210000,
+    "net": 210000,
+    "nombre": 3,
+    "par_bien": {
+     "": 120000,
+     "B2": 50000,
+     "B3": 40000
+    },
+    "sans_part": {
+     "depenses": [],
+     "montant": 0,
+     "nombre": 0
+    },
+    "teom": 0,
+    "teom_nombre": 0
+   }
+  },
+  "P-2": {
+   "calculer_ir": {
+    "annee": 2025,
+    "id_societe": "SOC-X",
+    "lignes": {
+     "211": 1776000,
+     "215": 1776000,
+     "221": 70001,
+     "222": 6000,
+     "223": 60000,
+     "224": 0,
+     "225": 0,
+     "227": 185000,
+     "229": 90000,
+     "230": 70000,
+     "240": 341001,
+     "250": 200000,
+     "261": 1234999
+    },
+    "par_bien": {
+     "": {
+      "211": 0,
+      "221": 70001,
+      "222": 0,
+      "223": 30000,
+      "224": 0,
+      "225": 0,
+      "227": 120000,
+      "229": 0,
+      "230": 70000,
+      "250": 0,
+      "local": false,
+      "provisions": 0
+     },
+     "B2": {
+      "211": 720000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 50000,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "provisions": 0
+     },
+     "B3": {
+      "211": 0,
+      "221": 0,
+      "222": 0,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": false,
+      "pret_gratuit": true,
+      "provisions": 0
+     },
+     "GAR": {
+      "211": 96000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "provisions": 0
+     },
+     "GAR0": {
+      "211": 0,
+      "221": 0,
+      "222": 0,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 15000,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": false,
+      "provisions": 0
+     },
+     "LOG": {
+      "211": 960000,
+      "221": 0,
+      "222": 2000,
+      "223": 30000,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 90000,
+      "230": 0,
+      "250": 200000,
+      "local": true,
+      "provisions": 0
+     }
+    },
+    "reste_arrondi": {
+     "211": 0,
+     "221": 0,
+     "222": 0,
+     "223": 0,
+     "224": 0,
+     "225": 0,
+     "227": 0,
+     "229": 0,
+     "230": 0,
+     "250": 0
+    },
+    "temoins": {
+     "alertes_emprunt": [],
+     "alertes_provisoires": [
+      {
+       "code": "charges_societe_a_affecter",
+       "libelle_lien": "Affecter les dépenses",
+       "lien": "/depenses?id_societe=SOC-X&annee=2025",
+       "message": "Charges sans bien (2 200,01 €) dans une société qui prête un bien gratuitement : affectez chaque dépense ou l'emprunt au bon bien, rien n'est retiré au hasard.",
+       "montant": 220001,
+       "nombre": 1
+      },
+      {
+       "code": "part_fonds_travaux_non_saisie",
+       "id_depense": "D-COP-LOG",
+       "libelle_lien": "Renseigner le fonds de travaux",
+       "lien": "/fiscal/2072/SOC-X?annee=2025#fonds-travaux",
+       "message": "1 appel de copropriété sans part « fonds de travaux » renseignée (900,00 €) : la cotisation au fonds de travaux n'est pas déductible quand elle est versée ; elle reste comprise pour l'instant dans la ligne des provisions pour charges de copropriété (229 de la 2044) de 2025. Saisissez la part lue sur l'appel du syndic (0,00 € s'il n'y en a pas).",
+       "montant": 90000,
+       "nombre": 1
+      }
+     ],
+     "avertissement_travaux": null,
+     "biens_meubles_hors_2044": [],
+     "biens_pretes_gratuitement": [
+      {
+       "adresse": "30 rue C 99200 Bourg-Exemple",
+       "associe": false,
+       "cases": {
+        "221": 0,
+        "222": 0,
+        "223": 0,
+        "224": 0,
+        "225": 0,
+        "227": 40000,
+        "229": 0,
+        "250": 0
+       },
+       "dont_depenses": 40000,
+       "id_bien": "B3",
+       "occupant": "X.",
+       "partiel": false,
+       "total": 40000
+      }
+     ],
+     "categories_non_mappees": [],
+     "charges_par_categorie": {
+      "Assurance": 60000,
+      "Charges de copropriété": 90000,
+      "Frais bancaires": 5001,
+      "Frais de gestion": 70001,
+      "Taxe foncière": 225000
+     },
+     "constats_225": {
+      "constats": [],
+      "montant": 0,
+      "nombre": 0,
+      "par_motif": {}
+     },
+     "depenses_non_deductibles": [
+      {
+       "categorie": "Frais bancaires",
+       "filtre": "Frais bancaires",
+       "montant": 5001,
+       "nombre": 1
+      }
+     ],
+     "doublon_possible": {
+      "biens": [],
+      "nb": 0
+     },
+     "encaissements_a_confirmer": {
+      "mois": [],
+      "montant": 0,
+      "motifs": {
+       "date_non_prouvee": 0,
+       "montant_different": 0
+      },
+      "nb": 0
+     },
+     "encaissements_hors_annee": {
+      "factures_payes_ailleurs": {
+       "montant": 0,
+       "nb": 0
+      },
+      "payes_ici_factures_ailleurs": {
+       "montant": 0,
+       "nb": 0
+      }
+     },
+     "encaissements_sans_date": {
+      "mois": [
+       "2025-01",
+       "2025-01",
+       "2025-01",
+       "2025-02",
+       "2025-02",
+       "2025-02",
+       "2025-03",
+       "2025-03",
+       "2025-03",
+       "2025-04",
+       "2025-04",
+       "2025-04",
+       "2025-05",
+       "2025-05",
+       "2025-05",
+       "2025-06",
+       "2025-06",
+       "2025-06",
+       "2025-07",
+       "2025-07",
+       "2025-07",
+       "2025-08",
+       "2025-08",
+       "2025-08",
+       "2025-09",
+       "2025-09",
+       "2025-09",
+       "2025-10",
+       "2025-10",
+       "2025-10",
+       "2025-11",
+       "2025-11",
+       "2025-11",
+       "2025-12",
+       "2025-12",
+       "2025-12"
+      ],
+      "montant": 1776000,
+      "nb": 36
+     },
+     "flux_couverts_par_gestionnaire": {
+      "montant": 0,
+      "nb": 0
+     },
+     "flux_sans_bien": {
+      "locataires": [],
+      "loyers_bruts": 0,
+      "nb_locataires": 0,
+      "provisions": 0
+     },
+     "fonds_travaux_229": {
+      "brut": 90000,
+      "fonds": 0,
+      "fonds_nombre": 0,
+      "lignes": [
+       {
+        "categorie": "Charges de copropriété",
+        "date": "2025-05-01",
+        "fonds": 0,
+        "id_bien": "LOG",
+        "id_depense": "D-COP-LOG",
+        "montant": 90000,
+        "part": null,
+        "pont": false
+       }
+      ],
+      "nombre": 1,
+      "sans_part": [
+       {
+        "categorie": "Charges de copropriété",
+        "id_bien": "LOG",
+        "id_depense": "D-COP-LOG",
+        "montant": 90000,
+        "part_incoherente": false
+       }
+      ]
+     },
+     "frais_gestion_double": {
+      "depenses": [],
+      "montant": 0,
+      "nb": 0
+     },
+     "gestion_deleguee": {
+      "autres_retenues": 0,
+      "honoraires": 0,
+      "loyers_bruts": 0,
+      "nb_versements": 0
+     },
+     "interets_detail": {
+      "depenses": 0,
+      "remplacees": 0,
+      "tableau_assurance": 0,
+      "tableau_interets": 200000
+     },
+     "interets_remplacees": {
+      "biens": [],
+      "categorie": "Intérêts d'emprunt",
+      "montant": 0,
+      "nb": 0
+     },
+     "loyers_bruts": 1776000,
+     "nb_locaux": 3,
+     "note_assiette": "La ligne 211 ne déclare que la part loyer des encaissements (au prorata loyer / charges du mois facturé) : les provisions de charges encaissées ne sont jamais déclarées en recettes. La ligne 225 ne reçoit que les charges non récupérées que vous avez constatées (départ du locataire, vacance du bien) ; tant que le locataire est en place, les charges récupérables payées sont neutres. Un loyer compte dans l'année où il est payé (date de la banque, sinon des paiements saisis), quel que soit le mois facturé ; sans preuve de paiement (date d'une autre année, montant qui ne correspond pas, ou aucune date), il reste compté dans l'année du mois facturé et il est signalé. Les années antérieures affichées suivent les mêmes règles.",
+     "part_teom_non_saisie": {
+      "depenses": [],
+      "montant": 0,
+      "nombre": 0
+     },
+     "points_information": [
+      {
+       "code": "frais_bancaires_au_forfait",
+       "information": true,
+       "libelle_lien": "Voir les dépenses",
+       "lien": "/depenses?categorie=Frais%20bancaires&id_societe=SOC-X&annee=2025",
+       "message": "Frais bancaires (50,01 €) : couverts par le forfait de 20 € par local (ligne 222). S'ils sont liés à un emprunt, classez-les en frais d'emprunt (ligne 250, intérêts d'emprunt).",
+       "montant": 5001,
+       "nombre": 1
+      }
+     ],
+     "provisions_possibles": {
+      "biens": [],
+      "nb": 0
+     },
+     "provisions_probables": {
+      "nb": 0,
+      "versements": []
+     },
+     "recette_superieure_au_brut": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "recuperables_payees": {
+      "dont_teom": 0,
+      "montant": 0,
+      "nombre": 0
+     },
+     "revenu_net": 1234999,
+     "teom_non_deductible": {
+      "montant": 0,
+      "nombre": 0
+     },
+     "total_charges": 341001,
+     "travaux_sans_date_paiement": {
+      "montant": 0,
+      "nombre": 0,
+      "travaux": []
+     },
+     "trop_percus": {
+      "excedent": 0,
+      "nb": 0
+     },
+     "versements_a_cheval": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "versements_sans_date": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "versements_sans_periode": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     }
+    },
+    "tresorerie_par_bien": {
+     "B2": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 720000,
+      "loyers_appeles": 720000
+     },
+     "B3": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 0,
+      "loyers_appeles": 0
+     },
+     "GAR": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 96000,
+      "loyers_appeles": 96000
+     },
+     "GAR0": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 0,
+      "loyers_appeles": 0
+     },
+     "LOG": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 960000,
+      "loyers_appeles": 960000
+     }
+    }
+   },
+   "lire_227": {
+    "brut": 225000,
+    "net": 225000,
+    "nombre": 4,
+    "par_bien": {
+     "": 120000,
+     "B2": 50000,
+     "B3": 40000,
+     "GAR0": 15000
+    },
+    "sans_part": {
+     "depenses": [],
+     "montant": 0,
+     "nombre": 0
+    },
+    "teom": 0,
+    "teom_nombre": 0
+   }
+  },
+  "P-3": {
+   "calculer_ir": {
+    "annee": 2025,
+    "id_societe": "SOC-X",
+    "lignes": {
+     "211": 2076000,
+     "215": 2076000,
+     "221": 60000,
+     "222": 8000,
+     "223": 60000,
+     "224": 0,
+     "225": 0,
+     "227": 179918,
+     "229": 90000,
+     "230": 70000,
+     "240": 327918,
+     "250": 323456,
+     "261": 1424626
+    },
+    "par_bien": {
+     "": {
+      "211": 0,
+      "221": 60000,
+      "222": 0,
+      "223": 30000,
+      "224": 0,
+      "225": 0,
+      "227": 120000,
+      "229": 0,
+      "230": 70000,
+      "250": 123456,
+      "local": false,
+      "provisions": 0
+     },
+     "B2": {
+      "211": 720000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 50000,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "provisions": 0
+     },
+     "B3": {
+      "211": 0,
+      "221": 0,
+      "222": 0,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": false,
+      "pret_gratuit": true,
+      "provisions": 0
+     },
+     "B4": {
+      "211": 300000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 9918,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "pret_gratuit_partiel": {
+       "jours": 184,
+       "jours_annee": 365,
+       "methode": "mixte"
+      },
+      "provisions": 0
+     },
+     "GAR": {
+      "211": 96000,
+      "221": 0,
+      "222": 2000,
+      "223": 0,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 0,
+      "230": 0,
+      "250": 0,
+      "local": true,
+      "provisions": 0
+     },
+     "LOG": {
+      "211": 960000,
+      "221": 0,
+      "222": 2000,
+      "223": 30000,
+      "224": 0,
+      "225": 0,
+      "227": 0,
+      "229": 90000,
+      "230": 0,
+      "250": 200000,
+      "local": true,
+      "provisions": 0
+     }
+    },
+    "reste_arrondi": {
+     "211": 0,
+     "221": 0,
+     "222": 0,
+     "223": 0,
+     "224": 0,
+     "225": 0,
+     "227": 0,
+     "229": 0,
+     "230": 0,
+     "250": 0
+    },
+    "temoins": {
+     "alertes_emprunt": [],
+     "alertes_provisoires": [
+      {
+       "code": "charges_societe_a_affecter",
+       "libelle_lien": "Affecter les dépenses",
+       "lien": "/depenses?id_societe=SOC-X&annee=2025",
+       "message": "Charges sans bien (3 334,56 €) dans une société qui prête un bien gratuitement : affectez chaque dépense ou l'emprunt au bon bien, rien n'est retiré au hasard.",
+       "montant": 333456,
+       "nombre": 1
+      },
+      {
+       "biens": [
+        "B4"
+       ],
+       "code": "pret_gratuit_partiel",
+       "information": true,
+       "libelle_lien": "Voir le prêt",
+       "lien": "/biens/B4/modifier",
+       "message": "1 bien prêté gratuitement une partie de 2025 : charges de la période prêtée retirées (100,82 €), selon la méthode retenue par le bailleur (taxe foncière, assurance, intérêts et charges de copropriété au prorata des jours ; frais de gestion et travaux selon leur date de paiement). Les jours non prêtés ne sont pas forcément déductibles : un logement vacant qui n'est pas offert à la location est lui aussi réservé (BOFiP CHAMP-20-20 § 60).",
+       "montant": 10082,
+       "nombre": 1
+      },
+      {
+       "code": "part_fonds_travaux_non_saisie",
+       "id_depense": "D-COP-LOG",
+       "libelle_lien": "Renseigner le fonds de travaux",
+       "lien": "/fiscal/2072/SOC-X?annee=2025#fonds-travaux",
+       "message": "1 appel de copropriété sans part « fonds de travaux » renseignée (900,00 €) : la cotisation au fonds de travaux n'est pas déductible quand elle est versée ; elle reste comprise pour l'instant dans la ligne des provisions pour charges de copropriété (229 de la 2044) de 2025. Saisissez la part lue sur l'appel du syndic (0,00 € s'il n'y en a pas).",
+       "montant": 90000,
+       "nombre": 1
+      }
+     ],
+     "avertissement_travaux": null,
+     "biens_meubles_hors_2044": [],
+     "biens_pretes_gratuitement": [
+      {
+       "adresse": "30 rue C 99200 Bourg-Exemple",
+       "associe": false,
+       "cases": {
+        "221": 0,
+        "222": 0,
+        "223": 0,
+        "224": 0,
+        "225": 0,
+        "227": 40000,
+        "229": 0,
+        "250": 0
+       },
+       "dont_depenses": 40000,
+       "id_bien": "B3",
+       "occupant": "X.",
+       "partiel": false,
+       "total": 40000
+      },
+      {
+       "adresse": "40 rue D 99100 Villefictive",
+       "associe": false,
+       "cases": {
+        "221": 0,
+        "222": 0,
+        "223": 0,
+        "224": 0,
+        "225": 0,
+        "227": 10082,
+        "229": 0,
+        "250": 0
+       },
+       "depenses_datees": [],
+       "dont_depenses": 10082,
+       "id_bien": "B4",
+       "jours": 184,
+       "jours_annee": 365,
+       "methode": "mixte",
+       "occupant": "X.",
+       "partiel": true,
+       "periodes": [
+        [
+         "2025-07-01",
+         "2025-12-31"
+        ]
+       ],
+       "plafonnees": [],
+       "total": 10082
+      }
+     ],
+     "categories_non_mappees": [],
+     "charges_par_categorie": {
+      "Assurance": 60000,
+      "Charges de copropriété": 90000,
+      "Frais de gestion": 60000,
+      "Intérêts d'emprunt": 77700,
+      "Taxe foncière": 230000
+     },
+     "constats_225": {
+      "constats": [],
+      "montant": 0,
+      "nombre": 0,
+      "par_motif": {}
+     },
+     "depenses_non_deductibles": [],
+     "doublon_possible": {
+      "biens": [],
+      "nb": 0
+     },
+     "encaissements_a_confirmer": {
+      "mois": [],
+      "montant": 0,
+      "motifs": {
+       "date_non_prouvee": 0,
+       "montant_different": 0
+      },
+      "nb": 0
+     },
+     "encaissements_hors_annee": {
+      "factures_payes_ailleurs": {
+       "montant": 0,
+       "nb": 0
+      },
+      "payes_ici_factures_ailleurs": {
+       "montant": 0,
+       "nb": 0
+      }
+     },
+     "encaissements_sans_date": {
+      "mois": [
+       "2025-01",
+       "2025-01",
+       "2025-01",
+       "2025-01",
+       "2025-02",
+       "2025-02",
+       "2025-02",
+       "2025-02",
+       "2025-03",
+       "2025-03",
+       "2025-03",
+       "2025-03",
+       "2025-04",
+       "2025-04",
+       "2025-04",
+       "2025-04",
+       "2025-05",
+       "2025-05",
+       "2025-05",
+       "2025-05",
+       "2025-06",
+       "2025-06",
+       "2025-06",
+       "2025-06",
+       "2025-07",
+       "2025-07",
+       "2025-07",
+       "2025-08",
+       "2025-08",
+       "2025-08",
+       "2025-09",
+       "2025-09",
+       "2025-09",
+       "2025-10",
+       "2025-10",
+       "2025-10",
+       "2025-11",
+       "2025-11",
+       "2025-11",
+       "2025-12",
+       "2025-12",
+       "2025-12"
+      ],
+      "montant": 2076000,
+      "nb": 42
+     },
+     "flux_couverts_par_gestionnaire": {
+      "montant": 0,
+      "nb": 0
+     },
+     "flux_sans_bien": {
+      "locataires": [],
+      "loyers_bruts": 0,
+      "nb_locataires": 0,
+      "provisions": 0
+     },
+     "fonds_travaux_229": {
+      "brut": 90000,
+      "fonds": 0,
+      "fonds_nombre": 0,
+      "lignes": [
+       {
+        "categorie": "Charges de copropriété",
+        "date": "2025-05-01",
+        "fonds": 0,
+        "id_bien": "LOG",
+        "id_depense": "D-COP-LOG",
+        "montant": 90000,
+        "part": null,
+        "pont": false
+       }
+      ],
+      "nombre": 1,
+      "sans_part": [
+       {
+        "categorie": "Charges de copropriété",
+        "id_bien": "LOG",
+        "id_depense": "D-COP-LOG",
+        "montant": 90000,
+        "part_incoherente": false
+       }
+      ]
+     },
+     "frais_gestion_double": {
+      "depenses": [],
+      "montant": 0,
+      "nb": 0
+     },
+     "gestion_deleguee": {
+      "autres_retenues": 0,
+      "honoraires": 0,
+      "loyers_bruts": 0,
+      "nb_versements": 0
+     },
+     "interets_detail": {
+      "depenses": 0,
+      "remplacees": 77700,
+      "tableau_assurance": 0,
+      "tableau_interets": 323456
+     },
+     "interets_remplacees": {
+      "biens": [
+       {
+        "adresse": "Dépenses sans bien (toute la société)",
+        "categorie": "Intérêts d'emprunt",
+        "cle_bien": "",
+        "montant": 77700,
+        "nombre": 1
+       }
+      ],
+      "categorie": "Intérêts d'emprunt",
+      "montant": 77700,
+      "nb": 1
+     },
+     "loyers_bruts": 2076000,
+     "nb_locaux": 4,
+     "note_assiette": "La ligne 211 ne déclare que la part loyer des encaissements (au prorata loyer / charges du mois facturé) : les provisions de charges encaissées ne sont jamais déclarées en recettes. La ligne 225 ne reçoit que les charges non récupérées que vous avez constatées (départ du locataire, vacance du bien) ; tant que le locataire est en place, les charges récupérables payées sont neutres. Un loyer compte dans l'année où il est payé (date de la banque, sinon des paiements saisis), quel que soit le mois facturé ; sans preuve de paiement (date d'une autre année, montant qui ne correspond pas, ou aucune date), il reste compté dans l'année du mois facturé et il est signalé. Les années antérieures affichées suivent les mêmes règles.",
+     "part_teom_non_saisie": {
+      "depenses": [],
+      "montant": 0,
+      "nombre": 0
+     },
+     "provisions_possibles": {
+      "biens": [],
+      "nb": 0
+     },
+     "provisions_probables": {
+      "nb": 0,
+      "versements": []
+     },
+     "recette_superieure_au_brut": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "recuperables_payees": {
+      "dont_teom": 0,
+      "montant": 0,
+      "nombre": 0
+     },
+     "revenu_net": 1424626,
+     "teom_non_deductible": {
+      "montant": 0,
+      "nombre": 0
+     },
+     "total_charges": 327918,
+     "travaux_sans_date_paiement": {
+      "montant": 0,
+      "nombre": 0,
+      "travaux": []
+     },
+     "trop_percus": {
+      "excedent": 0,
+      "nb": 0
+     },
+     "versements_a_cheval": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "versements_sans_date": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     },
+     "versements_sans_periode": {
+      "montant": 0,
+      "nb": 0,
+      "versements": []
+     }
+    },
+    "tresorerie_par_bien": {
+     "B2": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 720000,
+      "loyers_appeles": 720000
+     },
+     "B3": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 0,
+      "loyers_appeles": 0
+     },
+     "B4": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 300000,
+      "loyers_appeles": 300000
+     },
+     "GAR": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 96000,
+      "loyers_appeles": 96000
+     },
+     "LOG": {
+      "charges_appelees": 0,
+      "encaisse_ttc": 960000,
+      "loyers_appeles": 960000
+     }
+    }
+   },
+   "lire_227": {
+    "brut": 230000,
+    "net": 230000,
+    "nombre": 4,
+    "par_bien": {
+     "": 120000,
+     "B2": 50000,
+     "B3": 40000,
+     "B4": 20000
+    },
+    "sans_part": {
+     "depenses": [],
+     "montant": 0,
+     "nombre": 0
+    },
+    "teom": 0,
+    "teom_nombre": 0
+   }
+  }
+ }
+}

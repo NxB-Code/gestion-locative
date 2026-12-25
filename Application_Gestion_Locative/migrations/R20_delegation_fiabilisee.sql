@@ -1,0 +1,22 @@
+-- Migration R20 : delegation fiabilisee (gestionnaires, syndics, versements)
+-- Date : 2026-07-03
+-- Description : ajoute la colonne motif_ecart sur versements_gestionnaire
+--               pour tracer la derogation quand loyer_brut_encaisse -
+--               honoraires_gestionnaire - autres_retenues != montant_net_recu.
+--               Le controle reste NON bloquant a la saisie (Decisions_Produit.md
+--               D3) : un motif non vide fait passer le badge d'ecart de rouge
+--               ("Ecart") a orange ("Ecart justifie") sur les ecrans de
+--               synthese (gestionnaire_detail.html, syndic_detail.html,
+--               gestion_deleguee_synthese.html).
+--
+-- Note : la migration reelle s'execute dans db/schema.py (fonction _migrate,
+-- bloc "Mission R20"), idempotente (verifie l'absence de la colonne via
+-- PRAGMA table_info avant l'ALTER TABLE), au demarrage de l'application.
+-- Ce fichier documente la migration pour reference, conformement au pattern
+-- deja en place (voir R07_reglage_automatisation.sql).
+--
+-- Colonne dediee (motif_ecart) plutot que reutilisation de la colonne
+-- `notes` existante : permet de distinguer structurellement "ecart justifie"
+-- d'une note libre saisie par ailleurs sur le versement.
+
+ALTER TABLE versements_gestionnaire ADD COLUMN motif_ecart TEXT DEFAULT '';

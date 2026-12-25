@@ -1,0 +1,12 @@
+entite;formulaire;millesime;date_envoi;source;degre;ref_depot;ref_date;periode_fin
+TAMARIX;2072;2023;2024-05-02;Exemple fictif — télétransmis le 02/05/2024;certain;entites.csv|TAMARIX|regime_imposition;echeances.csv|E-001|preuve_depot;
+TAMARIX;2072;2024;2025-05-02;Exemple fictif — télétransmis le 02/05/2025;certain;entites.csv|TAMARIX|regime_imposition;echeances.csv|E-001|preuve_depot;
+TAMARIX;2072;2025;2026-05-02;Exemple fictif — télétransmis le 02/05/2026;certain;entites.csv|TAMARIX|regime_imposition;echeances.csv|E-001|preuve_depot;
+LMNP;2031;2023;2024-05-02;Exemple fictif — télétransmis le 02/05/2024;certain;echeances.csv|E-008|preuve_depot;echeances.csv|E-008|preuve_depot;2023-12-31
+LMNP;2031;2024;2025-05-02;Exemple fictif — télétransmis le 02/05/2025;certain;echeances.csv|E-008|preuve_depot;echeances.csv|E-008|preuve_depot;2024-12-31
+LMNP;2031;2025;2026-05-02;Exemple fictif — télétransmis le 02/05/2026;certain;echeances.csv|E-008|preuve_depot;echeances.csv|E-008|preuve_depot;2025-12-31
+SAULE;2065;2022;2022-09-01;Exemple fictif — télétransmis le 01/09/2022;certain;echeances.csv|E-016|preuve_depot;echeances.csv|E-016|preuve_depot;2022-06-30
+SAULE;2065;2023;2023-09-01;Exemple fictif — télétransmis le 01/09/2023;certain;echeances.csv|E-016|preuve_depot;echeances.csv|E-016|preuve_depot;2023-06-30
+SAULE;2065;2024;2024-09-01;Exemple fictif — télétransmis le 01/09/2024;certain;echeances.csv|E-016|preuve_depot;echeances.csv|E-016|preuve_depot;2024-06-30
+SAULE;2065;2025;2025-09-01;Exemple fictif — télétransmis le 01/09/2025;certain;echeances.csv|E-016|preuve_depot;echeances.csv|E-016|preuve_depot;2025-06-30
+SAULE;2065;2026;2026-09-01;Exemple fictif — télétransmis le 01/09/2026;certain;echeances.csv|E-016|preuve_depot;echeances.csv|E-016|preuve_depot;2026-06-30

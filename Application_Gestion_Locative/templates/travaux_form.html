@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} des travaux{% endblock %}
+{% block page_title %}{{ action }} des travaux{% endblock %}
+{% block content %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% include '_bandeau_a_faire.html' %}
+{% if carte_interne and action == 'Modifier' %}
+{% set fiche_objet = travail %}
+{% set fiche_famille = 'travaux' %}
+{% include '_vc06b_fiche_resume.html' %}
+{% endif %}
+{% if carte_interne %}<details class="fiche-section" id="travaux-edition" {% if fiche_mode == 'edition' %}open{% endif %}><summary>Chantier, dates, montants et notes — {{ 'Modifier' if action == 'Modifier' else 'Créer' }}</summary>{% endif %}
+
+<div class="alert alert-info d-flex align-items-start gap-2" role="alert" style="max-width:800px">
+  <i class="bi bi-file-earmark-check mt-1"></i>
+  <div>
+    Saisissez le suivi du chantier ici. Ajoutez les devis, factures et photos dans
+    <a href="{{ nav_url('documents_liste', type='bien') }}" class="alert-link">Documents</a>
+    pour conserver la preuve au bon endroit.
+  </div>
+</div>
+<div class="card" style="max-width:800px">
+  <div class="card-body">
+    <form method="post" action="{{ fiche_action }}" data-nav-formulaire="{{ fiche_cle }}" data-carte-formulaire="{{ fiche_cle }}" data-carte-etat-saisie="{{ fiche_etat }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Bien concerné *</label>
+          <select name="id_bien" class="form-select" required>
+            {{ options_choix(choix['id_bien']) }}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Description *</label>
+          <input type="text" name="description" class="form-control" required
+                 value="{{ travail['description'] if travail and travail['description'] is not none else '' }}"
+                 placeholder="ex: Remplacement chauffe-eau">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Type de travaux</label>
+          <select name="type_travaux" class="form-select">
+            {{ options_choix(choix['type_travaux']) }}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Statut</label>
+          <select name="statut" class="form-select">
+            {{ options_choix(choix['statut']) }}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Prestataire</label>
+          <input type="text" name="prestataire" class="form-control"
+                 value="{{ travail['prestataire'] if travail and travail['prestataire'] is not none else '' }}"
+                 placeholder="Nom de l'entreprise">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Date début</label>
+          <input type="date" name="date_debut" class="form-control"
+                 value="{{ travail['date_debut'] if travail and travail['date_debut'] is not none else '' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Date fin</label>
+          <input type="date" name="date_fin" class="form-control"
+                 value="{{ travail['date_fin'] if travail and travail['date_fin'] is not none else '' }}">
+        </div>
+        {% if depenses_liees %}
+        
+        <div class="col-md-6" data-testid="travail-paye-par-depenses">
+          <label class="form-label fw-semibold">Payé par</label>
+          <div class="form-control-plaintext">
+            Payé par {{ depenses_liees.nombre }} {{ 'dépense' if depenses_liees.nombre == 1 else 'dépenses' }}
+            · {{ depenses_liees.total|montant_fr }}{% if depenses_liees.dates %} · {{ depenses_liees.dates|join(', ') }}{% endif %}
+            {% if depenses_liees.reste %}· reste {{ depenses_liees.reste|montant_fr }} non rattaché{% endif %}
+          </div>
+          <div class="form-text">
+            {% for dl in depenses_liees.liste %}<a href="{{ url_for('depenses.depense_modifier', id_depense=dl.id_depense) }}">{{ dl.id_depense }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+          </div>
+        </div>
+        {% else %}
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="date_paiement">Payé le</label>
+          <input type="date" name="date_paiement" id="date_paiement" class="form-control"
+                 value="{{ travail['date_paiement'] if travail and travail['date_paiement'] else '' }}">
+          <div class="form-text">Facultatif. Un travail est déduit l'année où il est payé (acompte compris).</div>
+        </div>
+        {% endif %}
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Montant HT (€)</label>
+          <input type="number" name="montant_ht" class="form-control" step="0.01" min="0" id="ht"
+                 value="{{ request.form.get('montant_ht', '') if request.method == 'POST' and 'montant_ht' in request.form else ('%.2f'|format(travail['montant_ht']|cents_to_euros) if travail and travail['montant_ht'] else '') }}" oninput="calcTTC()">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Taux de TVA</label>
+          <select name="taux_tva" id="taux_tva" class="form-select" onchange="recalculerAutreMontant()">
+            
+            {{ options_choix(choix['taux_tva']) }}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Montant TTC (€)</label>
+          <input type="number" name="montant_ttc" class="form-control" step="0.01" min="0" id="ttc"
+                 value="{{ request.form.get('montant_ttc', '') if request.method == 'POST' and 'montant_ttc' in request.form else ('%.2f'|format(travail['montant_ttc']|cents_to_euros) if travail and travail['montant_ttc'] else '') }}" oninput="calcHT()">
+        </div>
+        <div class="col-12">
+          <div class="form-check">
+            <input type="checkbox" name="deductible" class="form-check-input" id="deductible"
+                   {% if not travail or travail['deductible'] %}checked{% endif %}>
+            <label class="form-check-label" for="deductible">
+              <strong>Déductible fiscalement</strong>
+              <small class="text-muted">(travaux d'entretien, réparation, amélioration)</small>
+            </label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Notes</label>
+          <textarea name="notes" class="form-control" rows="2">{{ travail['notes'] if travail and travail['notes'] is not none else '' }}</textarea>
+        </div>
+      </div>
+      <div class="ux-form-actions d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ action }}</button>
+        <a href="{{ fiche_retour }}" class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% if carte_interne %}</details>{% endif %}
+{% if carte_interne and travail %}<details class="fiche-section" id="travaux-documents"><summary>Documents, pièces et photos</summary>{% endif %}
+
+{% if travail %}
+{% with widget_type_entite='travaux', widget_id_entite=travail['id_travaux'],
+        widget_docs=get_documents('travaux', travail['id_travaux']),
+        widget_titre='Factures & documents travaux' %}
+{% include '_documents_widget.html' %}
+{% endwith %}
+{% endif %}
+{% if carte_interne and travail %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+// Mission R04 (acte 5) : taux de TVA choisi par le bailleur au lieu de 20 % figé.
+// taux_tva stocké en dixièmes de pourcent (200/100/55) — cohérent avec la
+// convention centimes du projet (évite les flottants en base).
+function tauxTvaCourant() {
+  const sel = document.getElementById('taux_tva');
+  const valeur = sel ? parseFloat(sel.value) : 200;
+  // 200 → 0.200 ; 100 → 0.100 ; 55 → 0.055 ; un taux conservé de 0 % reste 0 (CA-3a-bis-1), seul « vide » vaut 20 %.
+  return (isNaN(valeur) ? 200 : valeur) / 1000;
+}
+// La dernière valeur tapée, HT ou TTC, est gardée ; changer le taux recalcule l'AUTRE. Rien de tapé à l'ouverture : le TTC
+// s'il est rempli, sinon le HT. Une valeur gardée vide ne pose jamais « 0.00 » : l'autre champ se vide.
+var champGarde = null;
+function recalculerAutreMontant() {
+  champGarde = champGarde || (document.getElementById('ttc').value !== '' ? 'ttc' : 'ht');
+  const tape = parseFloat(document.getElementById(champGarde).value);
+  const autre = document.getElementById(champGarde === 'ht' ? 'ttc' : 'ht');
+  const facteur = 1 + tauxTvaCourant();
+  autre.value = isNaN(tape) ? '' : (champGarde === 'ht' ? tape * facteur : tape / facteur).toFixed(2);
+}
+function calcTTC() {
+  champGarde = 'ht';
+  recalculerAutreMontant();
+}
+function calcHT() {
+  champGarde = 'ttc';
+  recalculerAutreMontant();
+}
+</script>
+{% endblock %}

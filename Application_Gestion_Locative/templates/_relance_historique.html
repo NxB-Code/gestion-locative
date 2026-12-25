@@ -1,0 +1,21 @@
+  <div class="card" id="historique" data-testid="relance-historique">
+    <div class="card-body py-2">
+      <strong class="d-block mb-1">Historique des relances</strong>
+      {% if historique %}
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Date</th><th>Palier</th><th>Canal</th></tr></thead>
+        <tbody>
+        {% for h in historique %}
+          <tr data-testid="relance-historique-ligne">
+            <td>{{ h.date }}</td>
+            <td>{% if h.palier %}{{ h.palier }} — {{ h.palier_label }}{% else %}—{% endif %}</td>
+            <td>{{ h.canal }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <span class="text-muted" data-testid="relance-historique-vide">Aucune relance envoyée</span>
+      {% endif %}
+    </div>
+  </div>

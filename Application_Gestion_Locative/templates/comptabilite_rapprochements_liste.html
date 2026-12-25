@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+{% block title %}Comptabilité — Rapprochements{% endblock %}
+{% block page_title %}Comptabilité — Rapprochements{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Rapprochements</li>
+{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+
+
+
+{% macro fmt_eur(centimes) -%}
+  {%- if centimes is none -%}0,00 €
+  {%- else -%}{{ '{:,.2f}'.format((centimes|int) / 100).replace(',', ' ').replace('.', ',') }} €
+  {%- endif -%}
+{%- endmacro %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('comptabilite.rapprochements_liste') }}" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small mb-1">Type origine</label>
+        <select name="type_origine" class="form-select form-select-sm">
+          <option value="">— Tous —</option>
+          {% for t in types_origine %}
+            <option value="{{ t }}" {% if t == filtre_type_origine %}selected{% endif %}>{{ t|libelle_type_origine_rapprochement }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small mb-1">Statut</label>
+        <select name="statut" class="form-select form-select-sm">
+          <option value="">— Tous —</option>
+          {% for s in statuts %}
+            <option value="{{ s }}" {% if s == filtre_statut %}selected{% endif %}>{{ s|libelle_statut_rapprochement }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1">Société (optionnelle)</label>
+        {% if carte_interne and vc05_societe_fixe %}<input type="hidden" name="id_societe" value="{{ vc05_societe.id_societe }}"><span class="form-control-plaintext py-0">{{ vc05_societe.nom_societe or vc05_societe.id_societe }}</span>{% else %}<select name="id_societe" class="form-select form-select-sm">
+          <option value="">— Toutes —</option>
+          {% for s in societes %}
+            <option value="{{ s.id_societe }}" {% if s.id_societe == filtre_id_societe %}selected{% endif %}>
+              {{ s.nom_societe }}
+            </option>
+          {% endfor %}
+        </select>{% endif %}
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small mb-1">Année</label>
+        <select name="annee" class="form-select form-select-sm">
+          <option value="">— Toutes —</option>
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a|string == (filtre_annee|string) %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-primary btn-sm w-100">
+          <i class="bi bi-funnel me-1"></i>Filtrer
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <strong>Flux a rapprocher</strong>
+    <span class="badge bg-warning text-dark ms-2">{{ flux_a_rapprocher|length }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if flux_a_rapprocher %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Mois</th>
+              <th>Locataire</th>
+              <th>Bien</th>
+              <th class="text-end">Encaisse</th>
+              <th>Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in flux_a_rapprocher %}
+              <tr>
+                <td>{{ f.mois_facturation or '-' }}</td>
+                <td>{{ f.locataire or '-' }}</td>
+                <td>
+                  <div class="fw-semibold">{{ f.id_bien or '-' }}</div>
+                  <div class="small text-muted">{{ f.bien or '' }}</div>
+                </td>
+                <td class="text-end">{{ fmt_eur(f.montant_centimes) }}</td>
+                <td>{{ f.date_encaissement or '-' }}</td>
+                <td>
+                  <a class="btn btn-sm btn-outline-primary"
+                     href="{{ nav_url('comptabilite.rapprochement_generique_vue', retour_liste=vc05_retour_liste, type_origine='flux_loyer_attendu', id_origine=f.id_flux) }}">
+                    <i class="bi bi-arrow-left-right"></i> Rapprocher
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="text-muted small p-2">Aucun flux en attente pour ce filtre.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <strong>Rapprochements</strong>
+    <span class="badge bg-secondary ms-2">{{ total }}</span>
+    {% if total > 0 %}
+      <span class="text-muted small ms-2">page {{ page }} / {{ nb_pages }}</span>
+    {% endif %}
+  </div>
+  <div class="card-body p-2">
+    {% if rappr %}
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Type origine</th>
+              <th>Origine</th>
+              <th>Type flux</th>
+              <th>ID flux</th>
+              <th class="text-end">Montant</th>
+              <th>Statut</th>
+              <th class="text-center">Score</th>
+              <th>Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rappr %}
+              <tr>
+                <td><code>{{ r.id_rapprochement }}</code></td>
+                <td><span class="badge bg-info text-dark">{{ r.type_origine|libelle_type_origine_rapprochement }}</span></td>
+                <td>{{ r.libelle_origine }}</td>
+                <td><code>{{ r.type_flux }}</code></td>
+                <td><code class="small">{{ r.id_flux }}</code></td>
+                <td class="text-end">{{ fmt_eur(r.montant_centimes) }}</td>
+                <td><span class="badge bg-secondary">{{ r.statut|libelle_statut_rapprochement }}</span></td>
+                <td class="text-center">{{ r.score_confiance or 0 }}</td>
+                <td>{{ r.date_rapprochement }}</td>
+                <td>
+                  <a href="{{ nav_url('comptabilite.rapprochement_generique_vue', retour_liste=vc05_retour_liste,
+                                       type_origine=r.type_origine,
+                                       id_origine=r.id_origine) }}"
+                     class="btn btn-sm btn-outline-primary"
+                     title="Voir détail rapprochement">
+                    <i class="bi bi-link-45deg"></i> Détail
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      
+      {% if nb_pages > 1 %}
+        <nav aria-label="Pagination" class="mt-2">
+          <ul class="pagination pagination-sm mb-0">
+            {% set qs = {} %}
+            {% if filtre_type_origine %}{% set _ = qs.update({'type_origine': filtre_type_origine}) %}{% endif %}
+            {% if filtre_statut %}{% set _ = qs.update({'statut': filtre_statut}) %}{% endif %}
+            {% if filtre_id_societe %}{% set _ = qs.update({'id_societe': filtre_id_societe}) %}{% endif %}
+            {% if filtre_annee %}{% set _ = qs.update({'annee': filtre_annee}) %}{% endif %}
+
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+              <a class="page-link"
+                 href="{{ nav_url('comptabilite.rapprochements_liste', page=page - 1, **qs) }}">‹ Précédente</a>
+            </li>
+            {% for p in range(1, nb_pages + 1) %}
+              <li class="page-item {% if p == page %}active{% endif %}">
+                <a class="page-link"
+                   href="{{ nav_url('comptabilite.rapprochements_liste', page=p, **qs) }}">{{ p }}</a>
+              </li>
+            {% endfor %}
+            <li class="page-item {% if page >= nb_pages %}disabled{% endif %}">
+              <a class="page-link"
+                 href="{{ nav_url('comptabilite.rapprochements_liste', page=page + 1, **qs) }}">Suivante ›</a>
+            </li>
+          </ul>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="text-muted small p-2">Aucun rapprochement pour ce filtre.</div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

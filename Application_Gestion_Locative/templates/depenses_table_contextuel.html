@@ -1,0 +1,14 @@
+<div class="table-responsive mb-3" data-testid="depenses-table-contextuelle">
+  <table class="table table-sm table-hover align-middle">
+    <thead><tr><th>Date</th><th>Dépense</th><th class="text-end">Montant</th><th>Actions</th></tr></thead>
+    <tbody>{% for d in depenses %}
+      <tr>
+        <td class="text-nowrap">{% set date_depense = d.date_depense or '' %}{% if date_depense|length == 10 %}{{ date_depense[8:10] }}/{{ date_depense[5:7] }}/{{ date_depense[:4] }}{% else %}{{ date_depense }}{% endif %}</td>
+        <td>{{ d.libelle }}{% if d.id_document_principal %}<small class="d-block">Pièce associée : {{ d.id_document_principal }} — voir détail</small>{% endif %}<small class="d-block text-muted">{{ d.categorie }}{% if d.rapproche %} · Rapprochée{% endif %}</small></td>
+        <td class="text-end text-nowrap">{{ d.montant|montant_fr }}</td>
+        <td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('depenses.depense_modifier', id_depense=d.id_depense, retour_liste=request.full_path, **carte_params) }}">Détail / modifier</a> {% with tp_type='depense', tp_id=d.id_depense, tp_pieces=pieces_operations.get(d.id_depense, []) %}{% include '_trombone_pieces.html' %}{% endwith %}</td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="text-muted py-3">Aucune dépense pour ces filtres.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% with endpoint='depenses_liste', args=depenses_pagination_args %}{% include '_pagination.html' %}{% endwith %}

@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+{% block title %}Dépôts de garantie{% endblock %}
+{% block page_title %}Restitution des dépôts de garantie{% endblock %}
+{% block content %}
+{% if carte_interne and filtres_dossiers %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('locatif.dg_liste') }}">Voir tous les dossiers</a></p>{% endif %}
+
+
+{% if dg_urgents %}
+<div class="alert alert-danger d-flex align-items-start mb-4" role="alert">
+  <i class="bi bi-alarm me-2 fs-4 mt-1"></i>
+  <div class="w-100">
+    <strong>{{ dg_urgents|length }} dépôt(s) de garantie à restituer en priorité</strong>
+    <div class="text-muted small mb-2">
+      Délai légal dépassé, imminent (&le; {{ seuil_urgence }} jours) ou non calculable —
+      art. 22 loi 89-462 (pénalité de retard : 10 % du loyer HC par mois entamé).
+    </div>
+    <ul class="list-group list-group-flush">
+      {% for l in dg_urgents %}
+      <li class="list-group-item bg-transparent px-0 py-2 d-flex align-items-center flex-wrap gap-2">
+        <span class="fw-semibold">{{ l['identite_complete'] }}</span>
+        <span class="text-muted small">— {{ l['adresse_complete'] or '—' }}</span>
+        {% if l['jours_restants'] is none %}
+          <span class="badge bg-warning text-dark">
+            <i class="bi bi-question-octagon me-1"></i>Délai non calculable — vérifiez la date de remise des clés
+          </span>
+        {% elif l['jours_restants'] < 0 %}
+          <span class="badge bg-dark">
+            <i class="bi bi-exclamation-octagon me-1"></i>Dépassé de {{ l['jours_restants']|abs }} j
+          </span>
+          {% if l['penalite_erreur'] %}
+            <span class="badge bg-warning text-dark">Majoration à calculer : {{ l['penalite_erreur'] }}</span>
+          {% elif l['penalite'] > 0 %}
+            <span class="badge bg-danger">Pénalité : {{ l['penalite']|montant_fr }} ({{ l['nb_mois_retard'] }} période{{ 's' if l['nb_mois_retard'] > 1 }} mensuelle{{ 's' if l['nb_mois_retard'] > 1 }} commencée{{ 's' if l['nb_mois_retard'] > 1 }})</span>
+          {% elif l.penalite_a_verifier %}
+            <span class="badge bg-warning text-dark">Majoration à vérifier</span>
+          {% endif %}
+        {% else %}
+          <span class="badge bg-danger">
+            <i class="bi bi-clock me-1"></i>{{ l['jours_restants'] }} j restants
+          </span>
+        {% endif %}
+        <a href="{{ nav_url('dg_restitution', id_locataire=l['id_locataire']) }}"
+           class="btn btn-sm btn-warning ms-auto">
+          <i class="bi bi-shield-check me-1"></i>Traiter
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+
+{% if locataires_dg %}
+<div class="card mb-4 border-warning">
+  <div class="card-header bg-warning text-dark d-flex align-items-center">
+    <i class="bi bi-exclamation-triangle me-2"></i>
+    <strong>{{ locataires_dg|length }} locataire(s) parti(s) — DG à traiter</strong>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Date de sortie</th>
+          <th>Dépôt de garantie</th>
+          <th>Date limite</th>
+          <th>Statut délai</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in locataires_dg %}
+        <tr>
+          <td><strong>{{ l['identite_complete'] }}</strong></td>
+          <td>{{ l['adresse_complete'] or '—' }}</td>
+          <td>{{ l['depart'] or '—' }}</td>
+          <td class="fw-bold text-warning">{{ (l['depot_garantie'] or 0)|montant_fr }}</td>
+          <td>
+            {% if l.date_limite %}
+              {{ l.date_limite }}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            
+            {% if l.penalite_hors_loi_89 %}
+              <span class="text-muted small fw-semibold">{{ l.penalite_hors_loi_89 }}</span>
+            {% elif l.jours_restants is not none %}
+              {% if l.jours_restants < 0 %}
+                <span class="badge bg-dark">
+                  <i class="bi bi-exclamation-octagon me-1"></i>Dépassé de {{ l.jours_restants|abs }} j
+                </span>
+                {% if l.penalite_erreur %}
+                  <br><span class="text-warning small fw-semibold">Majoration à calculer : {{ l.penalite_erreur }}</span>
+                {% elif l.penalite > 0 %}
+                  <br><span class="text-danger small fw-semibold">
+                    Pénalité : {{ l.penalite|montant_fr }} ({{ l.nb_mois_retard }} période{{ 's' if l.nb_mois_retard > 1 }} mensuelle{{ 's' if l.nb_mois_retard > 1 }} commencée{{ 's' if l.nb_mois_retard > 1 }})
+                  </span>
+                {% elif l.penalite_a_verifier %}
+                  <br><span class="text-warning small fw-semibold">Majoration à vérifier</span>
+                {% endif %}
+              {% elif l.jours_restants <= 15 %}
+                <span class="badge bg-danger">
+                  <i class="bi bi-clock me-1"></i>{{ l.jours_restants }} j restants
+                </span>
+              {% else %}
+                <span class="badge bg-success">
+                  <i class="bi bi-check-circle me-1"></i>{{ l.jours_restants }} j restants
+                </span>
+              {% endif %}
+            {% else %}
+              <span class="badge bg-warning text-dark">
+                <i class="bi bi-question-octagon me-1"></i>Délai non calculable
+              </span>
+            {% endif %}
+          </td>
+          <td class="d-flex gap-1">
+            <a href="{{ nav_url('dg_restitution', id_locataire=l['id_locataire']) }}"
+               class="btn btn-sm btn-warning">
+              <i class="bi bi-shield-check me-1"></i>Traiter
+            </a>
+            <a href="{{ nav_url('dg_restitution_apercu', id_locataire=l['id_locataire']) }}"
+               class="btn btn-sm btn-outline-secondary" target="_blank" title="Aperçu document">
+              <i class="bi bi-printer"></i>
+            </a>
+            <a href="{{ nav_url('dg_lettre_restitution', id_locataire=l['id_locataire']) }}"
+               class="btn btn-sm btn-outline-dark" target="_blank" title="Lettre formelle">
+              <i class="bi bi-envelope"></i>
+            </a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-success d-flex align-items-center">
+  <i class="bi bi-check-circle me-2"></i>
+  Aucun dépôt de garantie en attente de traitement.
+</div>
+{% endif %}
+
+
+{% if restitutions %}
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-clock-history me-2 text-primary"></i>
+    <strong>Historique des restitutions ({{ restitutions|length }})</strong>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Référence</th>
+          <th>Locataire</th>
+          <th>DG initial</th>
+          <th>Déductions</th>
+          <th>Montant restitué</th>
+          <th>Date</th>
+          <th>Statut</th>
+          <th>Document</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% set virements_liste = depot_virements_liste() %}
+      {% for r in restitutions %}
+        <tr>
+          <td><code>{{ r['id_restitution'] }}</code></td>
+          <td>{{ r['identite_complete'] or r['id_locataire'] }}</td>
+          <td>{{ (r['montant_dg'] or 0)|montant_fr }}</td>
+          <td class="text-danger">
+            {% if r['deductions'] and r['deductions'] > 0 %}
+              &minus; {{ r['deductions']|montant_fr }}
+              {% if r['motif_deductions'] %}
+                <br><small class="text-muted">{{ r['motif_deductions'][:40] }}</small>
+              {% endif %}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td class="fw-bold {% if r['montant_restitue'] > 0 %}text-success{% else %}text-danger{% endif %}">
+            {{ (r['montant_restitue'] or 0)|montant_fr }}{% for v in virements_liste.get(r['id_restitution'], []) %}
+            <div class="small fw-normal" data-testid="liste-virement-du-reste">+ {{ v.montant|montant_fr }} le {{ v.le }}</div>{% endfor %}
+          </td>
+          <td>{{ r['date_restitution'] or '—' }}</td>
+          <td>
+            <span class="badge {% if r['statut']=='Restitué' %}bg-success{% elif r['statut']=='En cours' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ r['statut'] or '—' }}
+            </span>
+          </td>
+          <td class="d-flex gap-1">
+            <a href="{{ nav_url('dg_restitution_apercu', id_locataire=r['id_locataire']) }}"
+               class="btn btn-sm btn-outline-primary" target="_blank">
+              <i class="bi bi-printer me-1"></i>Imprimer
+            </a>
+            <a href="{{ nav_url('dg_lettre_restitution', id_locataire=r['id_locataire']) }}"
+               class="btn btn-sm btn-outline-dark" target="_blank">
+              <i class="bi bi-envelope"></i>
+            </a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if not locataires_dg and not restitutions %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-shield display-4 d-block mb-2"></i>
+    Aucun dépôt de garantie à gérer pour le moment.
+  </div>
+</div>
+{% endif %}
+{% endblock %}

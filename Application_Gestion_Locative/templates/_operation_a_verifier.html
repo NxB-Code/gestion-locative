@@ -1,0 +1,8 @@
+{% if carte_etat_saisie == 'a_verifier' %}
+<div class="alert alert-warning" role="alert" data-carte-verification>
+  <strong>Résultat à vérifier</strong>
+  <p>L'opération peut être enregistrée en tout ou partie. Ne renvoyez pas ce formulaire pour répéter l'opération.</p>
+  <p><a href="{{ carte_verification_url }}" target="_blank" rel="noopener noreferrer">Vérifier les données enregistrées (nouvel onglet)</a></p>
+  <a href="{{ request.path }}">Nouvelle saisie après vérification</a>
+</div>
+{% endif %}

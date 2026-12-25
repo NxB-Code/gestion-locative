@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  {% from '_quittance_blocs.html' import styles, bandeau, mentions_legales %}
+  <title>Révision du loyer {{ loc['id_locataire']|slug }}_{{ l.annee }}</title>
+  {{ styles(false) }}
+  <style>
+    .corps p { margin: 1.6mm 0 0 0; line-height: 1.3; text-align: justify; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+
+{% if not mode_pdf %}<div class="no-print" style="text-align:right;margin-bottom:3mm">
+  <a href="{{ url_for('locatif.revision_liste') }}">Retour aux révisions</a> —
+  <a href="{{ url_for('locatif.revision_lettre_pdf', id_locataire=loc['id_locataire'], id_revision=id_revision) }}">Télécharger le PDF</a> —
+  <button type="button" onclick="window.print()">Imprimer</button>
+</div>{% endif %}
+
+{{ bandeau('Révision du loyer au ' ~ l.date_effet, l.numero) }}
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="lbl">Bailleur</div>
+      <div class="val">{{ loc['nom_societe'] }}</div>
+      {% if loc['representant_legal'] %}<div>représentée par {{ loc['representant_legal'] }}, gérant</div>{% endif %}
+      {% if loc['adresse_siege'] %}<div>{{ loc['adresse_siege'] }}</div>{% endif %}
+    </td>
+    <td class="d">
+      <div class="lbl">Locataire</div>
+      <div class="val">{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}</div>
+      {% if loc['adresse_complete'] %}<div>{{ loc['adresse_complete'] }}</div>{% endif %}
+    </td>
+  </tr>
+</table>
+
+<table class="cadre">
+  <tr>
+    <td>
+      <div class="lbl">Bien loué</div>
+      <div class="val">{{ loc['type_lot'] }}</div>
+      <div>{{ loc['adresse_complete'] or '' }}</div>
+    </td>
+    <td>
+      <div class="lbl">Date d'effet</div>
+      <div class="val">{{ l.date_effet }}</div>
+    </td>
+  </tr>
+</table>
+
+<div class="corps">
+  <p>Madame, Monsieur,</p>
+  <p>Votre contrat prévoit la révision annuelle selon l'{{ l.nom_indice }} ({{ l.indice }}). Elle s'applique au {{ l.date_effet }}.</p>
+</div>
+
+<table class="cadre-detail"><tr><td class="g">
+<table class="detail">
+  <tr><th>Détail de la révision</th><th class="montant">Montants</th></tr>
+  <tr class="rubrique"><td>{{ l.nom_indice|capitalize }} ({{ l.indice }})</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>{{ l.indice }} ancien : {{ l.ancien.libelle }}</td><td class="montant">{{ l.ancien.valeur }}</td></tr>
+  <tr><td>{{ l.indice }} nouveau : {{ l.nouveau.libelle }}</td><td class="montant">{{ l.nouveau.valeur }}</td></tr>
+  <tr><td>Variation de l'indice</td><td class="montant">{{ l.variation }}</td></tr>
+  {% if l.total_avant == l.loyer_avant and l.total_apres == l.loyer_apres %}
+  <tr class="rubrique"><td>Loyer par mois</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>{% if l.precedente %}Loyer après la révision du {{ l.precedente }}{% elif l.paye is not none %}Loyer avant la révision{% else %}Loyer en vigueur{% endif %}</td><td class="montant">{{ l.loyer_avant|montant_fr }}</td></tr>
+  <tr><td>Loyer révisé</td><td class="montant"><strong>{{ l.loyer_apres|montant_fr }}</strong></td></tr>
+  {% else %}
+  <tr class="rubrique"><td>Montants par mois {% if l.precedente %}après la révision du {{ l.precedente }}{% else %}avant la révision{% endif %}</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>Loyer</td><td class="montant">{{ l.loyer_avant|montant_fr }}</td></tr>
+  <tr><td>{{ l.nom_charges }}</td><td class="montant">{{ l.forfait_avant|montant_fr }}</td></tr>
+  <tr><td>Total</td><td class="montant">{{ l.total_avant|montant_fr }}</td></tr>
+  <tr class="rubrique"><td>Montants par mois à compter du {{ l.date_effet }}</td><td class="montant">&nbsp;</td></tr>
+  <tr><td>Loyer</td><td class="montant">{{ l.loyer_apres|montant_fr }}</td></tr>
+  <tr><td>{{ l.nom_charges }}</td><td class="montant">{{ l.forfait_apres|montant_fr }}</td></tr>
+  <tr><td>Total</td><td class="montant"><strong>{{ l.total_apres|montant_fr }}</strong></td></tr>
+  {% endif %}
+</table>
+</td></tr></table>
+
+<div class="corps">
+  {% set charges_inchangees %}{% if l.forfait_apres and not l.forfait_revise and l.charges_payees == l.forfait_apres %} {{ {'Forfait de charges': 'Le forfait de charges ne change pas.', 'Provision pour charges': 'La provision pour charges ne change pas.'}.get(l.nom_charges, 'Les charges ne changent pas.') }}{% endif %}{% endset %}
+  {% if l.paye == l.total_apres %}
+  <p style="margin-top:3mm">Vous réglez déjà {{ l.paye|montant_fr }} par mois : ce total ne change pas.</p>
+  {% elif l.paye is not none %}
+  <p style="margin-top:3mm">Vous régliez jusqu'ici {{ l.paye|montant_fr }} par mois. {% if l.refaite %}Le calcul de la révision a été corrigé : à partir{% else %}La révision prévue au contrat n'avait pas été appliquée depuis le {{ l.depuis }} : elle est calculée année par année. À partir{% endif %} du prochain mois appelé, le total est de {{ l.total_apres|montant_fr }} par mois.{{ charges_inchangees }} Cette lettre ne porte pas sur les mois déjà appelés.</p>
+  {% elif l.total_avant == l.loyer_avant and l.total_apres == l.loyer_apres %}
+  <p style="margin-top:3mm">À compter du {{ l.date_effet }}, votre loyer, charges comprises, passe de {{ l.loyer_avant|montant_fr }} à {{ l.loyer_apres|montant_fr }} par mois.</p>
+  {% else %}
+  <p style="margin-top:3mm">À compter du {{ l.date_effet }}, le total à régler chaque mois passe de {{ l.total_avant|montant_fr }} à {{ l.total_apres|montant_fr }}.{{ charges_inchangees }}</p>
+  {% endif %}
+  <p>Nous restons à votre disposition pour tout renseignement et vous prions d'agréer, Madame, Monsieur, l'expression de
+     nos salutations distinguées.</p>
+</div>
+
+<table class="fait-le">
+  <tr>
+    <td>Fait le {{ l.fait_le }}</td>
+    <td style="text-align:right">Le bailleur : {{ loc['nom_societe'] }}</td>
+  </tr>
+</table>
+
+{% set phrase %}Clause de révision du contrat — {{ l.indice }} publié par l'INSEE.{% endset %}
+<div id="pied">
+  {{ mentions_legales(loc) }}
+  {% if qr_base64 %}
+  <table style="width:17.8cm;"><tr>
+    <td style="width:1.8cm; vertical-align:top;"><img src="data:image/png;base64,{{ qr_base64 }}" alt="QR document" style="width:1.6cm; height:1.6cm;" /></td>
+    <td style="vertical-align:top; text-align:center;"><p class="phrase-pied">{{ phrase }}</p><p class="phrase-pied">Scannez pour consulter les informations de ce document.<br />Code de vérification : {{ code_verification or 'non disponible' }}</p></td>
+    <td style="width:1.8cm;"></td>
+  </tr></table>
+  {% else %}<p class="phrase-pied">{{ phrase }}</p>{% endif %}
+</div>
+</body>
+</html>

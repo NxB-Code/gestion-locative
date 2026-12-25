@@ -1,0 +1,508 @@
+{% extends 'base.html' %}
+{% block title %}Dépenses — Gestion Locative{% endblock %}
+{% block page_title %}Dépenses{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active">Dépenses</li>
+{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+{% set carte_params = g.retour_carte.params if g.retour_carte else {} %}
+{% with champs_retour_carte=false %}{% include '_retour_carte.html' %}{% endwith %}
+
+{% if lien_travaux %}
+
+<div class="card ui-table-card" data-testid="depenses-lien-travaux">
+  <div class="card-header d-flex align-items-center flex-wrap gap-2">
+    <strong>Dépenses de travaux à confirmer</strong>
+    <span class="text-muted small">{{ nb_filtre }} · {{ total_filtre|montant_fr }} · {{ annee_lien }}</span>
+    <a href="{{ url_for('depenses_liste') }}" class="btn btn-sm btn-outline-secondary ms-auto">Quitter</a>
+  </div>
+  <div class="card-body p-0">
+    <p class="small text-muted px-3 pt-2 mb-1">Une facture se déduit une seule fois : dites quel travail chaque dépense paie.</p>
+    {% if depenses %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr><th>Date</th><th class="text-end">Montant</th><th>Libellé</th><th>Travail payé</th></tr>
+      </thead>
+      <tbody>
+        {% for d in depenses %}
+        {% set choix_travaux = travaux_par_depense.get(d.id_depense) or {'options': [], 'suggere': None} %}
+        <tr data-testid="depense-lien-ligne" data-depense="{{ d.id_depense }}">
+          <td class="ui-date text-nowrap">{% set dd = d.date_depense or '' %}{% if dd|length == 10 and '-' in dd %}{{ dd[8:10] }}/{{ dd[5:7] }}/{{ dd[0:4] }}{% else %}{{ dd }}{% endif %}</td>
+          <td class="text-end fw-semibold ui-amount">{{ d.montant|montant_fr }}</td>
+          <td>{{ d.libelle[:45] if d.libelle else '—' }}</td>
+          <td>
+            <form method="post" action="{{ url_for('depenses.depense_travail_paye', id_depense=d.id_depense) }}" class="d-flex gap-2">
+              <input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="retour_id_societe" value="{{ filtre_societe }}">
+              <input type="hidden" name="retour_annee" value="{{ annee_lien }}">
+              <select name="id_travaux" class="form-select form-select-sm" aria-label="Travail payé" data-testid="depense-lien-menu">
+                <option value="">— à préciser —</option>
+                <option value="{{ choix_aucun_travail }}">Aucun travail</option>
+                {% for t in choix_travaux.options %}
+                <option value="{{ t.id }}" {% if choix_travaux.suggere == t.id %}selected{% endif %}>{{ t.label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-sm btn-primary">Enregistrer</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="px-3 py-3 mb-0" data-testid="depenses-lien-vide">Aucune dépense à confirmer pour cette année.</p>
+    {% endif %}
+  </div>
+</div>
+{% with endpoint='depenses_liste', args=depenses_pagination_args %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% else %}
+
+{% if carte_interne %}
+<div class="fiche-resume mb-2" data-testid="depenses-resume-contextuel">{{ nb_filtre }} dépenses · Total filtré {{ total_filtre|montant_fr }}</div>
+<div class="fiche-actions mb-2"><a class="btn btn-primary btn-sm" href="{{ nav_url('depenses.depense_ajouter', id_societe=filtre_societe, id_bien=filtre_bien, retour_liste=request.full_path, **carte_params) }}">Ajouter une dépense</a></div>
+{% endif %}
+
+<div class="mb-2 text-end"><a class="btn btn-outline-secondary btn-sm me-1" href="{{ url_for('depenses.depenses_doublons_possibles') }}" data-testid="depenses-doublons-possibles"><i class="bi bi-files me-1"></i>Doublons possibles</a><a class="btn btn-outline-primary btn-sm" href="{{ url_for('factures_reparties.factures_liste') }}" data-testid="depenses-repartir-facture"><i class="bi bi-diagram-3 me-1"></i>Répartir une facture</a></div>
+{% if frais_demandes is defined and frais_demandes is none %}<div class="alert alert-warning py-2" role="alert" data-testid="frais-non-lus">Frais demandés aux locataires : non lus. Rechargez la page.</div>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Année, catégorie et filtres</summary>{% endif %}
+<div class="card mb-3 ui-filter-card" data-ux-section="primary-daily-action">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      {% include '_champs_retour_carte.html' %}
+      {% if sans_bien %}
+      <input type="hidden" name="sans_bien" value="1">
+      {% endif %}
+      {% if carte_interne and vc02_filtres_fixes.get('societe') %}<input type="hidden" name="id_societe" value="{{ filtre_societe }}">{% else %}<div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Société</label>
+        <select name="id_societe" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Toutes</option>
+          {% for s in societes %}
+          <option value="{{ s.id_societe }}" {% if filtre_societe == s.id_societe %}selected{% endif %}>
+            {{ s.nom_societe }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>{% endif %}
+      {% if carte_interne and vc02_filtres_fixes.get('bien') %}<input type="hidden" name="id_bien" value="{{ filtre_bien }}">{% else %}<div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Bien</label>
+        <select name="id_bien" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Tous</option>
+          {% for b in biens %}
+          <option value="{{ b.id_bien }}" {% if filtre_bien == b.id_bien %}selected{% endif %}>
+            {{ b.id_bien }} — {{ b.adresse_complete[:30] if b.adresse_complete else '—' }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>{% endif %}
+      <div class="col-md-3">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Catégorie</label>
+        <select name="categorie" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Toutes</option>
+          {% for c in categories %}
+          <option value="{{ c }}" {% if filtre_categorie == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+          
+          {% if filtre_categorie and filtre_categorie not in categories %}
+          <option value="{{ filtre_categorie }}" selected>{{ 'Sans catégorie' if filtre_categorie == sans_categorie_valeur else filtre_categorie }}</option>
+          {% endif %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label form-label-sm mb-1 fw-semibold">Année</label>
+        <select name="annee" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Toutes</option>
+          {% for a in annees %}
+          <option value="{{ a }}" {% if filtre_annee == a %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-auto ui-filter-actions">
+        <a href="{{ url_for('depenses_liste', id_societe=filtre_societe if carte_interne else '', id_bien=filtre_bien if carte_interne else '', **carte_params) }}" class="btn btn-sm btn-outline-secondary" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+        <a href="{{ url_for('depenses_liste', sans_bien=1, id_societe=filtre_societe, categorie=filtre_categorie, annee=filtre_annee, q=recherche, **carte_params) }}"
+           class="btn btn-sm {% if sans_bien %}btn-warning{% else %}btn-outline-warning{% endif %}">
+          <i class="bi bi-house-check me-1"></i>A rattacher
+          <span class="badge text-bg-light ms-1">{{ nb_sans_bien }}</span>
+        </a>
+      </div>
+      {% if depenses %}<div class="col-12 col-md-auto ms-md-auto ui-primary-actions">
+        <a href="{{ nav_url('depenses.depense_ajouter', id_societe=filtre_societe, id_bien=filtre_bien, **carte_params) }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter une dépense
+        </a>
+      </div>
+    {% endif %}</form>
+    {% set filtre_depenses = namespace(societe='', bien='') %}
+    {% for s in societes %}
+      {% if filtre_societe == s.id_societe %}
+        {% set filtre_depenses.societe = s.nom_societe %}
+      {% endif %}
+    {% endfor %}
+    {% for b in biens %}
+      {% if filtre_bien == b.id_bien %}
+        {% set filtre_depenses.bien = b.adresse_complete or b.id_bien %}
+      {% endif %}
+    {% endfor %}
+    <div class="ui-filter-summary" data-testid="depenses-filtres-actifs">
+      <span class="ui-filter-summary-label">Filtres actifs</span>
+      {% if filtre_societe or filtre_bien or filtre_categorie or filtre_annee or sans_bien %}
+        {% if filtre_societe %}
+          <span class="ui-filter-pill">Société : {{ filtre_depenses.societe or filtre_societe }}</span>
+        {% endif %}
+        {% if filtre_bien %}
+          <span class="ui-filter-pill">Bien: {{ filtre_depenses.bien or filtre_bien }}</span>
+        {% endif %}
+        {% if filtre_categorie %}
+          <span class="ui-filter-pill">Catégorie : {{ 'sans catégorie' if filtre_categorie == sans_categorie_valeur else filtre_categorie }}</span>
+        {% endif %}
+        {% if filtre_annee %}
+          <span class="ui-filter-pill">Année : {{ filtre_annee }}</span>
+        {% endif %}
+        {% if sans_bien %}
+          <span class="ui-filter-pill">File: depenses a rattacher</span>
+        {% endif %}
+        <a href="{{ url_for('depenses_liste', id_societe=filtre_societe if carte_interne else '', id_bien=filtre_bien if carte_interne else '', **carte_params) }}" class="btn btn-outline-secondary btn-sm" data-reset-filters>
+          <i class="bi bi-x-lg me-1"></i>Réinitialiser
+        </a>
+      {% else %}
+        <span class="ui-filter-pill">Toutes les dépenses</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+{% if stats.nb_depenses %}
+
+{% set autre_filtre = filtre_bien or filtre_categorie or sans_bien or recherche or depenses_pagination_args.get('a_faire') %}
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Analyse {{ filtre_depenses.societe or 'toutes sociétés' }} · {{ filtre_annee or 'toutes années' }}{% if not autre_filtre %} — tous biens, catégories et recherches{% endif %}</summary>{% endif %}
+<div class="row g-3 mb-3" data-ux-section="secondary-kpi">
+  <div class="col-md-3">
+    <div class="card border-0 text-center shadow-sm">
+      <div class="card-body py-3">
+        <div class="text-muted small">Total dépenses</div>
+        <div class="fw-bold fs-4 ui-amount">{{ total_filtre|montant_fr }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-0 text-center shadow-sm">
+      <div class="card-body py-3">
+        <div class="text-muted small">Nombre d'opérations</div>
+        <div class="fw-bold fs-4">{{ nb_filtre }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-body py-2">
+        <div class="text-muted small mb-2">Répartition par catégorie{% if autre_filtre %} (tous biens et catégories){% endif %}</div>
+        {% if stats.par_categorie %}
+        <div class="d-flex flex-wrap gap-1">
+          {% for c in stats.par_categorie %}
+          <span class="badge bg-secondary">{{ c.categorie }} — {{ c.total|montant_fr }}</span>
+          {% endfor %}
+        </div>
+        {% else %}
+          <span class="text-muted small">Aucune dépense</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+{% endif %}
+
+{% if sans_bien %}
+<div class="alert alert-warning py-2 d-flex justify-content-between align-items-center gap-2 flex-wrap">
+  <div>
+    <strong>File de rattachement biens</strong>
+    <span class="ms-2">{{ depenses|length }} depense(s) affichee(s), {{ nb_sans_bien }} a traiter</span>
+  </div>
+  <a href="{{ url_for('depenses_liste', id_societe=filtre_societe, categorie=filtre_categorie, annee=filtre_annee, q=recherche, **carte_params) }}"
+     class="btn btn-sm btn-outline-secondary">Quitter la file</a>
+</div>
+{% endif %}
+
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Rechercher une dépense</summary>{% endif %}
+{% with endpoint='depenses_liste', args=depenses_recherche_args %}
+  {% include '_recherche.html' %}
+{% endwith %}
+{% if carte_interne %}</details>{% endif %}
+{% if carte_interne %}
+{% include 'depenses_table_contextuel.html' %}
+<details class="fiche-section"><summary>Tableau complet, rattachements et autres actions</summary>
+{% endif %}
+{% if depenses %}
+
+<div class="card ui-table-card">
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll" data-testid="depenses-table-responsive">
+    <table class="table table-hover table-sm mb-0 sortable">
+      <thead class="table-light">
+        <tr>
+          <th data-col="0">Date</th>
+          <th data-col="1">Catégorie</th>
+          <th data-col="2">Libellé</th>
+          <th data-col="3">Fournisseur</th>
+          <th data-col="4">Société</th>
+          <th data-col="5">Bien</th>
+          <th data-col="6" class="text-end">Montant</th>
+          <th data-col="7">Rapproché</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in depenses %}
+        <tr>
+          <td class="ui-date" data-val="{{ d.date_depense or '' }}">
+            {% set date_depense = d.date_depense or '' %}
+            {% if date_depense|length == 10 and '-' in date_depense %}
+              {{ date_depense[8:10] }}/{{ date_depense[5:7] }}/{{ date_depense[0:4] }}
+            {% else %}
+              {{ date_depense }}
+            {% endif %}
+          </td>
+          <td>
+            {% set cat_aff = d.categorie or '' %}
+            <span class="badge
+              {% if 'Travaux' in cat_aff %}bg-warning text-dark
+              {% elif 'Taxe' in cat_aff %}bg-danger
+              {% elif 'Assurance' in cat_aff %}bg-info text-dark
+              {% elif 'bancaire' in cat_aff %}bg-secondary
+              {% elif 'Honoraires' in cat_aff %}bg-dark
+              {% elif 'copropriété' in cat_aff %}bg-primary
+              {% elif 'emprunt' in cat_aff %}bg-danger
+              {% elif 'DG' in cat_aff %}bg-warning text-dark
+              {% else %}bg-secondary{% endif %}">
+              {{ cat_aff if cat_aff.strip() else '(sans catégorie)' }}
+            </span>
+          </td>
+          <td>{{ d.libelle[:45] if d.libelle else '—' }}{% if d.id_depense in (depenses_bien_prete or []) %} <span class="badge bg-secondary ms-1" data-testid="depense-non-deductible-pret">Non déductible — bien prêté</span>{% endif %}{% if d.id_depense in (depenses_nature_a_renseigner or []) %} <span class="badge bg-light text-muted border ms-1" data-testid="depense-nature-a-renseigner">nature à renseigner</span>{% endif %}{% if d.id_depense in (depenses_construction or []) %} <span class="badge bg-secondary ms-1" data-testid="depense-non-deductible-construction">Non déductible — agrandissement</span>{% endif %}{% if d.id_depense in (depenses_hors_habitation or []) %} <span class="badge bg-secondary ms-1" data-testid="depense-non-deductible-hors-habitation">Non déductible — local non d'habitation</span>{% endif %}{% set part_rep = (parts_reparties or {}).get(d.id_depense) %}{% if part_rep %} <a class="badge bg-info text-dark ms-1 text-decoration-none" href="{{ url_for('factures_reparties.facture_etat', id_facture=part_rep.id_facture) }}" data-testid="depense-part-repartie">{% if part_rep.rang %}part {{ part_rep.rang }}/{{ part_rep.n }}{% else %}avance du payeur{% endif %}</a>{% if part_rep.marqueur %} <span class="badge bg-warning text-dark ms-1" data-testid="depense-part-a-confirmer" title="{{ part_rep.marqueur }}">à confirmer</span>{% endif %}{% endif %}{% if d.id_document_principal %}<small class="d-block"><a href="{{ url_for('depenses.depense_modifier', id_depense=d.id_depense, **carte_params) }}">Pièce associée : {{ d.id_document_principal }}</a></small>{% endif %}</td>
+          <td class="text-muted small">{{ d.fournisseur[:25] if d.fournisseur else '—' }}</td>
+          <td class="small">{{ d.nom_societe[:20] if d.nom_societe else d.id_societe }}</td>
+          <td class="small text-muted">
+            {% if sans_bien and suggestions_biens %}
+              {% set suggestion = suggestions_biens.get(d.id_depense) %}
+              {% if suggestion %}
+                {% set candidat_visible = suggestion.candidat or suggestion.meilleur_candidat %}
+                {% set preuves = suggestion.preuves or [] %}
+                <div data-testid="sp08-preuve-rattachement">
+                  <div class="fw-semibold text-body">
+                    {% if suggestion.statut == 'pret' and suggestion.candidat %}
+                      <span class="badge bg-warning text-dark me-1">Propose</span>
+                    {% else %}
+                      <span class="badge ui-status-yellow me-1">A verifier</span>
+                    {% endif %}
+                    {% if candidat_visible %}
+                      {{ candidat_visible.adresse_complete[:28] if candidat_visible.adresse_complete else candidat_visible.id_bien }}
+                    {% else %}
+                      Aucun candidat fiable
+                    {% endif %}
+                  </div>
+                  <div class="small text-muted">
+                    {% if candidat_visible and suggestion.score is not none %}
+                      Score {{ suggestion.score }}/100
+                    {% endif %}
+                    {% if suggestion.raison %}
+                      - Raison: {{ suggestion.raison }}
+                    {% endif %}
+                  </div>
+                  <div class="small text-muted">
+                    Ambiguite: {{ suggestion.ambiguite }}
+                  </div>
+                  {% if preuves %}
+                  <div class="small text-muted">
+                    Preuve:
+                    <ul class="mb-1 ps-3">
+                      {% for preuve in preuves[:3] %}
+                      <li>{{ preuve }}</li>
+                      {% endfor %}
+                    </ul>
+                  </div>
+                  {% endif %}
+                  {% if candidat_visible %}
+                  <div class="small text-muted">
+                    Provenance rattachement: candidat {{ candidat_visible.id_bien }}
+                    {% if suggestion.score is not none %}(score {{ suggestion.score }}/100){% endif %}
+                  </div>
+                  {% endif %}
+                  {% if suggestion.statut != 'pret' and suggestion.candidats|length > 1 %}
+                  <div class="small text-muted">
+                    Candidats proches:
+                    {% for candidat in suggestion.candidats[:3] %}
+                      <span class="badge text-bg-light">{{ candidat.id_bien }} {{ candidat.score }}/100</span>
+                    {% endfor %}
+                  </div>
+                  {% endif %}
+                  <div class="small text-muted" data-testid="sp08-action-humaine">
+                    Action: {{ suggestion.action_humaine }}
+                  </div>
+                  {% if suggestion.statut == 'pret' and suggestion.candidat %}
+                  <form method="post"
+                        action="{{ url_for('depenses.depense_rattacher_bien', id_depense=d.id_depense) }}"
+                        class="mt-1"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="id_bien" value="{{ suggestion.candidat.id_bien }}">
+                    <input type="hidden" name="retour_id_societe" value="{{ filtre_societe }}">
+                    <input type="hidden" name="retour_categorie" value="{{ filtre_categorie }}">
+                    <input type="hidden" name="retour_annee" value="{{ filtre_annee }}">
+                    <input type="hidden" name="retour_q" value="{{ recherche }}">
+                    <button type="submit" name="validation_humaine" value="1" class="btn btn-sm btn-outline-success py-0">
+                      <i class="bi bi-check2-circle me-1"></i>Valider manuellement
+                    </button>
+                  </form>
+                  {% endif %}
+                </div>
+              {% else %}
+                &mdash;
+              {% endif %}
+            {% else %}
+            {% if d.adresse_bien %}{{ d.adresse_bien[:22] }}
+            {% elif d.id_bien %}{{ d.id_bien }}
+            {% else %}—{% endif %}
+            {% endif %}
+          </td>
+          <td class="fw-semibold ui-amount" data-val="{{ d.montant }}">{{ d.montant|montant_fr }}</td>
+          <td class="text-center">
+            {% if d.rapproche %}
+              {% if d.rb_id_ligne %}
+                <span class="badge ui-status-green"
+                      data-bs-toggle="tooltip"
+                      title="{{ d.rb_date_operation }} — {{ d.rb_libelle }} — {{ d.rb_montant|montant_fr }}">
+                  Rapproché
+                </span>
+                <div class="small text-muted lh-1 mt-1" style="font-size:.72rem">
+                  {% set date_rb = d.rb_date_operation or '' %}
+                  <span class="ui-date">
+                    {% if date_rb|length == 10 and '-' in date_rb %}
+                      {{ date_rb[8:10] }}/{{ date_rb[5:7] }}/{{ date_rb[0:4] }}
+                    {% else %}
+                      {{ date_rb }}
+                    {% endif %}
+                  </span>
+                  {% if d.rb_libelle %}
+                    <br><span title="{{ d.rb_libelle }}">{{ d.rb_libelle[:22] }}{% if d.rb_libelle|length > 22 %}…{% endif %}</span>
+                  {% endif %}
+                </div>
+                <a href="{{ url_for('rapprochement.rapprochement') }}"
+                   class="btn btn-link p-0 lh-1"
+                   style="font-size:.72rem"
+                   title="Voir le rapprochement bancaire"><i class="bi bi-link-45deg"></i></a>
+              {% else %}
+                <span class="badge ui-status-yellow"
+                      data-bs-toggle="tooltip"
+                      title="Source bancaire introuvable">A verifier</span>
+              {% endif %}
+            {% else %}
+              <span class="badge ui-status-gray">Non rapproché</span>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            <div class="row-actions">
+              {% with tp_type='depense', tp_id=d.id_depense, tp_pieces=pieces_operations.get(d.id_depense, []) %}{% include '_trombone_pieces.html' %}{% endwith %}
+              <a href="{{ nav_url('depenses.depense_modifier', id_depense=d.id_depense, retour_liste=request.full_path, **carte_params) }}"
+                 class="btn btn-outline-primary btn-action"
+                 title="Modifier"
+                 aria-label="Modifier">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-action dropdown-toggle"
+                        type="button"
+                        data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
+                        aria-expanded="false"
+                        title="Autres actions"
+                        aria-label="Autres actions">
+                  <i class="bi bi-three-dots"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  {% if d.rapproche and d.rb_id_ligne %}
+                  
+                  {% set texte_annuler = "Annuler le rapprochement bancaire de la dépense « " ~ (d.libelle or 'sans libellé') ~ " » de " ~ (d.montant|montant_fr) ~ " ? La ligne du relevé redevient à traiter ; la dépense reste enregistrée, inchangée." %}
+                  <li>
+                    <form method="post"
+                          action="{{ url_for('depenses.depense_annuler_rapprochement', id_depense=d.id_depense) }}"
+                          onsubmit='return confirm({{ texte_annuler|tojson }})'><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="dropdown-item" type="submit" data-testid="depense-annuler-rapprochement">
+                        <i class="bi bi-arrow-counterclockwise"></i>Annuler le rapprochement
+                      </button>
+                    </form>
+                  </li>
+                  {% endif %}
+                  <li>
+                    <a class="dropdown-item" data-testid="depense-frais" href="{{ nav_url('frais_avances.frais_depense', id_depense=d.id_depense) }}">
+                      <i class="bi bi-person-check"></i>{{ 'Frais demandé au locataire' if d.id_depense in frais_demandes|default([], true) else 'Demander au locataire' }}
+                    </a>
+                  </li>
+                  <li>
+                    <form method="post"
+                          action="{{ url_for('depense_supprimer', id_depense=d.id_depense) }}"
+                          onsubmit="return confirm('Archiver cette dépense ? Elle sera déplacée dans les archives et pourra être restaurée.')"><input type="hidden" name="nav_retour" value="{{ operations_retour_token }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="dropdown-item text-danger" type="submit">
+                        <i class="bi bi-trash"></i>Archiver
+                      </button>
+                    </form>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light">
+        <tr>
+          <td colspan="6" class="text-end fw-bold">Total de cette page</td>
+          <td class="fw-bold ui-amount">
+            {{ (depenses|sum(attribute='montant'))|montant_fr }}
+          </td>
+          <td colspan="2"></td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card" data-testid="depenses-etat-vide">
+  <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3 py-3">
+    <div>
+      <p class="mb-1 fw-semibold">{{ 'Aucune dépense pour ces critères.' if filtre_societe or filtre_bien or filtre_categorie or filtre_annee or sans_bien or recherche else 'Aucune dépense enregistrée.' }}</p>
+      <p class="mb-0 text-muted small">{{ 'Ajustez les filtres ou ajoutez une dépense.' if filtre_societe or filtre_bien or filtre_categorie or filtre_annee or sans_bien or recherche else 'Ajoutez une première dépense pour commencer le suivi.' }}</p>
+    </div>
+    <a href="{{ nav_url('depenses.depense_ajouter', id_societe=filtre_societe, id_bien=filtre_bien, **carte_params) }}" class="btn btn-primary">
+      <i class="bi bi-plus-lg me-1"></i>Ajouter une dépense
+    </a>
+  </div>
+</div>
+{% endif %}
+
+{% with endpoint='depenses_liste', args=depenses_pagination_args %}
+  {% include '_pagination.html' %}
+{% endwith %}
+{% if carte_interne %}</details>{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Initialisation des tooltips Bootstrap pour la liste des dépenses */
+(function () {
+  document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+    new bootstrap.Tooltip(el, { trigger: 'hover', placement: 'top' });
+  });
+})();
+</script>
+{% endblock %}

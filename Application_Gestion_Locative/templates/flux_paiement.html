@@ -1,0 +1,292 @@
+{% extends 'base.html' %}
+{% from '_montants_flux.html' import cellule_reste, infobulle_statut %}
+
+{% block title %}Paiement — {{ locataire_paiement.identite_complete if locataire_paiement and locataire_paiement.identite_complete else flux.id_locataire or flux.id_transaction }}{% endblock %}
+{% block page_title %}Paiement — {{ locataire_paiement.identite_complete if locataire_paiement and locataire_paiement.identite_complete else flux.id_locataire or flux.id_transaction }}{% endblock %}
+
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('flux.flux_liste') }}">Loyers &amp; paiements</a></li>
+<li class="breadcrumb-item active">Paiement</li>
+{% endblock %}
+
+{% block content %}
+{% set saisie_carte = request.form if request.method == 'POST' else {} %}
+<div class="row">
+  
+  <div class="col-md-4">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-receipt me-2"></i>Flux {{ flux.mois_facturation }}
+        <small class="d-block text-muted fw-normal">Référence : {{ flux.id_transaction }}</small>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <tr><td class="text-muted ps-3">Locataire</td><td data-testid="paiement-identite-locataire">
+            <span class="fw-semibold">{{ locataire_paiement.identite_complete if locataire_paiement and locataire_paiement.identite_complete else 'Identité indisponible' }}</span>
+            <small class="d-block text-muted">Référence : {{ flux.id_locataire or 'Non renseignée' }}</small>
+            {% if dossier_paiement_disponible %}<a class="small" href="{{ nav_url('parametres.portefeuille_locataire', id_locataire=flux.id_locataire) }}">Dossier actuel du locataire</a>{% endif %}
+          </td></tr>
+          <tr><td class="text-muted ps-3">Loyer appelé</td><td>{{ (flux.loyer_hc_appele or 0)|montant_fr }}</td></tr>
+          <tr><td class="text-muted ps-3">Charges</td><td>{{ (flux.charges_appelees or 0)|montant_fr }}</td></tr>
+          
+          <tr class="table-light">
+            <td class="text-muted ps-3 fw-semibold">Appelé</td>
+            <td class="fw-bold" data-testid="paiement-appele">{{ ligne.appel_propre|montant_fr }}</td>
+          </tr>
+          <tr><td class="text-muted ps-3">Déjà payé</td><td class="text-success fw-bold" data-testid="paiement-deja-paye">{{ total_paye|montant_fr }}</td></tr>
+          <tr>
+            <td class="text-muted ps-3" data-testid="paiement-libelle-reste-mois">{{ 'Somme à restituer par le locataire' if ligne.reste_nature == 'restitution' else 'Reste de ce mois' }}</td>
+            
+            <td class="fw-bold" data-testid="paiement-reste-mois">{% if ligne.statut_affiche == 'Annulé' %}<span class="text-muted" data-testid="flux-reste" title="Loyer annulé : aucun reste n’est calculé.">–</span>{% else %}{{ cellule_reste(ligne, false) }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="text-muted ps-3">Reste dû à ce jour (ce mois et les précédents)</td>
+            <td class="fw-bold" data-testid="paiement-reste-ce-jour">
+              {%- if reste_ce_jour is none %}<span class="text-muted">–</span>
+              {%- else %}<span class="{{ 'text-danger' if reste_ce_jour > 0 else 'text-success' }}">{{ reste_ce_jour|montant_fr }}</span>{% endif -%}
+            </td>
+          </tr>
+          <tr>
+            <td class="text-muted ps-3">Statut</td>
+            <td>
+              
+              {% set _statut_flux = ligne.vignette_flux %}
+              <span data-testid="paiement-statut"{% if infobulle_statut(ligne) %} title="{{ infobulle_statut(ligne) }}"{% endif %} class="badge
+                {% if _statut_flux in ('Soldé', 'Trop-perçu') %}ui-status-green
+                {% elif _statut_flux in ('Partiel', 'À restituer') %}ui-status-yellow
+                {% elif _statut_flux == 'Impayé' %}ui-status-red
+                {% else %}ui-status-gray{% endif %}">
+                {{ _statut_flux }}
+              </span>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+{% if not (carte_interne and fiche_contexte) %}    <a href="{{ nav_retour_url or g.retour_carte.url if g.retour_carte else nav_retour_url or url_for('flux.flux_liste') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>{{ 'Revenir à la carte' if g.retour_carte else 'Retour aux flux' }}
+    </a>{% endif %}
+  </div>
+
+  <div class="col-md-8">
+    
+    {% set _credit = infobulle_statut(ligne) %}
+    
+    {% set _rien_du = (not refus_ecran) and ecart >= 0 and reste_ce_jour is not none and reste_ce_jour <= 0 %}
+    {% if _credit or _rien_du %}
+    <div class="alert {{ 'alert-warning' if _credit else 'alert-success' }} d-flex align-items-center mb-3" data-testid="paiement-bandeau">
+      <i class="bi {{ 'bi-info-circle-fill' if _credit else 'bi-check-circle-fill' }} me-2 fs-5"></i>
+      <div>
+        {% if _credit %}<span data-testid="paiement-credit-compte">{{ _credit }}.</span>{% endif %}
+        {% if _rien_du %}<span data-testid="paiement-rien-du">{{ msg_rien_du }}</span>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% if refus_ecran %}
+    
+    <div class="card shadow-sm mb-3" data-testid="paiement-issue" data-cas="{{ refus_ecran.cas }}">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-slash-circle me-2"></i>Enregistrer un paiement
+      </div>
+      <div class="card-body">
+        <p class="mb-2" data-testid="paiement-issue-message">{{ refus_ecran.message }}</p>
+        {% if refus_ecran.cas == 'rapproche' %}
+        <a class="btn btn-outline-primary btn-sm" data-testid="paiement-issue-lien" href="{{ nav_url('flux.flux_modifier', id_transaction=flux.id_transaction) }}">
+          <i class="bi bi-arrow-counterclockwise me-1"></i>Ouvrir « Modifier » pour annuler le rapprochement</a>
+        {% elif refus_ecran.cas == 'annule' and flux.id_locataire %}
+        <a class="btn btn-outline-primary btn-sm" data-testid="paiement-issue-lien" href="{{ nav_url('flux.flux_liste', locataire=flux.id_locataire, mois_debut=flux.mois_facturation, mois_fin=flux.mois_facturation) }}">
+          <i class="bi bi-list-ul me-1"></i>Voir les loyers de ce locataire pour ce mois</a>
+        {% elif refus_ecran.cas == 'sans_locataire' %}
+        <a class="btn btn-outline-primary btn-sm" data-testid="paiement-issue-lien" href="{{ nav_url('flux.flux_modifier', id_transaction=flux.id_transaction) }}">
+          <i class="bi bi-pencil me-1"></i>Ouvrir « Modifier » pour rattacher ce loyer</a>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-plus-circle me-2"></i>Enregistrer un paiement
+      </div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('flux.flux_enregistrer_paiement', id_transaction=flux.id_transaction) }}" data-nav-formulaire="flux_paiement-{{ request.path }}" data-carte-formulaire="flux_paiement-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">
+      {% include '_navigation_champs.html' %}
+      <p class="small"><a href="{{ carte_verification_url }}" target="_blank" rel="noopener">Consulter les paiements enregistrés (nouvel onglet)</a></p>
+      {% include '_operation_a_verifier.html' %}
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+          {% include '_retour_carte.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="soumission_paiement" value="{{ soumission_paiement }}">
+          <div class="row g-2">
+            <div class="col-md-3">
+              <label for="montant" class="form-label small fw-semibold">Montant *</label>
+              <div class="input-group">
+                <input id="montant" type="number" step="0.01" min="0.01" name="montant"
+                       class="form-control"
+                       value="{{ saisie_carte.get('montant', '') if saisie_carte else ('%.2f'|format(preremplir|cents_to_euros) if preremplir else '') }}" required>
+                <span class="input-group-text">&euro;</span>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <label for="date_paiement" class="form-label small fw-semibold">Date *</label>
+              <input id="date_paiement" type="date" name="date_paiement" class="form-control"
+                     value="{{ saisie_carte.get('date_paiement', '') }}" required>
+            </div>
+            <div class="col-md-3">
+              <label for="mode_paiement" class="form-label small fw-semibold">Mode</label>
+              <select id="mode_paiement" name="mode_paiement" class="form-select">
+                <option value="">—</option>
+                <option value="Virement"{% if saisie_carte.get('mode_paiement') == 'Virement' %} selected{% endif %}>Virement</option>
+                <option value="Chèque"{% if saisie_carte.get('mode_paiement') == 'Chèque' %} selected{% endif %}>Chèque</option>
+                <option value="Prélèvement"{% if saisie_carte.get('mode_paiement') == 'Prélèvement' %} selected{% endif %}>Prélèvement</option>
+                <option value="Espèces"{% if saisie_carte.get('mode_paiement') == 'Espèces' %} selected{% endif %}>Espèces</option>
+                <option value="CB"{% if saisie_carte.get('mode_paiement') == 'CB' %} selected{% endif %}>CB</option>
+                <option value="Dépense payée par le locataire"{% if saisie_carte.get('mode_paiement') == 'Dépense payée par le locataire' %} selected{% endif %}>Dépense payée par le locataire</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label for="reference_paiement" class="form-label small fw-semibold">Référence</label>
+              <input id="reference_paiement" type="text" name="reference_paiement" class="form-control" value="{{ saisie_carte.get('reference_paiement', '') }}"
+                     placeholder="N° chèque, virement…">
+            </div>
+          </div>
+          <div class="row g-2 mt-1">
+            <div class="col-md-9">
+              <label for="notes" class="form-label small fw-semibold">Notes</label>
+              <input id="notes" type="text" name="notes" class="form-control" value="{{ saisie_carte.get('notes', '') }}" placeholder="Optionnel">
+              <div class="form-text" data-testid="paiement-depense-du-locataire">Dépense payée par le locataire : déduisez seulement une dépense que vous acceptez de prendre à votre charge. Les petites réparations et l'entretien courant, à la charge du locataire, ne se déduisent pas. Notez-la avant de rapprocher le virement de la banque.</div>
+            </div>
+            {% if g.get('frais_a_confirmer') %}
+            <div class="col-12" data-carte-confirmation><div class="form-check"><input class="form-check-input" type="checkbox" id="frais_confirme" name="frais_confirme" value="1"><label class="form-check-label" for="frais_confirme">C'est bien la somme reçue pour le loyer : l'enregistrer quand même.</label></div></div>
+            {% endif %}
+            <div class="col-md-3 d-flex align-items-end">
+              <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-primary w-100">
+                <i class="bi bi-check-lg me-1"></i>Enregistrer
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    
+    <span id="historique-paiements"></span>
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-clock-history me-2"></i>Historique des paiements
+        {% if paiements %}
+        <span class="badge bg-secondary ms-2">{{ paiements|length }}</span>
+        {% endif %}
+      </div>
+      <div class="card-body p-0">
+        
+        {% if flux.rapproche == 1 %}
+        <div class="alert alert-info small m-3 mb-0" data-testid="paiement-flux-rapproche">
+          <i class="bi bi-bank me-1"></i>Ce loyer est rapproché de la banque : annulez d'abord le rapprochement
+          (« Modifier », puis « Annuler le rapprochement ») pour corriger un paiement.
+        </div>
+        {% endif %}
+        {% if ecart > 0 %}
+        <div class="alert alert-warning m-3 d-flex flex-wrap align-items-center gap-2" data-testid="paiement-ecart-sans-date">
+          <div>
+            <strong>{{ ecart|montant_fr }}</strong> — sans date confirmée
+            <small class="d-block">Indiquez le jour où ce montant a été reçu : l'encaissé du loyer ne change pas.</small>
+          </div>
+          {% if gestes %}
+          <form method="POST" action="{{ url_for('flux.flux_paiement_dater', id_transaction=flux.id_transaction) }}" class="d-flex gap-2 ms-auto align-items-center">
+            {% include '_navigation_champs.html' %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="montant" value="{{ '%.2f'|format(ecart|cents_to_euros) }}">
+            <input type="date" name="date_paiement" class="form-control form-control-sm" value="" required aria-label="Date de réception de {{ ecart|montant_fr }}">
+            <button type="submit" class="btn btn-warning btn-sm"><i class="bi bi-calendar-check me-1"></i>Dater</button>
+          </form>
+          {% endif %}
+        </div>
+        
+        {% elif ecart < 0 and (total_paye >= 0 or total_details > 0) %}
+        <div class="alert alert-danger m-3 d-flex flex-wrap align-items-center gap-2" data-testid="paiement-incoherence">
+          <div>
+            <strong>Incohérence</strong> : les paiements ci-dessous font {{ total_details|montant_fr }},
+            l'encaissé du loyer est de {{ total_paye|montant_fr }}.
+          </div>
+          {% if recalage_offert %}
+          <form method="POST" action="{{ url_for('flux.flux_paiement_recaler', id_transaction=flux.id_transaction) }}" class="ms-auto">
+            {% include '_navigation_champs.html' %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Recaler l'encaissé sur les paiements ({{ total_details|montant_fr }})</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endif %}
+        {% if paiements %}
+        <table class="table table-sm table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Date</th>
+              <th class="text-end">Montant</th>
+              <th>Mode</th>
+              <th>Référence</th>
+              <th>Notes</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in paiements %}
+            <tr data-testid="paiement-ligne-{{ p.id }}">
+              <td>{{ p.date_paiement }}</td>
+              <td class="text-end fw-bold text-success">{{ p.montant_paye|montant_fr }}</td>
+              <td>{{ p.mode_paiement or '—' }}</td>
+              <td class="text-muted small">{{ p.reference_paiement or '—' }}</td>
+              <td class="text-muted small">{{ p.notes or '' }}</td>
+              <td class="text-end text-nowrap">
+                {% if p.id in ids_banque %}
+                <span class="badge bg-light text-dark border" title="Ligne venue de la banque : annulez le rapprochement pour la corriger">Banque</span>
+                {% elif gestes %}
+                <details class="d-inline-block text-start align-top">
+                  <summary class="btn btn-outline-primary btn-sm">Corriger</summary>
+                  <form method="POST" action="{{ url_for('flux.flux_paiement_corriger', id_transaction=flux.id_transaction, id_detail=p.id) }}" class="d-flex gap-1 mt-1">
+                    {% include '_navigation_champs.html' %}
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="number" step="0.01" min="0.01" name="montant" class="form-control form-control-sm" style="width:7rem" value="{{ '%.2f'|format(p.montant_paye|cents_to_euros) }}" required aria-label="Montant du paiement du {{ p.date_paiement }}">
+                    <input type="date" name="date_paiement" class="form-control form-control-sm" value="{{ p.date_paiement }}" required aria-label="Date du paiement">
+                    <button type="submit" class="btn btn-primary btn-sm">Enregistrer</button>
+                  </form>
+                </details>
+                <form method="POST" action="{{ url_for('flux.flux_paiement_supprimer', id_transaction=flux.id_transaction, id_detail=p.id) }}" class="d-inline"
+                      onsubmit='return confirm({{ ("Supprimer ce paiement de " ~ (p.montant_paye|montant_fr) ~ " ? L'encaissé du loyer sera recalculé.")|tojson }})'>
+                  {% include '_navigation_champs.html' %}
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm">Supprimer</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot class="table-light">
+            <tr data-testid="paiement-total-lignes">
+              <td class="fw-semibold text-end" colspan="1">Total des paiements</td>
+              <td class="text-end fw-bold text-success">{{ total_details|montant_fr }}</td>
+              <td colspan="4"></td>
+            </tr>
+            {% if ecart > 0 %}
+            <tr data-testid="paiement-total-sans-date">
+              <td class="text-end small text-muted">+ sans date confirmée (hors lignes)</td>
+              <td class="text-end small text-muted">{{ ecart|montant_fr }}</td>
+              <td colspan="4"></td>
+            </tr>
+            {% endif %}
+          </tfoot>
+        </table>
+        {% elif ecart <= 0 %}
+        <div class="text-center text-muted py-4">
+          <i class="bi bi-inbox fs-3 opacity-50"></i>
+          <p class="mt-2 mb-0 small">Aucun paiement enregistré</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

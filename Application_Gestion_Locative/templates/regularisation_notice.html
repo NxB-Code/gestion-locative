@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Regularisation-Charges_{{ loc['id_societe']|slug }}_{{ loc['id_locataire']|slug }}_{{ reg['annee'] }}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:10.5pt; color:#1a1a1a; background:#fff; padding:2cm; }
+    h1 { font-size:1.2em; text-transform:uppercase; letter-spacing:.1em; color:#1a2035; text-align:center; }
+    h2 { font-size:.9em; text-transform:uppercase; letter-spacing:.06em; color:#1a2035;
+         border-bottom:1.5px solid #1a2035; padding-bottom:.3em; margin:1.4em 0 .6em; }
+    .subtitle { text-align:center; font-size:.82em; color:#555; margin:.4em 0 1.2em; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:.4em 2em; margin-bottom:.8em; }
+    .field label { font-size:.75em; color:#888; display:block; }
+    .field span  { font-weight:600; }
+    .table { width:100%; border-collapse:collapse; margin-top:.5em; }
+    .table th { background:#f4f6f9; padding:.5em .7em; text-align:left; font-size:.78em; text-transform:uppercase; }
+    .table td { padding:.5em .7em; border-bottom:1px solid #eee; font-size:.88em; }
+    .table .total td { font-weight:700; background:#1a2035; color:#fff; }
+    .result-box { border:2px solid; border-radius:6px; padding:1em 1.5em; margin:1.2em 0; text-align:center; }
+    .result-box.complement { border-color:#dc3545; background:#fff5f5; }
+    .result-box.remboursement { border-color:#198754; background:#f0fff4; }
+    .result-box.solde { border-color:#6c757d; background:#f8f9fa; }
+    .result-box .montant { font-size:1.8em; font-weight:700; margin:.3em 0; }
+    .result-box.complement .montant { color:#dc3545; }
+    .result-box.remboursement .montant { color:#198754; }
+    .sig-box { border:1px solid #ddd; min-height:4em; border-radius:4px; margin-top:.8em; padding:.5em; }
+    .mention { font-size:.72em; color:#888; margin-top:2em; border-top:1px solid #eee; padding-top:.8em; line-height:1.5; }
+    .mentions-legales { font-size:.72em; color:#888; text-align:center; margin-top:1.4em; }
+    /* Seconde page : aucune ligne ni aucun cadre coupé en deux, un titre reste avec ce qu'il annonce. */
+    .table tr, .result-box, .signatures { break-inside:avoid; }
+    .table .total, .mentions-legales, .mention { break-before:avoid; }
+    h2 { break-after:avoid; }
+    @media print {
+      body { padding:1cm; }
+      .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+
+{% if avertissement_regularisation %}
+<div class="no-print" id="avertissement-regularisation" data-testid="avertissement-regularisation"
+     style="border:2px solid #b36b00;background:#fff4e0;padding:.8em 1em;margin:0 0 1em">{{ avertissement_regularisation }}</div>
+{% endif %}
+
+{% from '_quittance_blocs.html' import mentions_legales %}
+{% if remplacement %}
+<div style="border:2px solid #b00020;padding:1em;margin:1em 0" data-testid="{{ remplacement['repere'] }}">
+  <h2 style="margin-top:0">{{ remplacement['titre'] }}</h2>
+  <p>{{ remplacement['texte'] }}</p>
+  {% if remplacement['points'] %}<ul>{% for message in remplacement['points'] %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}
+  <p>{{ remplacement['invite'] }}<a href="{{ remplacement['lien'] }}">{{ remplacement['libelle_lien'] }}</a>.</p>
+</div>
+{% else %}
+
+
+{% if avertissement_remis %}
+<div class="no-print" data-testid="decompte-deja-remis"
+     style="border:2px solid #b36b00;background:#fff4e0;padding:.8em 1em;margin:0 0 1em">{{ avertissement_remis }}</div>
+{% endif %}
+{% if societe_incomplete %}
+<div class="no-print" data-testid="societe-incomplete"
+     style="border:2px solid #b36b00;background:#fff4e0;padding:.8em 1em;margin:0 0 1em">{{ societe_incomplete }}
+  <a href="/societes/{{ societe['id_societe'] }}/modifier">Ouvrir la fiche de la société</a></div>
+{% endif %}
+
+<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  <button onclick="window.print()" style="padding:.5em 1.5em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer / Enregistrer en PDF
+  </button>
+  <button onclick="window.close()" style="padding:.5em 1.5em;margin-left:1em;border:1px solid #ddd;border-radius:6px;cursor:pointer;">Fermer</button>
+</div>
+
+<h1>RÉGULARISATION DES CHARGES</h1>
+<div class="subtitle">Exercice {{ reg['annee'] }} — Décompte annuel des charges locatives</div>
+
+<h2>Parties</h2>
+<div class="grid2">
+  <div>
+    <div class="field"><label>Bailleur</label><span>{{ loc['nom_societe'] or '—' }}</span></div>
+    <div class="field" style="margin-top:.4em"><label>Représenté par</label><span>{{ loc['representant_legal'] or '—' }}</span></div>
+  </div>
+  <div>
+    <div class="field"><label>Locataire</label><span>{{ loc['identite_complete'] }}</span></div>
+    <div class="field" style="margin-top:.4em"><label>Logement</label><span>{{ loc['adresse_complete'] or '—' }}</span></div>
+  </div>
+</div>
+
+<h2>Décompte des charges — {{ reg['annee'] }}</h2>
+
+
+{% if periode_incomplete %}
+<p style="font-size:.82em;color:#555;margin:.5em 0">
+  <strong>Période couverte :</strong> {{ periode_couverte }}, soit {{ jours_occupation }} jour{{ 's' if jours_occupation > 1 else '' }} sur {{ jours_annee }}.
+</p>
+{% endif %}
+{% if phrase_depart %}
+<p style="font-size:.82em;color:#555;margin:.5em 0">{{ phrase_depart }}</p>
+{% endif %}
+{% for phrase in explications_reduction %}
+<p style="font-size:.82em;color:#555;margin:.5em 0">{{ phrase }}</p>
+{% endfor %}
+
+<table class="table">
+  <thead>
+    <tr>
+      <th>Poste de charges</th>
+      <th>Répartition</th>
+      <th style="text-align:right">Montant avant répartition</th>
+      <th style="text-align:right">Votre part</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% if tableau %}
+      {% for lg in tableau %}
+      <tr>
+        
+        <td>{% if lg['categorie_parente'] %}<small>{{ lg['categorie_parente'] }} — </small>{% endif %}{{ lg['nom'] }}</td>
+        <td>{{ lg['repartition'] }}</td>
+        <td style="text-align:right">{{ lg['avant']|montant_fr if lg['avant'] else '—' }}</td>
+        <td style="text-align:right">{{ lg['part']|montant_fr }}</td>
+      </tr>
+      {% endfor %}
+    {% else %}
+      
+      <tr>
+        <td colspan="4" style="text-align:center;color:#888;font-style:italic">
+          {% if reg.get('total_non_recuperable', 0) > 0 %}
+            Détail par poste non disponible ici — aucune charge de ce décompte
+            n'est récupérable sur le locataire (voir la mention ci-dessous)
+          {% elif montant_global %}
+            Détail par poste non disponible — charges saisies en montant global
+          {% else %}
+            Détail par poste non disponible
+          {% endif %}
+        </td>
+      </tr>
+    {% endif %}
+    <tr class="total">
+      <td colspan="3"><strong>Total charges réelles constatées</strong></td>
+      <td style="text-align:right"><strong>{{ reg['charges_reelles']|montant_fr }}</strong></td>
+    </tr>
+    <tr style="background:#f4f6f9">
+      <td colspan="3">Provisions appelées dans l'année</td>
+      <td style="text-align:right">{{ reg['charges_appelees']|montant_fr }}</td>
+    </tr>
+    <tr class="total">
+      <td colspan="3">Écart (Réelles − Provisions)</td>
+      <td style="text-align:right">
+        {% if reg['ecart'] > 0 %}+{% endif %}{{ reg['ecart']|montant_fr }}
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+{% if reg.get('total_non_recuperable', 0) > 0 %}
+<p style="font-size:.72em;color:#888;margin-top:.3em">
+  Le décompte du syndic comporte par ailleurs {{ reg['total_non_recuperable']|montant_fr }}
+  de charges non récupérables, non imputées au locataire.
+</p>
+{% endif %}
+{% if mention_famille %}
+<p style="font-size:.72em;color:#888;margin-top:.5em">
+  {% include '_mention_art23_decompte.html' %}
+</p>
+{% endif %}
+
+
+{% if reg['ecart'] > 0 %}
+  <div class="result-box complement">
+    <div style="font-size:.88em;color:#555">Les charges réelles dépassent les provisions appelées.</div>
+    <div class="montant">{{ reg['ecart']|montant_fr }}</div>
+    <div style="font-size:.88em;color:#dc3545"><strong>Complément à régler par le locataire</strong></div>
+  </div>
+{% elif reg['ecart'] < 0 %}
+  <div class="result-box remboursement">
+    <div style="font-size:.88em;color:#555">Les provisions appelées dépassent les charges réelles.</div>
+    <div class="montant">{{ (reg['ecart'] | abs)|montant_fr }}</div>
+    <div style="font-size:.88em;color:#198754"><strong>Remboursement dû par le bailleur</strong></div>
+  </div>
+{% else %}
+  <div class="result-box solde">
+    <div style="font-size:.88em;color:#555">Les provisions appelées sont égales aux charges réelles.</div>
+    <div class="montant">0,00 €</div>
+    <div style="font-size:.88em;color:#555">Aucun complément ni remboursement</div>
+  </div>
+{% endif %}
+
+<h2>Modalités de règlement</h2>
+<p style="font-size:.83em;line-height:1.6">
+  {% if reg['ecart'] > 0 %}
+    Le locataire est invité à régler le complément de
+    <strong>{{ reg['ecart']|montant_fr }}</strong>
+    par virement ou chèque à l'ordre de {{ loc['nom_societe'] or 'la société bailleresse' }}.
+    
+    {% if mention_famille not in ('vide', 'meuble') %}
+    {% elif date_exigible %}
+      Sous réserve de la communication effective du décompte à la date enregistrée,
+      ce règlement est exigible <strong>au plus tôt le {{ date_exigible }}</strong>,
+      après un mois calendaire.
+    {% else %}
+      La date de communication du décompte n'étant pas renseignée, aucune
+      échéance de paiement ne peut être indiquée. Le règlement ne devient
+      exigible qu'après sa communication et un mois calendaire.
+    {% endif %}
+  {% elif reg['ecart'] < 0 %}
+    Le bailleur procédera au remboursement de
+    <strong>{{ (reg['ecart'] | abs)|montant_fr }}</strong>
+    au locataire selon le décompte communiqué.
+  {% else %}
+    Aucune somme n'est due de part et d'autre au titre de la régularisation des charges {{ reg['annee'] }}.
+  {% endif %}
+</p>
+
+<h2>Signatures</h2>
+<div class="signatures" style="display:grid;grid-template-columns:1fr 1fr;gap:2em;margin-top:1em">
+  <div>
+    <p style="font-size:.8em;color:#888">Le Bailleur — {{ loc['nom_societe'] or '' }}</p>
+    <div class="sig-box"></div>
+  </div>
+  <div>
+    <p style="font-size:.8em;color:#888">Le Locataire — {{ loc['identite_complete'] }}</p>
+    <div class="sig-box"></div>
+  </div>
+</div>
+
+{% if societe %}{{ mentions_legales(societe) }}{% endif %}
+
+<div class="mention">
+  {% if mention_famille in ('vide', 'meuble') %}Document établi conformément à l'article 23 de la loi n°89-462 du 6 juillet 1989
+  et au décret n°87-713 du 26 août 1987 fixant la liste des charges récupérables.
+  {% endif %}Émis le {{ today }} — Gestion Locative.
+</div>
+
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,54 @@
+
+{% if not proposition %}
+<div class="small" style="color:var(--gl-text-muted)" data-testid="proposition-vide">
+  Choisissez un locataire et une année : le logiciel propose les charges réelles.
+</div>
+{% else %}
+<div class="small mb-1" style="color:var(--gl-text-muted)">Charges réelles proposées</div>
+{% if proposition.detail %}
+<table class="table table-sm mb-1" data-testid="proposition-charges">
+  <tbody>
+    {% for d in proposition.detail %}
+    <tr data-source="{{ d.source }}">
+      <td>{{ d.categorie }}</td>
+      <td class="text-end">{{ d.montant|montant_fr }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="fw-semibold">
+      <td>Total proposé</td>
+      <td class="text-end" data-total-centimes="{{ proposition.total }}">{{ proposition.total|montant_fr }}</td>
+    </tr>
+  </tbody>
+</table>
+{% elif proposition.incomplet %}
+<div class="small mb-1" data-testid="proposition-incomplete">Rien n'est chiffré tant que le point bloquant ci-dessous subsiste.</div>
+{% else %}
+<div class="small mb-1" data-testid="proposition-aucune">Aucune charge récupérable trouvée pour cette année.</div>
+{% endif %}
+{% for p in proposition.points %}
+<div class="small mb-1 ps-2" data-point="{{ p.code }}" data-niveau="{{ p.niveau }}"
+     {% if p.niveau == 'bloquant' %}role="alert" style="border-left:3px solid var(--gl-erreur)"
+     {% elif p.niveau == 'a_verifier' %}style="border-left:3px solid var(--gl-attention)"
+     {% else %}style="border-left:3px solid var(--gl-border);color:var(--gl-text-muted)"{% endif %}>
+  {{ p.message }}
+  
+  {% if p.id_depense and p.get('lien_modification', true) %}<a href="{{ url_for('depenses.depense_modifier', id_depense=p.id_depense) }}">Ouvrir la dépense</a>{% endif %}
+  {% for id_dep in (p.ids_modifiables if 'ids_modifiables' in p else p.get('ids_depenses', [])) %}<a href="{{ url_for('depenses.depense_modifier', id_depense=id_dep) }}">Ouvrir la dépense</a>{% if not loop.last %} · {% endif %}{% endfor %}
+</div>
+{% endfor %}
+
+{% if cle_teom_reprise %}
+<button type="button" class="btn btn-sm btn-outline-secondary mb-1" data-testid="reprendre-cle"
+        data-cle="{{ cle_teom_reprise.texte }}" onclick="reprendreCle(this.dataset.cle)">
+  Reprendre {{ cle_teom_reprise.libelle }} (régularisation {{ cle_teom_reprise.annee }})
+</button>
+{% endif %}
+<span hidden data-supplement-centimes="{{ proposition.supplement_hors_decompte }}" data-supplement-teom-centimes="{{ proposition.teom.montant if proposition.teom else 0 }}"></span>
+{% if proposition.detail %}
+<button type="button" class="btn btn-sm btn-outline-secondary mt-1" id="btn_reprendre_proposition"
+        data-total="{{ '%.2f'|format(proposition.total / 100) }}" onclick="reprendreProposition()"
+        {% if proposition.incomplet %}disabled title="Un point bloquant doit d'abord être levé."{% endif %}>
+  Reprendre ce total
+</button>
+{% endif %}
+{% endif %}

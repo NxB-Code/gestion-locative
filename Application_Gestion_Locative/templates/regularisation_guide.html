@@ -1,0 +1,497 @@
+{% extends 'base.html' %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Régularisation guidée{% endblock %}
+{% block page_title %}Régularisation annuelle des charges{% endblock %}
+{% block content %}
+
+
+<div id="phrases_annee">{% for phrase in phrases_annee|default([]) %}<div class="alert alert-info py-2" data-testid="phrase-annee">{{ phrase }}</div>{% endfor %}</div>
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <div class="d-flex align-items-center gap-2">
+    <label class="fw-semibold mb-0">Année :</label>
+    <select id="anneeSelect" class="form-select form-select-sm" style="width:auto"
+            onchange="naviguerDepuisFiche(location.pathname+'?annee='+encodeURIComponent(this.value))">
+      {% for a in annees %}
+        <option value="{{ a }}" {% if a|int == annee %}selected{% endif %}>{{ a }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <a href="{{ nav_url('regularisation_liste', annee=annee) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-list-ul me-1"></i>Vue classique
+  </a>
+</div>
+
+
+<div class="card mb-4">
+  <div class="card-body py-3">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+      <div>
+        <span class="fw-semibold">{{ preview|length }}</span>
+        <span class="text-muted small"> locataire(s) avec flux en {{ annee }}</span>
+      </div>
+      <div class="text-success">
+        <i class="bi bi-check-circle-fill me-1"></i>
+        <strong>{{ nb_saisies }}</strong> déjà régularisé(s)
+      </div>
+      <div class="text-warning">
+        <i class="bi bi-exclamation-circle-fill me-1"></i>
+        <strong>{{ nb_restantes }}</strong> en attente
+      </div>
+      {% if preview %}
+      <div class="ms-auto" style="min-width:200px">
+        <div class="progress" style="height:10px">
+          <div class="progress-bar bg-success"
+               style="width:{{ (nb_saisies / preview|length * 100)|round|int }}%"></div>
+        </div>
+        <div class="text-muted small text-end mt-1">
+          {{ (nb_saisies / preview|length * 100)|round|int }}% complété
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if alerte_sans_date %}
+<div class="alert alert-warning" role="alert">{{ alerte_sans_date }} <a href="{{ lien_sans_date }}">Les compléter</a></div>
+{% endif %}
+{% if preview %}
+
+<div class="alert alert-danger d-none" id="alerte_blocage_zero" role="alert">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  <span id="alerte_blocage_zero_texte"></span>
+</div>
+<form method="post" id="form-regularisation-guide" onsubmit="return validerAvantEnvoi(event);" data-carte-formulaire="regularisation_guide-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="annee" value="{{ annee }}">
+  <div class="mb-3">
+    <label for="date_reg" class="form-label">Date de régularisation</label>
+    <input type="date" class="form-control" id="date_reg" name="date_reg" value="{{ date_saisie or '' }}" style="max-width:14rem"
+           oninput="document.querySelectorAll('.charges-reelles').forEach(function (i) { toggleRemplacerVentilation(i.getAttribute('data-id')); })">
+    <div class="form-text">S'applique aux lignes qui passent à « Régularisé », et à celles qui le sont déjà sans date. Une ligne déjà datée garde sa date.</div>
+  </div>
+
+  <div class="card">
+    <div class="card-header d-flex align-items-center">
+      <i class="bi bi-sliders me-2"></i>
+      <strong>Saisie des charges réelles — {{ annee }}</strong>
+      <span class="ms-auto small text-muted">
+        Renseignez les charges réelles de l'année puis cliquez sur Enregistrer tout.
+      </span>
+    </div>
+    <div class="card-body p-0">
+      <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+        <thead class="table-light">
+          <tr>
+            <th>Locataire</th>
+            <th>Mois</th>
+            <th style="text-align:right">Charges appelées (€)</th>
+            <th style="text-align:right">Charges réelles (€) <span class="text-danger">*</span></th>
+            <th style="text-align:right">Écart (€)</th>
+            <th>Statut</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in preview %}
+          
+          {% set nb_ventile = r.get('nb_lignes_ventilation') or 0 %}
+          {% set total_ventile = r.get('total_ventile') or 0 %}
+          
+          {% set base = r.get('base') %}
+          {% set montant_garde = base and r['charges_reelles'] == base['charges_reelles'] %}
+          <input type="hidden" name="id_locataire" value="{{ r['id_locataire'] }}">
+          <input type="hidden" name="ca_{{ r['id_locataire'] }}" value="{{ r['charges_appelees'] }}">
+          <input type="hidden" name="id_reg_{{ r['id_locataire'] }}" value="{{ r['id_reg'] or '' }}">
+          <input type="hidden" name="vu_{{ r['id_locataire'] }}" value="{{ r['vu'] }}">
+          <tr class="{% if r['deja_saisie'] and r['statut'] == 'Régularisé' %}table-success{% elif r['deja_saisie'] %}table-warning{% endif %}">
+            <td>
+              <div class="fw-semibold">{{ r['identite'] }}</div>
+              <div class="text-muted" style="font-size:.78rem">{{ r['adresse'][:38] }}</div>
+            </td>
+            <td class="text-muted text-center">{{ r['nb_mois'] }}</td>
+            <td style="text-align:right">
+              <strong>{{ r['charges_appelees']|montant_fr }}</strong>
+              
+              {% set reprises = r['deja_saisie'] and r['charges_appelees_dossier'] != r['charges_appelees'] %}
+              {% if r['deja_saisie'] and (reprises or r['charges_appelees_loyers'] != r['charges_appelees']) %}
+              <div class="small text-muted text-start mt-1" data-info="provisions">
+                {% if reprises %}
+                Le dossier est enregistré avec {{ r['charges_appelees_dossier']|montant_fr }}. Les loyers donnent aujourd'hui {{ r['charges_appelees']|montant_fr }} : ce montant sera repris si vous modifiez cette ligne.
+                {% else %}
+                Les loyers donnent aujourd'hui {{ r['charges_appelees_loyers']|montant_fr }}. Le dossier garde {{ r['charges_appelees']|montant_fr }}.
+                {% endif %}
+                <a href="{{ url_for('locatif.regularisation_ajouter', locataire=r['id_locataire'], annee=annee) }}">Ouvrir la fiche</a>
+              </div>
+              {% endif %}
+              {% if r['loyer_incomplet'] %}<div class="small text-warning-emphasis text-start mt-1" data-info="loyer-incomplet">{{ r['loyer_incomplet'] }}</div>{% endif %}
+            </td>
+            <td style="text-align:right;min-width:130px">
+              <input type="number"
+                     name="cr_{{ r['id_locataire'] }}"
+                     id="cr_{{ r['id_locataire'] }}"
+                     class="form-control form-control-sm text-end charges-reelles"
+                     
+                     step="0.01"
+                     
+                     value="{{ r['charges_reelles_saisie_brute'] if r.get('charges_reelles_saisie_brute') is not none else ('%.2f'|format(r['charges_reelles'] / 100) if r['deja_saisie'] else '') }}"
+                     data-appele="{{ r['charges_appelees'] }}"
+                     data-id="{{ r['id_locataire'] }}"
+                     data-identite="{{ r['identite'] }}"
+                     
+                     data-nb-ventile="{{ nb_ventile }}"
+                     data-total-ventile="{{ total_ventile }}"
+                     data-total-ventile-compose="{{ r.get('total_ventile_compose') if r.get('total_ventile_compose') is not none else '' }}"
+                     
+                     data-base-reel="{{ base['charges_reelles'] if base else '' }}"
+                     data-base-statut="{{ base['statut'] if base else '' }}"
+                     data-base-notes="{{ base['notes'] if base else '' }}"
+                     data-base-date="{{ base['date_reg'] if base else '' }}"
+                     oninput="calcEcart('{{ r['id_locataire'] }}', {{ r['charges_appelees'] }}); toggleConfirmationZero('{{ r['id_locataire'] }}', {{ r['charges_appelees'] }}); toggleRemplacerVentilation('{{ r['id_locataire'] }}')"
+                     placeholder="0.00">
+              {% if r['charges_appelees'] > 0 %}
+              
+              
+              
+              {% set zero_a_confirmer = r['charges_appelees'] > 0
+                                        and r['charges_reelles'] == 0 %}
+              <div class="form-check mt-1 text-end{% if not (r.get('confirmer_zero_coche') or zero_a_confirmer) %} d-none{% endif %}" id="confirm_zero_wrap_{{ r['id_locataire'] }}">
+                <input class="form-check-input" type="checkbox" value="1"
+                       name="confirmer_zero_{{ r['id_locataire'] }}"
+                       id="confirmer_zero_{{ r['id_locataire'] }}"
+                       {% if r.get('confirmer_zero_coche') %}checked{% endif %}>
+                <label class="form-check-label text-danger" style="font-size:.72rem"
+                       for="confirmer_zero_{{ r['id_locataire'] }}">
+                  Je confirme 0 € de charges réelles pour ce locataire
+                </label>
+              </div>
+              {% endif %}
+              {% if nb_ventile > 0 %}
+              
+              <div class="mt-1 text-end">
+                <span class="badge bg-light text-dark border fw-normal" style="font-size:.68rem">
+                  
+                  <i class="bi bi-list-ul me-1"></i>Ventilée en {{ nb_ventile }} poste(s) —
+                  {% if total_ventile == 0 %}aucun récupérable{% else %}{{ total_ventile|montant_fr }} récupérable{% endif %}
+                </span>
+              </div>
+              
+              {% if base and r.get('total_ventile_compose') is not none and r['total_ventile_compose'] != base['charges_reelles'] %}
+              <div class="small text-muted text-start mt-1" data-info="total-propose">
+                Le total proposé est maintenant de {{ r['total_ventile_compose']|montant_fr }} (enregistré : {{ base['charges_reelles']|montant_fr }}).
+                <a href="{{ url_for('locatif.regularisation_ajouter', locataire=r['id_locataire'], annee=annee) }}">Ouvrir la fiche</a>
+              </div>
+              {% endif %}
+              <div class="form-check mt-1 text-end{% if (r['charges_reelles'] == total_ventile or r['charges_reelles'] == r.get('total_ventile_compose') or montant_garde) and not r.get('remplacer_ventilation_coche') %} d-none{% endif %}"
+                   id="remplacer_ventilation_wrap_{{ r['id_locataire'] }}">
+                <input class="form-check-input" type="checkbox" value="1"
+                       name="remplacer_ventilation_{{ r['id_locataire'] }}"
+                       id="remplacer_ventilation_{{ r['id_locataire'] }}"
+                       {% if r.get('remplacer_ventilation_coche') %}checked{% endif %}>
+                <label class="form-check-label text-danger" style="font-size:.72rem"
+                       for="remplacer_ventilation_{{ r['id_locataire'] }}">
+                  Remplacer la ventilation détaillée par ce montant global
+                  ({{ nb_ventile }} poste(s) seront effacés)
+                </label>
+              </div>
+              {% endif %}
+              {% if not r['deja_saisie'] %}
+                <div class="mt-1 text-end">
+                  {% set lignes_reelles = [] %}
+                  {% for d in r['charges_reelles_detail'] %}
+                    {% set _ = lignes_reelles.append(d.categorie ~ " : " ~ (d.montant|montant_fr)) %}
+                  {% endfor %}
+                  {{ calc.badge_calcule('charges-reelles-' ~ r['id_locataire'], libelle="Estimé auto",
+                                         lignes=lignes_reelles,
+                                         formule="Somme des dépenses récupérables du bien (décret 87-713), quote-part et prorata temporis appliqués. Montant à vérifier avant enregistrement.",
+                                         estimation=true) }}
+                </div>
+              {% endif %}
+              
+              {% if r.get('charges_reelles_points') %}
+                <div class="mt-1 text-end">
+                  {% for p in r.get('charges_reelles_points', []) if p.niveau != 'info' %}
+                  <div class="small text-start ps-2 mt-1" data-point="{{ p.code }}"
+                       style="border-left:3px solid {% if p.niveau == 'bloquant' %}var(--gl-erreur){% else %}var(--gl-attention){% endif %}">
+                    {{ p.message }}
+                    {% if p.code == 'teom_cle_manquante' %}<a href="{{ url_for('locatif.regularisation_ajouter', locataire=r['id_locataire'], annee=annee) }}">Saisir la part du local</a>{% endif %}
+                    {% if p.id_depense and p.get('lien_modification', true) %}<a href="{{ url_for('depenses.depense_modifier', id_depense=p.id_depense) }}">Ouvrir la dépense</a>{% endif %}
+                    {% for id_dep in (p.ids_modifiables if 'ids_modifiables' in p else p.get('ids_depenses', [])) %}<a href="{{ url_for('depenses.depense_modifier', id_depense=id_dep) }}">Ouvrir la dépense</a>{% endfor %}
+                  </div>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </td>
+            <td style="text-align:right;min-width:110px">
+              <span id="ecart_{{ r['id_locataire'] }}"
+                    class="fw-semibold {% if r['ecart'] is not none %}{% if r['ecart'] > 0 %}text-danger{% elif r['ecart'] < 0 %}text-success{% endif %}{% endif %}">
+                {% if r['ecart'] is not none %}
+                  {% if r['ecart'] > 0 %}+{% endif %}{{ r['ecart']|montant_fr }}
+                  {% if r['ecart'] > 0 %}
+                    <span class="d-block" style="font-size:.72rem;font-weight:400">Complément dû</span>
+                  {% elif r['ecart'] < 0 %}
+                    <span class="d-block" style="font-size:.72rem;font-weight:400">Remboursement</span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </span>
+            </td>
+            <td>
+              <select name="statut_{{ r['id_locataire'] }}" id="statut_{{ r['id_locataire'] }}" class="form-select form-select-sm" style="font-size:.78rem"
+                      onchange="toggleRemplacerVentilation('{{ r['id_locataire'] }}')">
+                
+                {% if r['deja_saisie'] and (r['statut'] or '') not in ['A régulariser','Régularisé'] %}
+                <option value="{{ r['statut'] or '' }}" selected>{{ r['statut'] or '(vide)' }} — valeur actuelle hors liste</option>
+                {% endif %}
+                <option value="A régulariser" {% if r['statut'] == 'A régulariser' %}selected{% endif %}>À régulariser</option>
+                <option value="Régularisé"    {% if r['statut'] == 'Régularisé'    %}selected{% endif %}>Régularisé</option>
+              </select>
+              {% if r.get('date_reg') %}<div class="small text-muted mt-1">Date : {{ r['date_reg']|date_quittance }}</div>{% endif %}
+              {% if base and base['statut'] == 'Régularisé' and not base['date_reg'] %}<div class="small text-muted mt-1">Sans date</div>{% endif %}
+            </td>
+            <td>
+              
+              <textarea name="notes_{{ r['id_locataire'] }}" id="notes_{{ r['id_locataire'] }}" rows="1"
+                        class="form-control form-control-sm"
+                        oninput="toggleRemplacerVentilation('{{ r['id_locataire'] }}')"
+                        placeholder="Optionnel">{{ r.get('notes') or '' }}</textarea>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="ux-form-actions card-footer d-flex justify-content-between align-items-center">
+      <span class="text-muted small">
+        <span class="text-danger">*</span> Les charges réelles sont obtenues de vos justificatifs de charges (syndic, EDF, eau, etc.)
+      </span>
+      <button type="submit" class="btn btn-success">
+        <i class="bi bi-save me-1"></i>Enregistrer tout ({{ preview|length }} locataires)
+      </button>
+    </div>
+  </div>
+</form>
+{% if non_proposes %}<p class="text-muted small" id="non-proposes">Pas proposés cette année : {{ non_proposes|join(', ') }}.</p>{% endif %}
+
+
+{% set saisies_avec_reg = preview | selectattr('deja_saisie') | list %}
+{% if saisies_avec_reg %}
+<div class="card mt-4">
+  <div class="card-header"><i class="bi bi-file-earmark-text me-2"></i>Notices de régularisation à envoyer</div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr><th>Locataire</th><th>Écart</th><th>Statut</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+      {% for r in saisies_avec_reg %}
+        <tr>
+          <td class="fw-semibold">{{ r['identite'] }}</td>
+          <td>
+            
+            {% set ecart = r['ecart_dossier'] %}
+            {% if ecart is not none %}
+              <span class="fw-semibold {% if ecart > 0 %}text-danger{% elif ecart < 0 %}text-success{% else %}text-muted{% endif %}">
+                {% if ecart > 0 %}+{% endif %}{{ ecart|montant_fr }}
+              </span>
+              {% if ecart > 0 %}
+                <span class="text-muted small ms-1">Complément locataire</span>
+              {% elif ecart < 0 %}
+                <span class="text-muted small ms-1">Remboursement bailleur</span>
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            <span class="badge {% if r['statut'] == 'Régularisé' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+              {{ r['statut'] }}
+            </span>
+          </td>
+          <td>
+            {% if r['id_reg'] %}
+              <a href="{{ nav_url('regularisation_notice', id_reg=r['id_reg']) }}"
+                 class="btn btn-sm btn-outline-primary" target="_blank">
+                <i class="bi bi-printer me-1"></i>Notice PDF
+              </a>
+              
+              <a href="{{ nav_url('locatif.regularisation_rapprochement', id_reg=r['id_reg']) }}"
+                 class="btn btn-sm btn-outline-secondary ms-1">
+                <i class="bi bi-link-45deg me-1"></i>Rapprochement
+              </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% elif non_proposes %}
+<p class="text-muted small" id="non-proposes">Pas proposés cette année : {{ non_proposes|join(', ') }}.</p>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+  Aucun flux financier trouvé pour {{ annee }}.<br>
+  <small>Des flux doivent exister pour l'année sélectionnée.</small>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function calcEcart(id, appele) {
+  const crInput = document.getElementById('cr_' + id);
+  const ecartEl = document.getElementById('ecart_' + id);
+  if (!crInput || !ecartEl) return;
+  const cr = parseFloat(crInput.value) || 0;
+  // Campagne « chiffres remis » 16/07 (constat reguls[0]) : cr est en euros,
+  // appele arrive en CENTIMES (champ caché) — l'écart affiché mélangeait
+  // les deux unités.
+  const ecart = (cr - appele / 100).toFixed(2);
+  let html = '';
+  if (crInput.value !== '') {
+    const cls = ecart > 0 ? 'text-danger' : ecart < 0 ? 'text-success' : 'text-muted';
+    const label = ecart > 0 ? '<span class="d-block" style="font-size:.72rem;font-weight:400">Complément dû</span>'
+                : ecart < 0 ? '<span class="d-block" style="font-size:.72rem;font-weight:400">Remboursement</span>' : '';
+    const sign = ecart > 0 ? '+' : '';
+    html = `<span class="${cls} fw-semibold">${sign}${ecart} €${label}</span>`;
+  } else {
+    html = '<span class="text-muted">—</span>';
+  }
+  ecartEl.outerHTML = `<span id="ecart_${id}">${html}</span>`;
+}
+
+// Une ligne laissée telle que la page la montrait (sans dossier : montant vide,
+// « A régulariser », sans notes) n'est ni écrite ni refusée par le serveur :
+// « 0 € » ne la concerne pas. La date en tête n'y change rien.
+function ligneIntacte(id) {
+  const crInput = document.getElementById('cr_' + id);
+  if (!crInput) return false;
+  const reel = crInput.getAttribute('data-base-reel') || '';
+  const saisi = (crInput.value === '' && reel === '') ? ''
+              : String(Math.round((parseFloat(crInput.value) || 0) * 100));
+  if (saisi !== reel) return false;
+  const statut = document.getElementById('statut_' + id);
+  const montre = reel === '' ? 'A régulariser' : crInput.getAttribute('data-base-statut');
+  if (statut && statut.value !== montre) return false;
+  const notes = document.getElementById('notes_' + id);
+  const fins = function (t) { return (t || '').replace(/\r\n/g, '\n'); };
+  return !notes || fins(notes.value) === fins(crInput.getAttribute('data-base-notes'));
+}
+
+// Mission R02 : affiche la case de confirmation explicite quand la ligne est
+// vide/0 alors que des charges ont été appelées (charges_appelees > 0) —
+// jamais d'enregistrement silencieux à 0 €. Le contrôle réel est côté serveur
+// (routes/locatif/regularisations.py::regularisation_guide) ; ce JS ne fait
+// qu'afficher/masquer l'information pour guider la saisie.
+function toggleConfirmationZero(id, appele) {
+  const crInput = document.getElementById('cr_' + id);
+  const wrap = document.getElementById('confirm_zero_wrap_' + id);
+  if (!crInput || !wrap) return;
+  const cr = parseFloat(crInput.value) || 0;
+  if (appele > 0 && cr === 0) {
+    wrap.classList.remove('d-none');
+  } else {
+    wrap.classList.add('d-none');
+    const checkbox = document.getElementById('confirmer_zero_' + id);
+    if (checkbox) checkbox.checked = false;
+  }
+}
+
+// ── Lot J2 : la ventilation poste par poste face au montant global ─────────
+// Une régularisation ventilée qui reçoit ici un AUTRE montant global rendrait
+// le décompte du locataire incohérent : un tableau à 1 200 € sous un total de
+// 5 000 €. La case de remplacement n'apparaît donc que quand le montant saisi
+// S'ÉCARTE du total ventilé — jamais sur la simple présence d'une ventilation,
+// sans quoi enregistrer l'année exigerait d'effacer toutes les ventilations.
+// Confort de saisie UNIQUEMENT : le refus réel, non contournable, est posé par
+// db/loyers.py::sauvegarder_regularisations_groupees.
+function toggleRemplacerVentilation(id) {
+  const crInput = document.getElementById('cr_' + id);
+  const wrap = document.getElementById('remplacer_ventilation_wrap_' + id);
+  if (!crInput || !wrap) return;
+  const nbVentile = parseInt(crInput.getAttribute('data-nb-ventile'), 10) || 0;
+  if (nbVentile === 0) return;
+  const totalVentile = parseFloat(crInput.getAttribute('data-total-ventile')) || 0;
+  // Le champ est en EUROS, `data-total-ventile` en CENTIMES : comparer en
+  // centimes, et ARRONDIR — 1234.56 * 100 vaut 123456.00000000001 en virgule
+  // flottante, et une comparaison stricte ferait apparaître la case sur une
+  // ligne parfaitement cohérente. Un champ vide vaut 0, ce qui s'écarte bien
+  // d'un total ventilé non nul : la case doit alors apparaître.
+  const crCentimes = Math.round((parseFloat(crInput.value) || 0) * 100);
+  // Lot RB-a1 ronde 3 : le total enregistré par le formulaire est la COMPOSITION (lignes + TEOM + autres dépenses) :
+  // elle est acceptée comme le total des lignes.
+  const compose = parseInt(crInput.getAttribute('data-total-ventile-compose'), 10);
+  // Le total ENREGISTRÉ reste accepté même si la composition a changé : la case reste cachée (vide : création).
+  const garde = parseInt(crInput.getAttribute('data-base-reel'), 10);
+  if (crCentimes !== totalVentile && crCentimes !== compose && crCentimes !== garde) {
+    wrap.classList.remove('d-none');
+  } else {
+    wrap.classList.add('d-none');
+    const checkbox = document.getElementById('remplacer_ventilation_' + id);
+    if (checkbox) checkbox.checked = false;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.charges-reelles').forEach(function (input) {
+    const id = input.getAttribute('data-id');
+    const appele = parseFloat(input.getAttribute('data-appele')) || 0;
+    if (id) toggleConfirmationZero(id, appele);
+    if (id) toggleRemplacerVentilation(id);
+  });
+});
+
+// ── Mission R10, spec 1 : blocage côté navigateur AVANT l'envoi du formulaire.
+// Une ligne dont les charges réelles sont vides/0 alors que des charges ont
+// été appelées (charges_appelees > 0) empêche la soumission tant que la case
+// « Confirmer 0 € » n'est pas cochée pour cette ligne précise. Le focus est
+// placé automatiquement sur la première ligne fautive. Ce contrôle est un
+// confort de saisie : le contrôle réel et non contournable reste côté serveur
+// (routes/locatif/regularisations.py::regularisation_guide, POST).
+function validerAvantEnvoi(evt) {
+  const lignesFautives = [];
+  document.querySelectorAll('.charges-reelles').forEach(function (input) {
+    const id = input.getAttribute('data-id');
+    const appele = parseFloat(input.getAttribute('data-appele')) || 0;
+    const identite = input.getAttribute('data-identite') || id;
+    const cr = parseFloat(input.value) || 0;
+    if (appele > 0 && cr === 0 && !ligneIntacte(id)) {
+      const checkbox = document.getElementById('confirmer_zero_' + id);
+      const confirmee = checkbox && checkbox.checked;
+      if (!confirmee) {
+        lignesFautives.push({ id: id, identite: identite, input: input });
+      }
+    }
+  });
+
+  const alerte = document.getElementById('alerte_blocage_zero');
+  const alerteTexte = document.getElementById('alerte_blocage_zero_texte');
+
+  if (lignesFautives.length > 0) {
+    if (evt && evt.preventDefault) evt.preventDefault();
+    const noms = lignesFautives.map(function (l) { return l.identite; }).join(', ');
+    if (alerteTexte) {
+      alerteTexte.textContent =
+        'Vérifiez la saisie avant d\'enregistrer : le(s) locataire(s) suivant(s) ont une ligne de ' +
+        'charges réelles à 0 € alors que des charges ont été appelées : ' + noms +
+        '. Corrigez le montant ou cochez la case « Confirmer 0 € » pour chaque ligne concernée.';
+    }
+    if (alerte) {
+      alerte.classList.remove('d-none');
+      alerte.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    // Focus automatique sur la première ligne problématique
+    lignesFautives[0].input.focus();
+    return false;
+  }
+
+  if (alerte) alerte.classList.add('d-none');
+  return true;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ titre }} {{ annee }}{% endblock %}
+{% block page_title %}{{ titre }}{% endblock %}
+{% block content %}
+
+<div class="card mb-3 ui-filter-card no-print">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-auto">
+        <label for="annee-avant-demarrage" class="form-label small mb-1">Exercice</label>
+        <select id="annee-avant-demarrage" name="annee" class="form-select form-select-sm"
+                onchange="this.form.submit()">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a|string == annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+          {% if annee not in annees|map('string')|list %}
+            <option value="{{ annee }}" selected>{{ annee }}</option>
+          {% endif %}
+        </select>
+      </div>
+      {% if id_societe %}
+        <input type="hidden" name="societe" value="{{ id_societe }}">
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="alert alert-warning d-flex align-items-start gap-2 force-print" role="alert" data-testid="fiscal-avant-demarrage">
+  <i class="bi bi-calendar-x fs-5 mt-1"></i>
+  <div>
+    <strong>{{ annee }}</strong> : {{ message }}
+    <div class="mt-2 no-print">
+      <a href="?annee={{ annee_plancher }}{% if id_societe %}&amp;societe={{ id_societe|urlencode }}{% endif %}"
+         class="btn btn-sm btn-primary text-white" data-testid="fiscal-avant-demarrage-lien">
+        <i class="bi bi-arrow-right-circle me-1"></i>Voir {{ annee_plancher }}
+      </a>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

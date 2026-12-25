@@ -1,0 +1,38 @@
+
+function eurosRapp(centimes) {
+  return (centimes / 100).toLocaleString('fr-FR', {style:'currency', currency:'EUR'});
+}
+/* Le texte du bouton d'une proposition : quand le virement peut être deux choses, le bailleur dit laquelle. */
+function libelleChoixRapp(choix, lesDeux) {
+  if (!lesDeux) return 'Rapprocher';
+  return choix === 'deja_saisi' ? "C'est ce paiement" : "C'est un autre paiement";
+}
+/* BANQUE-TRIM : aperçu d'une proposition (paiement déjà saisi, répartition, trop-perçu ou reste, alerte), bâti par le DOM :
+   aucune valeur n'est assemblée dans une chaîne HTML. Le même bloc sert aux suggestions et à la recherche manuelle. */
+function blocApercu(p) {
+  const bloc = document.createElement('div');
+  bloc.className = 'small mt-1';
+  function ligne(texte, classe) {
+    const element = document.createElement('div');
+    element.textContent = texte;
+    if (classe) element.className = classe;
+    bloc.appendChild(element);
+  }
+  (p.paiements_saisis || []).forEach(function (s) {
+    const d = s.date || '';
+    ligne('Déjà saisi : ' + eurosRapp(s.montant) + ' le ' + d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4)
+          + (s.mode ? ' (' + s.mode + ')' : ''), 'fw-semibold');
+  });
+  (p.repartition || []).forEach(function (r) { ligne(r.libelle + ' : ' + eurosRapp(r.montant)); });
+  if (p.mode !== 'sans_paiement') {
+    if (p.trop_percu > 0) ligne('Trop-perçu : ' + eurosRapp(p.trop_percu), 'fw-semibold');
+    if (p.reste_apres > 0) ligne('Il restera ' + eurosRapp(p.reste_apres) + ' à payer', 'fw-semibold');
+    else if (!(p.trop_percu > 0)) ligne('Tout est soldé', 'fw-semibold');
+  }
+  if (p.alerte) ligne(p.alerte, 'text-danger');
+  if (p.mois_attendu) ligne('Ce virement paie peut-être un autre loyer : ' + p.mois_attendu + '.', 'text-danger');
+  else if (p.note_avance) ligne('Ce paiement est noté plus de 10 jours avant le virement. Si le virement paie un autre mois, '
+                           + "créez d'abord ce mois.", 'text-danger');
+  if (p.mode === 'rattache') ligne('Déjà saisi : rien ne sera ajouté, la ligne sera seulement rattachée.', 'text-muted');
+  return bloc;
+} /* fin blocApercu */

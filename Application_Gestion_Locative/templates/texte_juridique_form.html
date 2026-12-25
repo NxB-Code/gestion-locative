@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Références juridiques communes à tout le logiciel'} %}
+{% block title %}{% if mode=='ajouter' %}Ajouter un texte{% else %}Modifier le texte{% endif %}{% endblock %}
+{% block page_title %}{% if mode=='ajouter' %}Ajouter un texte juridique{% else %}Modifier — {{ texte['titre'] }}{% endif %}{% endblock %}
+{% block content %}
+
+<div class="row justify-content-center">
+<div class="col-lg-9">
+<form data-nav-formulaire="texte-juridique" method="post" class="ux-formulaire form-with-sticky-actions">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="card mb-3">
+    <div class="card-header"><i class="bi bi-book me-1 text-primary"></i><strong>Identification</strong></div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Identifiant unique <span class="text-danger">*</span></label>
+          <input type="text" name="id_texte" class="form-control"
+                 value="{{ texte['id_texte'] if texte and texte['id_texte'] is not none else '' }}"
+                 {% if mode=='modifier' %}readonly{% endif %}
+                 placeholder="ex: LOI89-ART17-1-IRL" required>
+          <div class="form-text">Majuscules et tirets uniquement. Non modifiable après création.</div>
+        </div>
+        <div class="col-md-8">
+          <label class="form-label fw-semibold">Référence légale <span class="text-danger">*</span></label>
+          <input type="text" name="reference" class="form-control"
+                 value="{{ texte['reference'] if texte and texte['reference'] is not none else '' }}"
+                 placeholder="Art. 17-1, Loi n°89-462 du 6 juillet 1989" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Titre <span class="text-danger">*</span></label>
+          <input type="text" name="titre" class="form-control"
+                 value="{{ texte['titre'] if texte and texte['titre'] is not none else '' }}"
+                 placeholder="ex: Révision annuelle du loyer (IRL)" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Module concerné</label>
+          <select name="module_concerne" class="form-select">
+            {{ options_choix(choix['module_concerne']) }}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date d'entrée en vigueur</label>
+          <input type="date" name="date_entree_vigueur" class="form-control ui-date"
+                 value="{{ texte['date_entree_vigueur'] if texte and texte['date_entree_vigueur'] is not none else '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date d'abrogation / fin</label>
+          <input type="date" name="date_abrogation" class="form-control ui-date"
+                 value="{{ texte['date_abrogation'] if texte and texte['date_abrogation'] is not none else '' }}">
+          <div class="form-text">Laisser vide si le texte est encore en vigueur.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><i class="bi bi-file-text me-1 text-secondary"></i><strong>Contenu du texte</strong></div>
+    <div class="card-body">
+      <textarea name="contenu" class="form-control" rows="10"
+                placeholder="Coller ici le texte de l'article de loi, ou un résumé fidèle de ses dispositions…">{{ texte['contenu'] if texte and texte['contenu'] is not none else '' }}</textarea>
+      <div class="form-text">
+        Vous pouvez coller le texte intégral de l'article (source : Légifrance) ou un résumé précis.
+        Ce contenu sera affiché en consultation et servira de référence en cas de litige.
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header"><i class="bi bi-link-45deg me-1 text-info"></i><strong>Source et notes</strong></div>
+    <div class="card-body">
+      <div class="mb-3">
+        <label class="form-label fw-semibold">URL source (Légifrance, Service-Public, ANIL…)</label>
+        <input type="url" name="source_url" class="form-control"
+               value="{{ texte['source_url'] if texte and texte['source_url'] is not none else '' }}"
+               placeholder="https://www.legifrance.gouv.fr/…">
+        <div class="form-text">Lien vers le texte officiel pour vérification ultérieure.</div>
+      </div>
+      <div>
+        <label class="form-label fw-semibold">Notes internes</label>
+        <textarea name="notes" class="form-control" rows="3"
+                  placeholder="Contexte d'application, précisions pratiques, dates clés…">{{ texte['notes'] if texte and texte['notes'] is not none else '' }}</textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2 flex-wrap form-sticky-actions">
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check-lg me-1"></i>
+      {% if mode=='ajouter' %}Enregistrer{% else %}Mettre à jour{% endif %}
+    </button>
+    <a href="{{ nav_url('juridique.textes_juridiques_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+  </div>
+
+</form>
+</div>
+</div>
+
+{% endblock %}

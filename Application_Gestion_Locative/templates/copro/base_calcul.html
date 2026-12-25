@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import pastille, mglobal, formulaire, supprimer, piece, aide with context %}
+{% block title %}{{ copro.nom }} — Base de calcul{% endblock %}
+{% block page_title %}{{ copro.nom }}{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('copro.synthese') }}">Contrôle du syndic</a></li>
+<li class="breadcrumb-item active">{{ copro.nom }}</li>
+{% endblock %}
+{% block content %}
+{% include 'copro/_style.html' %}
+{% include 'copro/_documents.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <span class="text-muted">{{ copro.adresse }}</span>
+  {% if syndic %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('syndics.syndic_detail', id_syndic=syndic.id_syndic) }}">Syndic : {{ syndic.nom }}</a>{% endif %}
+  <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ url_for('copro.modifier_objet', entite='copropriete', ident=copro.id_copro) }}">Modifier la copropriété</a>
+  {{ supprimer('copropriete', copro.id_copro, 'Supprimer cette copropriété et tout ce qu’elle contient (lots, appels, paiements, relevés) ? Les documents, les dépenses et les relevés bancaires ne sont pas touchés.') }}
+</div>
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-tantiemes">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <strong>Lots, clés et tantièmes</strong>
+    <span class="text-muted small">Chaque case se saisit : 0 est autorisé, une case vide est refusée.</span>
+  </div>
+  <div class="card-body">
+    {% if lots and cles %}
+    <form method="post" action="{{ url_for('copro.tantiemes', id_copro=copro.id_copro) }}" data-testid="form-tantiemes">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle sy-grille mb-2">
+          <thead class="table-light"><tr><th>Lot</th>
+            {% for c in cles %}<th class="text-end">{{ c.libelle }}<br><span class="text-muted small">{{ 'spéciale' if c.type == 'speciale' else 'générale' }} · / {{ c.total_tantiemes }}</span>
+              <a href="{{ url_for('copro.modifier_objet', entite='cle', ident=c.id_cle) }}" class="small" title="Modifier la clé">modifier</a></th>{% endfor %}
+            <th></th></tr></thead>
+          <tbody>
+            {% for l in lots %}
+            <tr data-testid="ligne-lot-{{ l.id_lot }}">
+              <td><a href="{{ url_for('copro.controle', id_lot=l.id_lot) }}">{{ l.numero_lot }}</a> <span class="text-muted small">{{ l.designation }}</span>
+                {% if l.date_debut_propriete or l.date_fin_propriete %}<br><span class="text-muted small">propriétaire {% if l.date_debut_propriete %}depuis le {{ l.date_debut_propriete|copro_date }}{% endif %} {% if l.date_fin_propriete %}jusqu’au {{ l.date_fin_propriete|copro_date }}{% endif %}</span>{% endif %}</td>
+              {% for c in cles %}
+              {% set cle_champ = 't_' ~ l.id_lot ~ '_' ~ c.id_cle %}
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="{{ cle_champ }}" inputmode="numeric" aria-label="Tantièmes du lot {{ l.numero_lot }} sur {{ c.libelle }}"
+                   value="{{ valeurs.get(cle_champ, '') if form_erreur == 'tantiemes' else tantiemes.get((l.id_lot, c.id_cle), '') }}"></td>
+              {% endfor %}
+              <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary py-0" href="{{ url_for('copro.modifier_objet', entite='lot', ident=l.id_lot) }}">Modifier</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <button class="btn btn-primary btn-sm" type="submit">Enregistrer les tantièmes</button>
+    </form>
+    {% else %}
+    <p class="text-muted mb-2" data-testid="tantiemes-vide">Ajoutez au moins un lot et une clé de répartition pour saisir les tantièmes.</p>
+    {% endif %}
+
+    <div class="d-flex flex-wrap gap-3 mt-3">
+      <details {% if form_erreur == 'lot' %}open{% endif %}>
+        <summary class="btn btn-sm btn-outline-secondary">Nouveau lot</summary>
+        <div class="sy-formulaire">{{ formulaire('lot', url_for('copro.creer_objet', entite='lot'), valeurs if form_erreur == 'lot' else {}, options, {'id_copro': copro.id_copro}, 'Ajouter le lot', 'sy-nouveau-lot', False) }}</div>
+      </details>
+      <details {% if form_erreur == 'cle' %}open{% endif %}>
+        <summary class="btn btn-sm btn-outline-secondary">Nouvelle clé de répartition</summary>
+        <div class="sy-formulaire">{{ formulaire('cle', url_for('copro.creer_objet', entite='cle'), valeurs if form_erreur == 'cle' else {}, options, {'id_copro': copro.id_copro}, 'Ajouter la clé', 'sy-nouvelle-cle', False) }}</div>
+      </details>
+    </div>
+    {% if lots or cles %}
+    <p class="small text-muted mt-2 mb-0">Supprimer :
+      {% for l in lots %}lot {{ l.numero_lot }} {{ supprimer('lot', l.id_lot, 'Supprimer le lot ' ~ l.numero_lot ~ ' et ses appels, paiements et relevés ?') }} {% endfor %}
+      {% for c in cles %}clé « {{ c.libelle }} » {{ supprimer('cle', c.id_cle, 'Supprimer la clé ' ~ c.libelle ~ ' ?') }} {% endfor %}
+    </p>
+    {% endif %}
+    <div class="mt-3">{{ piece('copro', copro.id_copro, 'reglement', pieces.copro.get(copro.id_copro, [])) }}</div>
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-exercices">
+  <div class="card-header"><strong>Exercices et budget voté</strong></div>
+  <div class="card-body">
+    {% for e in exercices %}
+    <div class="sy-detail" data-testid="exercice-{{ e.id_exercice }}">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong>{{ e.date_debut|copro_date }} → {{ e.date_fin|copro_date }}</strong>
+        <span class="sy-pastille sy-pastille-{{ 'conforme' if e.statut_budget == 'vote' else 'verifier' }}">{{ 'Budget voté' if e.statut_budget == 'vote' else 'Budget non voté' }}</span>
+        {% if e.date_ag_budget %}<span class="small text-muted">AG du {{ e.date_ag_budget|copro_date }}</span>{% endif %}
+        {% if e.statut_budget == 'non_vote' %}<span class="small text-muted">décret du 17 mars 1967, art. 43 : {{ 'autorisé' if e.autorisation_art43 else 'autorisation non saisie' }}</span>{% endif %}
+        <span class="small text-muted">{{ e.nb_appels }} appels prévus · {{ e.nb_appels_saisis }} saisi(s)</span>
+        <span class="small text-muted">Fonds de travaux : {% if e.fonds_travaux_annuel_centimes is none %}non saisi{% elif e.fonds_travaux_annuel_centimes is not integer %}illisible{% else %}{{ e.fonds_travaux_annuel_centimes|montant_fr }}{% endif %}</span>
+        <span class="small text-muted">Comptes : {{ 'approuvés' if e.comptes_approuves == 1 else ('non approuvés' if e.comptes_approuves == 0 else 'inconnus') }}</span>
+        <a class="btn btn-sm btn-outline-secondary py-0 ms-auto" href="{{ url_for('copro.modifier_objet', entite='exercice', ident=e.id_exercice) }}">Modifier</a>
+        {{ supprimer('exercice', e.id_exercice, 'Supprimer cet exercice et son budget ?') }}
+      </div>
+      {% if cles %}
+      <form method="post" action="{{ url_for('copro.budget_exercice', id_exercice=e.id_exercice) }}" class="mt-2" data-testid="form-budget-{{ e.id_exercice }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="table-responsive"><table class="table table-sm align-middle sy-grille mb-2">
+          <thead class="table-light"><tr><th>Clé</th><th class="text-end">Budget voté (€)</th><th class="text-end">Charges réelles approuvées (€)</th><th class="text-end">Produits (€)</th></tr></thead>
+          <tbody>
+          {% for c in cles %}
+            {% set b = e.budget.get(c.id_cle) %}
+            {% set mode_err = form_erreur == 'budget_' ~ e.id_exercice %}
+            <tr><td>{{ c.libelle }}</td>
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="vote_{{ c.id_cle }}" inputmode="decimal" aria-label="Budget voté, {{ c.libelle }}" value="{{ valeurs.get('vote_' ~ c.id_cle, '') if mode_err else (b.saisie.vote if b and b.saisie else ((b.montant_vote_centimes // 100 ~ ',' ~ '%02d'|format(b.montant_vote_centimes % 100)) if b else '')) }}"></td>
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="reel_{{ c.id_cle }}" inputmode="decimal" aria-label="Charges réelles, {{ c.libelle }}" value="{{ valeurs.get('reel_' ~ c.id_cle, '') if mode_err else (b.saisie.reel if b and b.saisie else ((b.charges_reelles_centimes // 100 ~ ',' ~ '%02d'|format(b.charges_reelles_centimes % 100)) if b and b.charges_reelles_centimes is not none else '')) }}"></td>
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="produits_{{ c.id_cle }}" inputmode="decimal" aria-label="Produits, {{ c.libelle }}" value="{{ valeurs.get('produits_' ~ c.id_cle, '') if mode_err else (b.saisie.produits if b and b.saisie else ((b.produits_centimes // 100 ~ ',' ~ '%02d'|format(b.produits_centimes % 100)) if b and b.produits_centimes else '')) }}"></td></tr>
+          {% endfor %}
+          </tbody></table></div>
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Enregistrer le budget</button>
+      </form>
+      {% else %}<p class="text-muted small mb-0 mt-2">Ajoutez d’abord une clé de répartition pour saisir le budget.</p>{% endif %}
+      <div class="mt-2 d-flex flex-column gap-1">
+        {% for role in e.roles %}{{ piece('exercice', e.id_exercice, role, pieces.exercice.get(e.id_exercice, [])) }}{% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <p class="text-muted" data-testid="exercices-vide">Aucun exercice saisi.</p>
+    {% endfor %}
+    <details {% if form_erreur == 'exercice' %}open{% endif %}>
+      <summary class="btn btn-sm btn-primary" data-testid="action-principale">Nouvel exercice</summary>
+      <div class="sy-formulaire">{{ formulaire('exercice', url_for('copro.creer_objet', entite='exercice'), valeurs if form_erreur == 'exercice' else {}, options, {'id_copro': copro.id_copro}, 'Ajouter l’exercice', 'sy-nouvel-exercice', False) }}</div>
+    </details>
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-travaux">
+  <div class="card-header"><strong>Travaux votés et échéancier</strong></div>
+  <div class="card-body">
+    {% for t in travaux %}
+    <div class="sy-detail" data-testid="travaux-{{ t.id_travaux }}">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong>{{ t.objet }}</strong>
+        <span class="small text-muted">AG du {{ t.date_ag|copro_date }}{% if t.numero_resolution %} · résolution {{ t.numero_resolution }}{% endif %}</span>
+        <span class="sy-montant">{% if t.montant_vote_centimes is integer %}{{ t.montant_vote_centimes|montant_fr }}{% else %}illisible{% endif %}</span>
+        <span class="sy-pastille sy-pastille-{{ 'conforme' if t.complet else 'verifier' }}" title="Somme des fractions de l’échéancier">échéancier {{ t.fractions }}</span>
+        <a class="btn btn-sm btn-outline-secondary py-0 ms-auto" href="{{ url_for('copro.modifier_objet', entite='travaux', ident=t.id_travaux) }}">Modifier</a>
+        {{ supprimer('travaux', t.id_travaux, 'Supprimer ces travaux et leur échéancier ?') }}
+      </div>
+      <table class="table table-sm mb-2 mt-2"><thead class="table-light"><tr><th>Échéance</th><th>Exigible le</th><th>Fraction</th><th></th></tr></thead><tbody>
+        {% for ech in t.echeances %}<tr><td>{{ ech.rang }}</td><td>{{ ech.date_exigibilite|copro_date }}</td><td>{{ ech.fraction_num }}/{{ ech.fraction_den }}</td>
+          <td><form method="post" action="{{ url_for('copro.echeance_supprimer', id_travaux=t.id_travaux, rang=ech.rang) }}" class="d-inline" onsubmit='return confirm("Supprimer cette échéance ?")'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger py-0 px-1" type="submit" title="Supprimer" aria-label="Supprimer"><i class="bi bi-trash" aria-hidden="true"></i></button></form></td></tr>
+        {% else %}<tr><td colspan="4" class="text-muted">Aucune échéance saisie.</td></tr>{% endfor %}
+      </tbody></table>
+      <form method="post" action="{{ url_for('copro.echeance', id_travaux=t.id_travaux) }}" class="row g-2 align-items-end" data-testid="form-echeance-{{ t.id_travaux }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set err = form_erreur == 'echeance_' ~ t.id_travaux %}
+        <div class="col-auto"><label class="form-label small mb-1" for="ech-rang-{{ t.id_travaux }}">Rang</label><input class="form-control form-control-sm" id="ech-rang-{{ t.id_travaux }}" name="rang" inputmode="numeric" style="width:5rem" value="{{ valeurs.get('rang', '') if err else (t.echeances|length + 1) }}"></div>
+        <div class="col-auto"><label class="form-label small mb-1" for="ech-date-{{ t.id_travaux }}">Exigible le</label><input class="form-control form-control-sm" type="date" id="ech-date-{{ t.id_travaux }}" name="date_exigibilite" value="{{ valeurs.get('date_exigibilite', '') if err else '' }}"></div>
+        <div class="col-auto"><label class="form-label small mb-1" for="ech-frac-{{ t.id_travaux }}">Fraction (ex. 1/3)</label><input class="form-control form-control-sm" id="ech-frac-{{ t.id_travaux }}" name="fraction" style="width:7rem" value="{{ valeurs.get('fraction', '') if err else '' }}"></div>
+        <div class="col-auto"><button class="btn btn-sm btn-outline-secondary" type="submit">Ajouter l’échéance</button></div>
+      </form>
+      <div class="mt-2">{{ piece('travaux', t.id_travaux, 'pv_travaux', pieces.travaux.get(t.id_travaux, [])) }}</div>
+    </div>
+    {% else %}
+    <p class="text-muted" data-testid="travaux-vide">Aucun travaux voté saisi.</p>
+    {% endfor %}
+    <details {% if form_erreur == 'travaux' %}open{% endif %}>
+      <summary class="btn btn-sm btn-primary" data-testid="action-principale">Nouveaux travaux votés</summary>
+      <div class="sy-formulaire">{{ formulaire('travaux', url_for('copro.creer_objet', entite='travaux'), valeurs if form_erreur == 'travaux' else {}, options, {'id_copro': copro.id_copro}, 'Ajouter les travaux', 'sy-nouveaux-travaux', False) }}</div>
+    </details>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,156 @@
+{% extends 'base.html' %}
+{% from '_macros_choix.html' import options_choix with context %}
+{% block title %}{{ action }} un sinistre{% endblock %}
+{% block page_title %}{{ action }} un sinistre{% endblock %}
+{% block content %}
+{% if carte_interne and action == 'Modifier' %}
+{% set fiche_objet = sinistre %}
+{% set fiche_famille = 'sinistres' %}
+{% include '_vc06b_fiche_resume.html' %}
+{% endif %}
+{% if carte_interne %}<details class="fiche-section" id="sinistres-edition" {% if fiche_mode == 'edition' %}open{% endif %}><summary>Déclaration, indemnisation, dates et notes — {{ 'Modifier' if action == 'Modifier' else 'Créer' }}</summary>{% endif %}
+
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="alert alert-info d-flex align-items-start gap-2" role="alert">
+      <i class="bi bi-file-earmark-check mt-1"></i>
+      <div>
+        Conservez ici le suivi assureur. Classez declarations, constats, photos et courriers dans
+        <a href="{{ nav_url('documents_liste', type='assurance') }}" class="alert-link">Documents</a>
+        pour garder les preuves rattachees au bien.
+      </div>
+    </div>
+    <div class="card">
+{% if not (carte_interne and fiche_contexte) %}      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-shield-exclamation me-2"></i>
+        <strong>{{ action }} un sinistre</strong>
+        {% if sinistre %}
+          <span class="ms-auto small text-muted">{{ sinistre['id_sinistre'] }}</span>
+        {% endif %}
+      </div>
+{% endif %}
+      <div class="card-body">
+        <form method="post" action="{{ fiche_action }}" data-nav-formulaire="{{ fiche_cle }}" data-carte-formulaire="{{ fiche_cle }}" data-carte-etat-saisie="{{ fiche_etat }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Bien concerné <span class="text-danger">*</span></label>
+            <select name="id_bien" class="form-select" required>
+              {{ options_choix(choix['id_bien']) }}
+            </select>
+          </div>
+
+          <div class="row g-3 mb-3">
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Date du sinistre <span class="text-danger">*</span></label>
+              <input type="date" name="date_sinistre" class="form-control" required
+                     value="{{ (sinistre['date_sinistre'] if sinistre['date_sinistre'] is not none else '') if sinistre else today_iso }}">
+            </div>
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Nature du sinistre</label>
+              <select name="nature" class="form-select">
+                {{ options_choix(choix['nature']) }}
+              </select>
+            </div>
+          </div>
+
+          
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Description</label>
+            <textarea name="description" class="form-control" rows="3"
+                      placeholder="Décrivez le sinistre en détail…">{{ sinistre['description'] if sinistre and sinistre['description'] is not none else '' }}</textarea>
+          </div>
+
+          <div class="row g-3 mb-3">
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Assureur</label>
+              <input type="text" name="assureur" class="form-control"
+                     placeholder="Nom de la compagnie d'assurance"
+                     value="{{ sinistre['assureur'] if sinistre and sinistre['assureur'] is not none else '' }}">
+            </div>
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">N° de déclaration</label>
+              <input type="text" name="num_declaration" class="form-control"
+                     placeholder="Référence dossier assureur"
+                     value="{{ sinistre['num_declaration'] if sinistre and sinistre['num_declaration'] is not none else '' }}">
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Montant estimé (€)</label>
+              <input type="number" name="montant_estime" class="form-control" step="0.01" min="0"
+                     placeholder="0.00"
+                     value="{{ request.form.get('montant_estime', '') if request.method == 'POST' else ('%.2f'|format(sinistre['montant_estime']|cents_to_euros) if sinistre and sinistre['montant_estime'] else '') }}">
+            </div>
+            
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Montant indemnisé (€)</label>
+              <input type="number" name="montant_indemnise" class="form-control" step="0.01" min="0"
+                     placeholder="0.00"
+                     value="{{ request.form.get('montant_indemnise', '') if request.method == 'POST' else ('%.2f'|format(sinistre['montant_indemnise']|cents_to_euros) if sinistre and sinistre['montant_indemnise'] else '') }}">
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Date déclaration</label>
+              <input type="date" name="date_declaration" class="form-control"
+                     value="{{ (sinistre['date_declaration'] if sinistre['date_declaration'] is not none else '') if sinistre else today_iso }}">
+            </div>
+            
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Statut</label>
+              <select name="statut" class="form-select">
+                {{ options_choix(choix['statut']) }}
+              </select>
+            </div>
+            
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Date clôture</label>
+              <input type="date" name="date_cloture" class="form-control"
+                     value="{{ sinistre['date_cloture'] if sinistre and sinistre['date_cloture'] is not none else '' }}">
+            </div>
+          </div>
+
+          
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Notes</label>
+            <textarea name="notes" class="form-control" rows="2"
+                      placeholder="Informations complémentaires…">{{ sinistre['notes'] if sinistre and sinistre['notes'] is not none else '' }}</textarea>
+          </div>
+
+          <div class="ux-form-actions d-flex gap-2">
+            <button type="submit" class="btn btn-success">
+              <i class="bi bi-check-lg me-1"></i>{{ action }}
+            </button>
+            <a href="{{ fiche_retour }}" class="btn btn-outline-secondary">
+              <i class="bi bi-x me-1"></i>Annuler
+            </a>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if carte_interne %}</details>{% endif %}
+{% if carte_interne and sinistre %}<details class="fiche-section" id="sinistres-documents"><summary>Documents, pièces et photos</summary>{% endif %}
+{% if sinistre %}
+{% with widget_type_entite='assurance', widget_id_entite=sinistre['id_bien'],
+        widget_docs=get_documents('assurance', sinistre['id_bien']) %}
+{% include '_documents_widget.html' %}
+{% endwith %}
+{% endif %}
+{% if carte_interne and sinistre %}</details>{% endif %}
+{% endblock %}

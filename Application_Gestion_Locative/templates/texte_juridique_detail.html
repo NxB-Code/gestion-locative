@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% set nav_scope = {'niveau': 'global', 'libelle': 'Référence juridique commune à tout le logiciel'} %}
+{% block title %}{{ texte.reference }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item">
+      <a href="{{ nav_url('juridique.textes_juridiques_liste') }}">Textes juridiques</a>
+    </li>
+    <li class="breadcrumb-item active">{{ texte.reference }}</li>
+  </ol>
+</nav>
+
+<div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+  <div>
+    <h2 class="mb-1">{{ texte.reference }}</h2>
+    <p class="text-muted mb-0">{{ texte.titre }}</p>
+  </div>
+  <div class="row-actions justify-content-start">
+    {% if url_legifrance %}
+      <a href="{{ url_legifrance }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-box-arrow-up-right me-1"></i>Legifrance
+      </a>
+    {% endif %}
+    {% if texte.source_url %}
+      <a href="{{ texte.source_url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-link-45deg me-1"></i>Source
+      </a>
+    {% endif %}
+    <a href="{{ nav_url('juridique.texte_juridique_modifier', id_texte=texte.id_texte) }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-pencil me-1"></i>Modifier
+    </a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong><i class="bi bi-journal-text me-1"></i>Resume local</strong>
+        <span class="badge {% if texte.statut == 'En vigueur' %}ui-status-green{% else %}ui-status-gray{% endif %}">
+          {{ texte.statut or 'Inconnu' }}
+        </span>
+      </div>
+      <div class="card-body">
+        {% if texte.contenu %}
+          <div style="white-space: pre-wrap; line-height: 1.7;">{{ texte.contenu }}</div>
+        {% else %}
+          <p class="text-muted mb-0">Aucun resume local saisi pour ce texte.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if texte.notes %}
+    <div class="card mt-3">
+      <div class="card-header"><strong><i class="bi bi-sticky me-1"></i>Notes</strong></div>
+      <div class="card-body">
+        <div style="white-space: pre-wrap;">{{ texte.notes }}</div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if article %}
+    <div class="card mt-3 border-secondary">
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong><i class="bi bi-cloud me-1"></i>Lecture API PISTE (legacy)</strong>
+        <span class="badge {% if article.etat == 'VIGUEUR' %}ui-status-green{% elif article.etat == 'ABROGE' %}ui-status-red{% else %}ui-status-gray{% endif %}">
+          {{ article.etat or 'Inconnu' }}
+        </span>
+      </div>
+      <div class="card-body">
+        {% if article.texte %}
+          <div style="white-space: pre-wrap; line-height: 1.7;">{{ article.texte }}</div>
+        {% else %}
+          <p class="text-muted mb-0">Contenu non disponible pour cet article.</p>
+        {% endif %}
+      </div>
+      <div class="card-footer text-muted small">
+        ID : <code>{{ article.id }}</code>
+        {% if article.texte_id %} · Texte parent : <code>{{ article.texte_id }}</code>{% endif %}
+        {% if article.date_debut %} · En vigueur depuis : <span class="ui-date">{{ article.date_debut }}</span>{% endif %}
+        {% if article.date_fin %} · Jusqu'au : <span class="ui-date">{{ article.date_fin }}</span>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header"><strong><i class="bi bi-info-circle me-1"></i>Informations</strong></div>
+      <div class="card-body">
+        <p class="mb-2">
+          <strong>Module :</strong><br>
+          <span class="badge ui-status-gray">{{ texte.module_concerne }}</span>
+        </p>
+        <p class="mb-2">
+          <strong>Consequence metier :</strong><br>
+          <span class="text-muted small">{{ consequence_module }}</span>
+        </p>
+        <p class="mb-2">
+          <strong>Entree en vigueur :</strong><br>
+          <span class="ui-date">{{ texte.date_entree_vigueur or 'Non renseignee' }}</span>
+        </p>
+        <p class="mb-2">
+          <strong>Abrogation :</strong><br>
+          <span class="ui-date">{{ texte.date_abrogation or 'Aucune' }}</span>
+        </p>
+        <p class="mb-2">
+          <strong>Derniere verification :</strong><br>
+          <span class="ui-date">{{ texte.date_derniere_verification or 'Jamais' }}</span>
+        </p>
+        {% if texte.alerte_modification %}
+        <div class="alert alert-warning py-2 small">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>
+          Une alerte reste a traiter sur ce texte.
+        </div>
+        {% endif %}
+        {% if texte.legifrance_id %}
+        <p class="mb-3">
+          <strong>Identifiant Legifrance :</strong><br>
+          <code>{{ texte.legifrance_id }}</code>
+        </p>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('texte_juridique_marquer_verifie_mensuel', id_texte=texte.id_texte) }}"
+              class="ux-formulaire mb-2"
+              onsubmit='if (!confirm({{ ("Marquer ce texte comme verifie ce mois-ci ?\n\nCe qui va etre modifie : la date de verification de " ~ texte.reference ~ " sera mise a jour et l'alerte eventuelle sera retiree.\nConsequence metier : ce texte sortira du signal de verification mensuelle jusqu'au prochain rappel.\n\nConfirmez apres consultation du texte source.")|tojson }})) { return false; } this.querySelector("[name=confirmation_metier]").value = "1"; return true;'>
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="confirmation_metier" value="">
+          <button class="btn btn-primary btn-sm w-100">
+            <i class="bi bi-check2-circle me-1"></i>Marquer verifie ce mois-ci
+          </button>
+        </form>
+
+        {% if texte.alerte_modification %}
+        <form method="post" action="{{ url_for('texte_juridique_marquer_traite', id_texte=texte.id_texte) }}"
+              class="ux-formulaire mb-2"
+              onsubmit='if (!confirm({{ ("Marquer cette alerte comme traitee ?\n\nCe qui va etre modifie : l'alerte de modification de " ~ texte.reference ~ " sera acquittee.\nConsequence metier : le signal a verifier disparaitra et le texte sera considere verifie ce mois-ci.\n\nConfirmez apres avoir pris en compte l'alerte.")|tojson }})) { return false; } this.querySelector("[name=confirmation_metier]").value = "1"; return true;'>
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="confirmation_metier" value="">
+          <button class="btn btn-warning btn-sm w-100">
+            <i class="bi bi-check2 me-1"></i>Acquitter l'alerte
+          </button>
+        </form>
+        {% endif %}
+
+        {% if texte.legifrance_id and api_configuree %}
+        <a href="{{ url_for('texte_juridique_consulter_api', id_texte=texte.id_texte) }}" class="btn btn-outline-secondary btn-sm w-100 mb-2">
+          <i class="bi bi-cloud me-1"></i>Consulter via API PISTE (legacy)
+        </a>
+        {% endif %}
+
+        <a href="{{ nav_url('juridique.textes_juridiques_liste') }}" class="btn btn-outline-secondary btn-sm w-100">
+          <i class="bi bi-arrow-left me-1"></i>Retour a la liste
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

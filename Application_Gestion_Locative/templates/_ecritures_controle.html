@@ -1,0 +1,153 @@
+
+{% macro eur_e1(centimes) -%}
+  {{ '{:,.2f}'.format((centimes|int) / 100).replace(',', ' ').replace('.', ',') }} €
+{%- endmacro %}
+{% macro url_piece_e1(p) -%}
+  {%- if p.famille == 'flux' -%}{{ url_for('flux.telecharger_document_flux', id_document=p.id_document) }}
+  {%- elif p.famille == 'piece' -%}{{ url_for('depenses.piece_operation_lire', id_document=p.id_document) }}
+  {%- else -%}{{ url_for('documents.documents_telecharger', id_document=p.id_document) }}{%- endif -%}
+{%- endmacro %}
+
+<div class="card mb-3" data-testid="ecritures-controle">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <strong><i class="bi bi-journal-text me-1"></i>Écritures</strong>
+    {% if not ecritures.erreur %}<span class="badge bg-secondary">{{ ecritures.lignes|length }}{% if ecritures.lignes|length != ecritures.nb_total %} / {{ ecritures.nb_total }}{% endif %}</span>{% endif %}
+    <span class="text-muted small">pièces liées en un clic · analytique automatique</span>
+  </div>
+  <div class="card-body p-2">
+  {% if ecritures.erreur %}
+    <div class="alert alert-warning mb-0" data-testid="ecritures-erreur"><i class="bi bi-exclamation-triangle me-1"></i>{{ ecritures.erreur }}</div>
+  {% else %}
+    {% if ecritures.note_periode %}
+      <div class="alert alert-info py-2 small" data-testid="ecritures-note-periode">{{ ecritures.note_periode }}</div>
+    {% endif %}
+
+    
+    <form method="get" action="{{ request.path }}" class="row g-2 align-items-end mb-2" data-testid="ecritures-filtres">
+      {% for nom, valeur in ecritures.champs_caches %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+      <div class="col-md-4">
+        <label class="form-label small mb-1">Bien</label>
+        <select name="an_bien" class="form-select form-select-sm">
+          <option value="">Tous les biens</option>
+          {% for cle, libelle in ecritures.choix_biens %}<option value="{{ cle }}" {% if cle == ecritures.filtre_bien %}selected{% endif %}>{{ libelle }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1">Nature</label>
+        <select name="an_nature" class="form-select form-select-sm">
+          <option value="">Toutes les natures</option>
+          {% for nature in ecritures.choix_natures %}<option value="{{ nature }}" {% if nature == ecritures.filtre_nature %}selected{% endif %}>{{ nature }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+        {% if ecritures.filtre_bien or ecritures.filtre_nature %}<a class="btn btn-outline-secondary btn-sm" href="{{ ecritures.base_lien }}">Tout afficher</a>{% endif %}
+      </div>
+    </form>
+
+    {% set t = ecritures.totaux %}
+    <div class="d-flex flex-wrap gap-4 mb-2" data-testid="ecritures-total">
+      <div><span class="small text-muted">Entrées</span> <span class="gl-montant-global fw-bold text-success">{{ eur_e1(t.total.entrees) }}</span></div>
+      <div><span class="small text-muted">Sorties</span> <span class="gl-montant-global fw-bold text-danger">{{ eur_e1(t.total.sorties) }}</span></div>
+      <div><span class="small text-muted">Solde</span> <span class="gl-montant-global fw-bold">{{ eur_e1(t.total.net) }}</span></div>
+    </div>
+
+    
+    {% if ecritures.lignes %}
+    <div class="row g-2 mb-3" data-testid="ecritures-axes">
+      {% for axe, titre, param in (('bien', 'Par bien', 'an_bien'), ('nature', 'Par nature', 'an_nature')) %}
+      <div class="col-lg-6">
+        <table class="table table-sm align-middle mb-0" data-axe="{{ axe }}">
+          <thead class="table-light"><tr><th>{{ titre }}</th><th class="text-end">Entrées</th><th class="text-end">Sorties</th><th class="text-end">Net</th></tr></thead>
+          <tbody>
+            {% for s in t[axe] %}
+            <tr data-axe-cle="{{ s.cle }}">
+              <td><a class="text-decoration-none" href="{{ ecritures.base_lien }}&{{ param }}={{ s.cle|urlencode }}">{{ s.libelle }}</a> <span class="text-muted small">({{ s.nb }})</span></td>
+              <td class="text-end" data-champ="entrees">{{ eur_e1(s.entrees) }}</td>
+              <td class="text-end" data-champ="sorties">{{ eur_e1(s.sorties) }}</td>
+              <td class="text-end fw-bold {% if s.net < 0 %}text-danger{% endif %}" data-champ="net">{{ eur_e1(s.net) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    
+    {% if ecritures.lignes %}
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm align-middle mb-0" data-testid="ecritures-lignes">
+        <thead class="table-light">
+          <tr><th>Date</th><th>Libellé</th><th>Analytique</th><th class="text-end">Montant</th><th>Pièces</th></tr>
+        </thead>
+        <tbody>
+          {% for l in ecritures.lignes %}
+          <tr data-testid="ecriture-ligne" data-cle="{{ l.cle }}" data-sens="{{ l.sens }}">
+            <td class="small text-nowrap">{{ l.date_fr or '—' }}</td>
+            <td class="small">{{ l.libelle or '—' }}</td>
+            <td class="small" data-testid="ecriture-analytique">
+              <span class="text-muted">{{ l.entite }} ›</span>
+              {% if l.id_bien %}<a href="{{ url_for('biens_modifier', id_bien=l.id_bien) }}">{{ l.bien }}</a>{% else %}{{ l.bien }}{% endif %}
+              <span class="text-muted">›</span> {{ l.nature }}
+              {% if l.ligne_fiscale %}<div class="text-muted" style="font-size:.75rem">{{ l.ligne_fiscale }}</div>{% endif %}
+            </td>
+            <td class="text-end text-nowrap {% if l.sens == 'entrant' %}text-success{% elif l.sens == 'sortant' %}text-danger{% else %}text-muted{% endif %}">
+              {% if l.sens == 'information' and not l.montant_centimes %}
+                {% if l.deductible_centimes %}<span title="Montant déduit, sans incidence sur les entrées et sorties">déduit {{ eur_e1(l.deductible_centimes) }}</span>{% else %}—{% endif %}
+              {% else %}
+                {{ eur_e1(l.montant_centimes) }}{% if l.sens == 'information' %} <span class="small" title="Information : déjà compté ailleurs">(info)</span>{% endif %}
+              {% endif %}
+            </td>
+            <td class="text-nowrap" data-testid="ecriture-pieces">
+              {% for p in l.pieces %}
+                {% if p.accessible %}
+                  <a class="btn btn-sm btn-outline-primary py-0 px-1" href="{{ url_piece_e1(p) }}" target="_blank" rel="noopener"
+                     data-apercu-piece="{{ p.type_fichier }}" data-nom="{{ p.nom }}" data-piece="{{ p.famille }}:{{ p.id_document }}"
+                     title="{{ p.nom }}{% if p.origine %} ({{ p.origine }}){% endif %}" aria-label="Aperçu : {{ p.nom }}">
+                    <i class="bi {% if p.type_fichier == 'pdf' %}bi-file-earmark-pdf{% elif p.type_fichier == 'image' %}bi-file-earmark-image{% else %}bi-file-earmark{% endif %}"></i>
+                  </a>
+                {% else %}
+                  <span class="btn btn-sm btn-outline-secondary py-0 px-1 disabled" data-piece-indisponible="{{ p.famille }}:{{ p.id_document }}"
+                        title="{{ p.nom }} : {{ p.alerte or 'indisponible' }}"><i class="bi bi-file-earmark-x"></i></span>
+                {% endif %}
+              {% endfor %}
+              {% if not l.pieces %}
+                {% if l.cr_joint %}
+                  <a class="small" href="{{ url_for('flux.versement_gestionnaire_modifier', id_versement=l.id_versement) }}"
+                     title="Le compte rendu du gestionnaire est joint à la fiche du versement" data-testid="cr-fiche-versement"><i class="bi bi-file-earmark-text"></i> fiche</a>
+                {% else %}
+                  <span class="text-muted small" data-testid="sans-piece">sans pièce</span>
+                {% endif %}
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="text-muted small p-2" data-testid="ecritures-vide">Aucune écriture pour ce filtre.</div>
+    {% endif %}
+  {% endif %}
+  </div>
+</div>
+
+
+<div class="modal fade" id="apercu-piece-modal" tabindex="-1" aria-hidden="true" data-testid="apercu-piece-modal">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title text-truncate" data-apercu-titre>Pièce</h6>
+        <a class="btn btn-sm btn-outline-secondary ms-auto me-2" data-apercu-ouvrir href="#" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Nouvel onglet</a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body p-0 text-center">
+        <iframe data-apercu-cadre class="w-100 d-none" style="height:75vh;border:0" src="about:blank" title="Aperçu de la pièce"></iframe>
+        <img data-apercu-image class="img-fluid d-none" alt="Aperçu de la pièce">
+      </div>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/apercu_piece.js') }}"></script>

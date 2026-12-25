@@ -1,0 +1,344 @@
+{% extends 'base.html' %}
+{% block title %}Taxe foncière{% endblock %}
+{% block page_title %}Taxe foncière{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item active" aria-current="page">Taxe foncière</li>
+{% endblock %}
+{% block content %}
+
+
+{% macro avis_saisis(peut_corriger) %}
+  
+  <h2 class="h5">Avis saisis</h2>
+  {% if not historique %}
+  <div class="alert alert-info" role="status" data-testid="tf-aucun-avis">Aucun avis saisi : la charge reste « à renseigner ». Saisissez les avis d'après les pièces.</div>
+  {% else %}
+  {% set vivants = avis|map(attribute='id')|list %}
+  <div class="card mb-4">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="liste-avis">
+        <thead><tr><th>Année</th><th class="text-end">Montant</th><th>Bien</th><th>Établi le</th><th>Reçu le</th><th>Mise en recouvrement</th><th>Pièce</th><th></th></tr></thead>
+        <tbody>
+          {% for a in historique %}
+          <tr data-testid="ligne-avis" data-id="{{ a.id }}" data-en-vigueur="{{ '1' if a.id in vivants else '0' }}" data-nature="{{ 'annulation' if a.annule_id else 'avis' }}" id="ligne-avis-{{ a.id }}"{% if a.id not in vivants %} class="text-muted"{% endif %}>
+            <td>{{ a.annee }}</td>
+            <td class="text-end">{{ euros(a.montant_total_centimes) }}</td>
+            <td>{{ a.id_bien or "toute l'entité" }}</td>
+            <td>{{ date_fr(a.date_avis) }}</td>
+            <td>{% if a.date_reception %}{{ date_fr(a.date_reception) }}{% else %}—{% endif %}</td>
+            <td>{% if a.date_mise_en_recouvrement %}{{ date_fr(a.date_mise_en_recouvrement) }}{% else %}—{% endif %}</td>
+            <td>{{ a.source }}</td>
+            <td class="text-end">
+              {% if a.id in vivants %}{% if peut_corriger %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('comptabilite_import.taxe_fonciere', id_societe=ctx.id_societe, corrige=a.id, arrete=arrete) }}">Corriger</a>{% endif %}
+              <form method="post" action="{{ url_for('comptabilite_import.taxe_fonciere') }}" class="d-flex flex-wrap gap-1 justify-content-end mt-1" data-testid="formulaire-annulation">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="id_societe" value="{{ ctx.id_societe }}">
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="id_ligne" value="{{ a.id }}">
+                <input type="hidden" name="arrete" value="{{ arrete }}">
+                {% for nom, valeur in en_attente.items() %}<input type="hidden" name="attente_{{ nom }}" value="{{ valeur }}">
+                {% endfor %}
+                <input class="form-control form-control-sm w-auto" type="text" name="motif" maxlength="200" value="{{ annulation.motif if annulation.id == a.id|string else '' }}" placeholder="Motif de l'annulation" aria-label="Motif de l'annulation" autocomplete="off" required>
+                <button type="submit" class="btn btn-sm btn-outline-danger">Annuler cet avis</button>
+              </form>
+              {% elif a.annule_id %}<span class="small" data-testid="avis-annulation">annulation de l'avis n° {{ a.annule_id }} : {{ a.motif_annulation }}</span>
+              {% elif a.id in ids_annules %}<span class="small">annulé</span>
+              {% else %}<span class="small">corrigé</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+{% endmacro %}
+
+<div data-testid="taxe-fonciere" style="max-width:1000px">
+  <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Société" data-testid="tf-choix-societe">
+    {% for s in ctx.societes %}
+    <a class="btn btn-sm {{ 'btn-primary' if s.id_societe == ctx.id_societe else 'btn-outline-secondary' }}"
+       href="{{ url_for('comptabilite_import.taxe_fonciere', id_societe=s.id_societe) }}"{% if s.id_societe == ctx.id_societe %} aria-current="page"{% endif %}>{{ s.nom_societe }}</a>
+    {% endfor %}
+  </div>
+
+  {% if erreur %}
+  <div class="alert alert-danger" role="alert" data-testid="tf-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}
+    {% if lien_issue %}<a class="alert-link ms-2" href="{{ lien_issue[0] }}" data-testid="tf-issue">{{ lien_issue[1] }}</a>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if not ctx.id_societe %}
+  <div class="alert alert-info" role="status" data-testid="tf-aucune-societe">Choisissez une société.</div>
+  {% elif ctx.etat == 'cloture_a_renseigner' %}
+  <div class="alert alert-warning" role="status" data-testid="tf-cloture-a-renseigner">Date de clôture à renseigner : la fiche de cette société n'a pas de date de clôture lisible, la taxe foncière ne peut pas être répartie entre les exercices.
+    <a class="alert-link ms-2" href="{{ url_for('societes.societes_modifier', id_societe=ctx.id_societe) }}" data-testid="tf-lien-fiche-societe">Renseigner la clôture sur la fiche de la société</a></div>
+  {% elif not ctx.concernee %}
+  <div class="alert alert-info" role="status" data-testid="tf-rien-a-repartir">Charge entière de l'année, rien à répartir : cet écran ne concerne qu'une société à l'IS dont l'exercice ne finit pas le 31/12.</div>
+  {% if historique %}{{ avis_saisis(false) }}{% endif %}
+  {% else %}
+  <p class="text-muted small mb-3">{% if methodes.values()|selectattr('methode', 'equalto', 'six_six')|list %}Prorata au mois (choix du logiciel). {% endif %}Aucune écriture n'est passée : ces chiffres se comparent à ceux du cabinet.</p>
+  {% for c in contradictions %}<div class="alert alert-warning py-2 small mb-3" role="status" data-testid="tf-fiche-contredit-avis" data-annee="{{ c.annee }}">{{ c.message() }}
+    {% for ident, champ, jour in c.biens if champ == 'acquisition' %}<a class="ms-2" href="{{ url_for('biens.biens_modifier', id_bien=ident) }}" data-testid="tf-contradiction-fiche" data-bien="{{ ident }}">Vérifier la date d'acquisition de {{ c.libelle(ident) }}</a>{% endfor %}
+    {% if c.biens|selectattr(1, 'equalto', 'sortie')|list %}Si un bien archivé n'a pas été vendu, <a href="{{ url_for('parametres.archives_liste') }}" data-testid="tf-contradiction-archives">restaurez-le depuis les archives</a>.{% endif %}</div>{% endfor %}
+  {% if biens|selectattr('archive')|list %}<p class="text-muted small mb-3" data-testid="tf-limite-archivage">Un bien archivé n'est plus attendu à partir de la date où il a été archivé dans le logiciel : c'est la date du clic, pas celle de la vente.</p>{% endif %}
+
+  
+  <form method="post" action="{{ url_for('comptabilite_import.taxe_fonciere') }}" class="card card-body mb-4" data-testid="formulaire-avis">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id_societe" value="{{ ctx.id_societe }}">
+    <input type="hidden" name="geste" value="avis">
+    <input type="hidden" name="remplace_id" value="{{ champs.remplace_id }}">
+    <input type="hidden" name="arrete" value="{{ arrete }}">
+    {% if champs.remplace_id %}<div class="alert alert-info py-2" data-testid="avis-correction">Correction de l'avis n° {{ champs.remplace_id }} : le nouvel avis fera foi, l'ancien restera dans l'historique.</div>{% endif %}
+    <div class="row g-2 mb-2">
+      <div class="col-md-2"><label class="form-label" for="avis-annee">Année</label>
+        <input class="form-control" type="text" inputmode="numeric" id="avis-annee" name="annee" value="{{ champs.annee }}" maxlength="4" autocomplete="off" required></div>
+      <div class="col-md-3"><label class="form-label" for="avis-montant">Montant total (€)</label>
+        <input class="form-control text-end" type="text" inputmode="decimal" id="avis-montant" name="montant" value="{{ champs.montant }}" autocomplete="off" required></div>
+      <div class="col-md-4"><label class="form-label" for="avis-bien">Bien</label>
+        <select class="form-select" id="avis-bien" name="id_bien">
+          <option value=""{% if not champs.id_bien %} selected{% endif %}>Toute l'entité</option>
+          {% for b in biens %}<option value="{{ b.id_bien }}"{% if b.id_bien == champs.id_bien %} selected{% endif %}>{{ b.adresse_complete or b.id_bien }}{% if b.archive %} (archivé{% if b.sortie %} le {{ date_fr(b.sortie) }}{% endif %}){% endif %}</option>{% endfor %}
+          {% if champs.id_bien and champs.id_bien not in biens|map(attribute='id_bien')|list %}<option value="{{ champs.id_bien }}" selected>{{ champs.id_bien }}</option>{% endif %}
+        </select></div>
+      <div class="col-md-3"><label class="form-label" for="avis-source">Pièce</label>
+        <input class="form-control" type="text" id="avis-source" name="source" value="{{ champs.source }}" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-4"><label class="form-label" for="avis-date">Date d'établissement</label>
+        <input class="form-control" type="date" id="avis-date" name="date_avis" value="{{ champs.date_avis }}" required></div>
+      <div class="col-md-4"><label class="form-label" for="avis-reception">Date de réception <span class="text-muted small">(facultative)</span></label>
+        <input class="form-control" type="date" id="avis-reception" name="date_reception" value="{{ champs.date_reception }}"></div>
+      <div class="col-md-4"><label class="form-label" for="avis-recouvrement">Mise en recouvrement <span class="text-muted small">(facultative)</span></label>
+        <input class="form-control" type="date" id="avis-recouvrement" name="date_mise_en_recouvrement" value="{{ champs.date_mise_en_recouvrement }}"></div>
+    </div>
+    <div class="small text-muted mb-2">Part de TEOM : voir la dépense.</div>
+    <div><button type="submit" class="btn btn-success">{{ "Enregistrer la correction" if champs.remplace_id else "Enregistrer l'avis" }}</button></div>
+  </form>
+
+  
+  <form method="post" action="{{ url_for('comptabilite_import.taxe_fonciere') }}" class="card card-body mb-4" data-testid="formulaire-traitement-is">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id_societe" value="{{ ctx.id_societe }}">
+    <input type="hidden" name="geste" value="traitement">
+    <input type="hidden" name="arrete" value="{{ arrete }}">
+    {% set coche = traitement_saisi if traitement_saisi is not none else choisi %}
+    <div class="fw-semibold mb-1">Déduction de la taxe pour l'IS</div>
+    <div class="form-check">
+      <input class="form-check-input" type="radio" name="traitement" id="tr-mr" value="mise_en_recouvrement"{% if coche == 'mise_en_recouvrement' %} checked{% endif %}>
+      <label class="form-check-label" for="tr-mr">À la mise en recouvrement <span class="badge text-bg-success">certain</span>{% if not choisi %} <span class="badge text-bg-secondary" data-testid="traitement-propose">proposé</span>{% endif %}</label>
+    </div>
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="radio" name="traitement" id="tr-cpt" value="suit_la_comptabilite"{% if coche == 'suit_la_comptabilite' %} checked{% endif %}>
+      <label class="form-check-label" for="tr-cpt">Suit la comptabilité <span class="badge text-bg-warning" data-testid="traitement-incertain">incertain</span></label>
+    </div>
+    <div><button type="submit" class="btn btn-outline-primary btn-sm">Enregistrer ce choix</button></div>
+  </form>
+
+  
+  <form method="get" action="{{ url_for('comptabilite_import.taxe_fonciere') }}" class="d-flex flex-wrap gap-2 align-items-end mb-3" data-testid="formulaire-arrete">
+    <input type="hidden" name="id_societe" value="{{ ctx.id_societe }}">
+    <div><label class="form-label small mb-0" for="arrete">Comptes arrêtés le <span class="text-muted">(vide = tous les avis connus)</span></label>
+      <input class="form-control form-control-sm" type="date" id="arrete" name="arrete" value="{{ arrete }}"></div>
+    <button type="submit" class="btn btn-sm btn-outline-secondary">Afficher</button>
+  </form>
+  {% if erreur_arrete %}<div class="alert alert-warning py-2" data-testid="tf-erreur-arrete">{{ erreur_arrete }}</div>{% endif %}
+
+  {% if resultats %}
+  {% set tot = namespace(charge=0, manque=false, report=0) %}
+  {% for exercice, r, a_corriger in resultats %}
+    {% if r.charge_centimes is none %}{% set tot.charge = tot.charge %}{% set tot.manque = true %}{% else %}{% set tot.charge = tot.charge + r.charge_centimes %}{% endif %}
+    {% if r.report_a_nouveau_centimes %}{% set tot.report = tot.report + r.report_a_nouveau_centimes %}{% endif %}
+  {% endfor %}
+  <h2 class="h5">Charge de taxe foncière par exercice</h2>
+  <div class="alert alert-info small" data-testid="tf-explication-methodes">Année entière : toute la taxe d'une année est la charge de l'exercice qui contient son 1er janvier (elle est due pour l'année entière par le propriétaire au 1er janvier). 6 mois + 6 mois : pour une clôture au 30 juin, la seconde moitié de la taxe de l'année précédente et la première moitié de celle de l'année ; pour une autre clôture, la part de chaque année suit le nombre de mois.</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle" data-testid="tf-tableau">
+      <thead>
+        <tr>
+          <th>Exercice</th><th>Méthode</th><th class="text-end">Taxe portée</th><th class="text-end">Rattrapage</th><th class="text-end">Correction</th><th class="text-end">Charge de l'exercice</th><th class="text-end">Dette à la clôture</th><th>Effet sur l'IS</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for exercice, r, a_corriger in resultats %}
+        {% set m = methodes[exercice.id_exercice].methode %}
+        {% set chg = r.methode_precedente in ('annee_entiere', 'six_six') and m in ('annee_entiere', 'six_six') and m != r.methode_precedente %}
+        <tr data-testid="tf-tableau-ligne" data-exercice="{{ exercice.id_exercice }}">
+          <td data-colonne="exercice">{{ date_fr(r.debut) }} au {{ date_fr(r.fin) }}</td>
+          <td data-colonne="methode">{% if m == 'annee_entiere' %}Année entière{% elif m == 'six_six' %}6 mois + 6 mois{% else %}<span class="badge text-bg-warning">à indiquer</span>{% endif %}{% if methodes[exercice.id_exercice].methode_proposee %} <span class="badge text-bg-secondary">proposée</span>{% endif %}{% if chg %} <span class="badge text-bg-secondary">changement</span>{% endif %}</td>
+          <td class="text-end" data-colonne="taxe">{% if r.part_n1.centimes is not none and r.cap.centimes is not none %}{{ euros(r.part_n1.centimes + r.cap.centimes) }}{% else %}<span class="badge text-bg-warning">À renseigner</span>{% endif %}</td>
+          <td class="text-end" data-colonne="rattrapage">{% if r.rattrapage_centimes is none %}<span class="badge text-bg-warning">À renseigner</span>{% elif r.rattrapage_centimes == 0 %}—{% else %}{{ euros(r.rattrapage_centimes) }}{% endif %}</td>
+          <td class="text-end" data-colonne="correction">{% if r.correction_centimes is none %}<span class="badge text-bg-warning">À renseigner</span>{% else %}{{ euros(r.correction_centimes) }}{% endif %}</td>
+          <td class="text-end fw-semibold" data-colonne="charge">{% if r.charge_centimes is none %}<span class="badge text-bg-warning">À renseigner</span>{% else %}{{ euros(r.charge_centimes) }}{% endif %}</td>
+          <td class="text-end" data-colonne="dette">{% if r.part_rattachee_centimes is none %}<span class="badge text-bg-warning">À renseigner</span>{% else %}{{ euros(r.part_rattachee_centimes) }}{% endif %}</td>
+          <td data-colonne="effet">{% if r.retraitement.statut == 'a_servir' %}<span class="badge text-bg-warning">À renseigner</span>{% elif r.retraitement.sens == 'reintegration' %}réintégration {{ euros(r.retraitement.montant_centimes) }}{% elif r.retraitement.sens == 'deduction' %}déduction {{ euros(r.retraitement.montant_centimes) }}{% elif r.report_a_nouveau_centimes and r.retraitement.traitement == 'suit_la_comptabilite' %}déduction du report à nouveau à vérifier avec le cabinet{% else %}aucun retraitement{% endif %}</td>
+          <td data-colonne="detail"><a href="#exercice-{{ exercice.id_exercice }}">Détail →</a></td>
+        </tr>
+        {% endfor %}
+        {% if tot.report != 0 %}
+        <tr data-testid="tf-tableau-report">
+          <td colspan="5" data-colonne="exercice">Report à nouveau, hors résultat</td>
+          <td class="text-end" data-colonne="charge">{{ euros(tot.report) }}</td>
+          <td colspan="3"></td>
+        </tr>
+        {% endif %}
+      </tbody>
+      <tfoot>
+        <tr data-testid="tf-tableau-total" class="fw-semibold">
+          <td colspan="5" data-colonne="exercice">{% if resultats|length == 1 %}Total{% else %}Total des {{ resultats|length }} exercices{% endif %}</td>
+          <td class="text-end" data-colonne="charge">{% if tot.manque %}<span class="badge text-bg-warning">À renseigner</span>{% else %}{{ euros(tot.charge) }}{% endif %}</td>
+          <td colspan="3"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {% if raccord %}
+  <p class="small" data-testid="tf-raccord">{% if raccord.avis_manquant %}Chaîne à vérifier : la taxe {{ raccord.avis_manquant }} n'est pas connue (avis absent, incomplet ou reçu après l'arrêté des comptes).{% elif raccord.a_verifier %}Chaîne à vérifier : un exercice n'est pas calculé.{% elif raccord.juste and raccord.manque_ouverture %}Chaîne à vérifier : aucun exercice n'est enregistré avant le {{ date_fr(resultats[-1][1].debut) }}. Si la taxe foncière suivait alors « 6 mois + 6 mois », il manque {{ euros(raccord.manque_ouverture) }} de la taxe {{ raccord.annee_debut }} : indiquez « 6 mois + 6 mois » pour l'exercice du {{ date_fr(resultats[-1][1].debut) }} au {{ date_fr(resultats[-1][1].fin) }} ; l'année entière peut commencer à l'exercice suivant. Si elle suivait déjà l'année entière, rien ne manque.{% elif raccord.juste %}Chaîne juste : {{ euros(raccord.obtenu) }} = taxes {{ raccord.annee_debut }} à {{ raccord.annee_fin_taxes }} ({{ euros(raccord.taxes) }}) − part portée avant le {{ date_fr(resultats[-1][1].debut) }} ({{ euros(raccord.avant) }}) + part de {{ raccord.annee_fin }} déjà portée au {{ date_fr(raccord.date_fin.isoformat()) }} ({{ euros(raccord.part_fin) }}). Rien n'est compté deux fois, rien n'est oublié.{% else %}Chaîne à vérifier : {{ euros(raccord.obtenu) }} au lieu de {{ euros(raccord.attendu) }}.{% endif %}</p>
+  {% endif %}
+  {% endif %}
+
+  {% if not resultats %}
+  <div class="alert alert-info" role="status" data-testid="tf-aucun-exercice">Aucun exercice pour cette société : créez-le dans <a class="alert-link" href="{{ url_for('comptabilite.socle_comptes_exercices') }}" data-testid="tf-lien-exercices">Comptes et exercices</a>.</div>
+  {% endif %}
+  {% for exercice, r, a_corriger in resultats %}
+  <div class="card mb-3" id="exercice-{{ exercice.id_exercice }}" data-testid="tf-exercice" data-exercice="{{ exercice.id_exercice }}">
+    <div class="card-header fw-semibold">Exercice du {{ date_fr(r.debut) }} au {{ date_fr(r.fin) }}</div>
+    
+    {% if message_methode(r.debut, r.fin) in get_flashed_messages() %}<div class="alert alert-success mb-0 rounded-0 py-2" data-testid="tf-methode-enregistree">{{ message_methode(r.debut, r.fin) }}</div>{% endif %}
+    {% if a_corriger %}<div class="alert alert-warning mb-0 rounded-0" role="status" data-testid="tf-exercice-a-corriger">{{ a_corriger }}
+      <a class="alert-link ms-2" href="{{ url_for('comptabilite.socle_comptes_exercices') }}" data-testid="tf-lien-exercices">Ouvrir « Comptes et exercices »</a></div>{% endif %}
+    {% set m = methodes[exercice.id_exercice].methode %}
+    {% set chg = r.methode_precedente in ('annee_entiere', 'six_six') and m in ('annee_entiere', 'six_six') and m != r.methode_precedente %}
+    <form method="post" action="{{ url_for('comptabilite_import.taxe_fonciere') }}" class="card-body border-bottom" data-testid="tf-formulaire-methode">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id_societe" value="{{ ctx.id_societe }}">
+      <input type="hidden" name="geste" value="methode">
+      <input type="hidden" name="id_exercice" value="{{ exercice.id_exercice }}">
+      <input type="hidden" name="arrete" value="{{ arrete }}">
+      <div class="fw-semibold mb-1">Méthode de cet exercice</div>
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="methode" id="me-{{ exercice.id_exercice }}-ae" value="annee_entiere"{% if m == 'annee_entiere' %} checked{% endif %}>
+        <label class="form-check-label" for="me-{{ exercice.id_exercice }}-ae">Année entière <span class="badge text-bg-success">la loi</span>{% if methodes[exercice.id_exercice].methode_proposee %} <span class="badge text-bg-secondary">proposée</span>{% endif %}</label>
+      </div>
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="radio" name="methode" id="me-{{ exercice.id_exercice }}-66" value="six_six"{% if m == 'six_six' %} checked{% endif %}>
+        <label class="form-check-label" for="me-{{ exercice.id_exercice }}-66">6 mois + 6 mois <span class="badge text-bg-secondary">méthode du cabinet</span></label>
+      </div>
+      {% if m == 'annee_entiere' and r.methode_precedente == 'six_six' %}
+      <div class="mb-2" data-testid="tf-imputation">
+        <div class="fw-semibold mb-1">Où porter ce rattrapage</div>
+        {% if methodes[exercice.id_exercice].report_a_confirmer %}<div class="alert alert-warning py-2 small mb-2" role="status" data-testid="tf-report-a-confirmer">Vous aviez choisi le report à nouveau, mais la méthode de l'exercice précédent a été enregistrée de nouveau depuis. Ce choix n'est pas repris : refaites-le ici, puis enregistrez.</div>{% endif %}
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="imputation" id="im-{{ exercice.id_exercice }}-res" value="resultat"{% if methodes[exercice.id_exercice].imputation == 'resultat' %} checked{% endif %}>
+          <label class="form-check-label" for="im-{{ exercice.id_exercice }}-res">Dans le résultat de cet exercice{% if methodes[exercice.id_exercice].imputation_proposee %} <span class="badge text-bg-secondary">proposé</span>{% endif %}</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="imputation" id="im-{{ exercice.id_exercice }}-ran" value="report_a_nouveau"{% if methodes[exercice.id_exercice].imputation == 'report_a_nouveau' %} checked{% endif %}>
+          <label class="form-check-label" for="im-{{ exercice.id_exercice }}-ran">En report à nouveau, à l'ouverture <span class="badge text-bg-secondary">effet sur l'IS à vérifier avec le cabinet</span></label>
+        </div>
+        <details class="gl-aide"><summary><i class="bi bi-info-circle" aria-hidden="true"></i> Dans le résultat : correction d'une erreur, plan comptable général, art. 122-6. En report à nouveau : changement de méthode, art. 122-3.</summary></details>
+      </div>
+      {% endif %}
+      {% if m == 'six_six' and r.methode_precedente == 'annee_entiere' %}
+      <div class="alert alert-warning" data-testid="tf-retour-6-6">Revenir au 6 mois + 6 mois après l'année entière va contre le plan comptable (art. 122-2 et 122-6) : le logiciel le calcule, mais votre cabinet doit le valider.</div>
+      {% endif %}
+      <button type="submit" class="btn btn-outline-primary btn-sm">Enregistrer la méthode</button>
+    </form>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <tbody>
+          <tr data-testid="tf-part-n1">
+            <td>Part de l'année {{ r.part_n1.annee }}</td>
+            {% if r.part_n1.base == 'a_servir' %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% elif r.part_n1.base == 'hors_exercice' %}<td class="text-end text-muted" data-etat="hors_exercice">—</td>
+            {% else %}<td class="text-end" data-etat="valeur">{{ euros(r.part_n1.centimes) }}</td>{% endif %}
+            <td class="small text-muted">{{ libelle_base[r.part_n1.base] }}{% if r.part_n1.annee_avis %} {{ r.part_n1.annee_avis }}{% endif %}</td>
+          </tr>
+          <tr data-testid="tf-part-n">
+            {% if m == 'annee_entiere' %}<td>Taxe {{ r.cap.annee }} entière <span class="small text-muted">(charge à payer)</span></td>
+            {% else %}<td>Part de l'année {{ r.cap.annee }} <span class="small text-muted">(charge à payer)</span></td>{% endif %}
+            {% if r.cap.base == 'a_servir' %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% else %}<td class="text-end" data-etat="{{ 'estimee' if r.cap.base == 'estimee' else 'valeur' }}">{{ euros(r.cap.centimes) }}</td>{% endif %}
+            <td class="small text-muted">{{ libelle_base[r.cap.base] }}{% if r.cap.annee_avis %} {{ r.cap.annee_avis }}{% endif %}{% if r.cap.date_avis %} (établi le {{ date_fr(r.cap.date_avis) }}){% endif %}{% if r.cap.base == 'estimee' %} <span class="badge text-bg-secondary" data-testid="tf-estimee">estimée</span>{% endif %}{% if r.cap.base == 'fournie' and r.cap_calculee_centimes is not none %} <span data-testid="tf-cap-calculee">(calculée par le logiciel : {{ euros(r.cap_calculee_centimes) }})</span>{% endif %}</td>
+          </tr>
+          {% if chg %}
+          {% set suiv = loop.nextitem[1] if loop.nextitem is defined else none %}
+          <tr data-testid="tf-rattrapage">
+            <td>Rattrapage du changement de méthode</td>
+            {% if r.rattrapage_centimes is none %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% else %}<td class="text-end" data-etat="valeur">{{ euros(r.rattrapage_centimes) }}</td>{% endif %}
+            <td class="small text-muted">{% if suiv is not none and suiv.statut == 'valeur' and suiv.part_rattachee_centimes is not none and r.rattrapage_centimes is not none and r.correction_centimes is not none %}{% set dette = suiv.part_rattachee_centimes + r.correction_centimes %}La dette au {{ date_fr(suiv.fin) }}{% if r.correction_centimes %}, estimation corrigée,{% endif %} passe de {{ euros(dette) }} à {{ euros(dette + r.rattrapage_centimes) }} : {{ euros(r.rattrapage_centimes|abs) }} {% if r.rattrapage_centimes < 0 %}de moins{% else %}de plus{% endif %}, une seule fois.{% endif %}</td>
+          </tr>
+          {% endif %}
+          {% if r.imputation_sans_objet %}
+          <tr data-testid="tf-imputation-sans-objet">
+            <td colspan="3" class="small text-muted">Report à nouveau sans objet ici : cet exercice n'a aucun rattrapage à porter.</td>
+          </tr>
+          {% endif %}
+          <tr data-testid="tf-correction">
+            <td>Correction de l'estimation précédente</td>
+            {% if r.correction_centimes is none %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% else %}<td class="text-end" data-etat="valeur">{{ euros(r.correction_centimes) }}</td>{% endif %}
+            <td></td>
+          </tr>
+          <tr class="fw-semibold" data-testid="tf-charge">
+            <td>Charge de l'exercice</td>
+            {% if r.statut == 'a_servir' %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            <td class="small" data-testid="tf-raison">{{ r.raison }}{% if m == 'a_indiquer' %} Choisissez celle du cabinet ci-dessus.{% endif %}
+              {% if r.manquants %}<div class="mt-1" data-testid="tf-manquants">
+                {% for m in r.manquants %}<div data-testid="tf-manquant" data-bien="{{ m.id_bien }}" data-annee="{{ m.annee }}"{% if m.cause %} data-cause="{{ m.cause }}"{% endif %}>Bien {{ m.id_bien }} :
+                  {% if m.cause == 'societe' %}<span data-testid="tf-bien-ailleurs">n'est plus parmi les biens de cette société : à saisir pour toute l'entité</span>
+                  {% else %}<a href="{{ url_for('comptabilite_import.taxe_fonciere', id_societe=ctx.id_societe, annee=m.annee, id_bien=m.id_bien, arrete=arrete or None) }}" data-testid="tf-saisir-avis-bien">Saisir l'avis {{ m.annee }} de ce bien</a>{% endif %}
+                  {% if 'acquisition' in m.inconnus %}<a class="ms-2" href="{{ url_for('biens.biens_modifier', id_bien=m.id_bien) }}" data-testid="tf-fiche-bien">Renseigner la date sur la fiche du bien</a>{% endif %}</div>{% endfor %}
+                {% for annee in r.manquants|map(attribute='annee')|unique|list %}<div><a href="{{ url_for('comptabilite_import.taxe_fonciere', id_societe=ctx.id_societe, annee=annee, arrete=arrete or None) }}" data-testid="tf-saisir-avis-entite">Saisir l'avis {{ annee }} pour toute l'entité</a></div>{% endfor %}
+              </div>{% endif %}</td>
+            {% else %}<td class="text-end" data-etat="valeur">{{ euros(r.charge_centimes) }}</td>
+            <td class="small fw-normal text-muted">{% if r.report_a_nouveau_centimes %}sans le rattrapage de {{ euros(r.report_a_nouveau_centimes) }}, porté en report à nouveau (hors résultat){% endif %}</td>{% endif %}
+          </tr>
+          {% if m == 'annee_entiere' and r.statut == 'valeur' and r.methode_precedente is none %}
+          <tr data-testid="tf-premier-exercice">
+            <td colspan="3" class="small text-muted">Aucun exercice enregistré ne finit la veille de celui-ci. Si la taxe foncière suivait « 6 mois + 6 mois », le rattrapage n'est pas compté ici. Pour qu'il le soit, indiquez « 6 mois + 6 mois » pour cet exercice et passez en année entière à l'exercice suivant.</td>
+          </tr>
+          {% endif %}
+          {% if m == 'six_six' %}
+          <tr data-testid="tf-r032">
+            <td>Pour comparer : taxe {{ r.cap.annee }} entière</td>
+            {% if r.charge_r032_centimes is none %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% else %}<td class="text-end" data-etat="{{ 'estimee' if r.base_r032 == 'estimee' else 'valeur' }}">{{ euros(r.charge_r032_centimes) }}</td>{% endif %}
+            <td class="small text-muted">{% if r.base_r032 == 'estimee' %}estimée{% elif r.base_r032 == 'aucun_bien' %}{{ libelle_base['aucun_bien'] }}{% endif %}</td>
+          </tr>
+          <tr data-testid="tf-ecart-resultat">
+            <td>Écart de résultat avec l'année entière</td>
+            {% if r.ecart_resultat_centimes is none %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% else %}<td class="text-end" data-etat="valeur">{{ euros(r.ecart_resultat_centimes) }}</td>{% endif %}
+            <td></td>
+          </tr>
+          <tr data-testid="tf-ecart-bilan">
+            <td>Écart de bilan avec l'année entière, à cette clôture</td>
+            {% if r.ecart_bilan_centimes is none %}<td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            {% else %}<td class="text-end" data-etat="valeur">{{ euros(r.ecart_bilan_centimes) }}</td>{% endif %}
+            <td></td>
+          </tr>
+          {% endif %}
+          <tr data-testid="tf-retraitement" data-traitement="{{ r.retraitement.traitement }}">
+            <td>Effet sur le résultat fiscal {% if r.retraitement.propose %}<span class="badge text-bg-secondary">traitement proposé</span>{% endif %}</td>
+            {% if r.retraitement.statut == 'a_servir' %}
+            <td class="text-end" data-etat="a_servir"><span class="badge text-bg-warning">À renseigner</span></td>
+            <td class="small">{{ r.retraitement.raison }}{% for annee, indicative in r.retraitement.dates_indicatives %} Avis {{ annee }} établi le {{ date_fr(indicative) }} (indicatif).{% endfor %}</td>
+            {% else %}
+            <td class="text-end" data-etat="valeur" data-sens="{{ r.retraitement.sens }}">{{ euros(r.retraitement.montant_centimes) }}</td>
+            <td class="small">{% if r.retraitement.sens == 'reintegration' %}réintégration{% elif r.retraitement.sens == 'deduction' %}déduction{% elif r.report_a_nouveau_centimes and r.retraitement.traitement == 'suit_la_comptabilite' %}déduction du report à nouveau ({{ euros(r.report_a_nouveau_centimes) }}) à vérifier avec le cabinet{% else %}aucun retraitement{% endif %}{% if r.retraitement.deduction_centimes is not none %} (déduit à la mise en recouvrement : {{ euros(r.retraitement.deduction_centimes) }}){% endif %}</td>
+            {% endif %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+  <p class="small text-muted" data-testid="tf-compte">Compte de la charge à payer : {% if compte %}{{ compte }}{% else %}non trouvé au plan{% endif %} <span class="badge text-bg-warning">à confirmer avec le cabinet</span></p>
+
+  {{ avis_saisis(true) }}
+  {% endif %}
+</div>
+{% endblock %}

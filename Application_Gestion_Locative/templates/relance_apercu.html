@@ -1,0 +1,307 @@
+{% extends 'base.html' %}
+{% block title %}Lettre de relance{% endblock %}
+{% block page_title %}Lettre de relance{% endblock %}
+{% block content %}
+<style>
+  /* Feuille A4 : toujours blanche, texte noir, quel que soit le thème de l'application. */
+  .lettre-papier, .lettre-papier * { --bs-body-color:#000; --bs-body-bg:#fff; --bs-border-color:#000; }
+  .lettre-papier {
+    background:#fff !important; color:#000 !important; color-scheme:light;
+    width:210mm; max-width:100%; box-sizing:border-box; margin:0 auto 1.5rem;
+    padding:18mm 20mm; min-height:297mm;
+    box-shadow:0 2px 14px rgba(0,0,0,.28); border-radius:2px;
+    font-size:11pt; line-height:1.5;
+  }
+  .lettre-papier *, .lettre-papier a { color:#000 !important; background:transparent !important; border-color:#000 !important; }
+  .lettre-papier .lp-entete { display:flex; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; }
+  .lettre-papier .lp-date { text-align:right; }
+  .lettre-papier .lp-dest { border:1px solid #000 !important; padding:.6rem .9rem; margin:0 0 1.5rem auto; width:55%; }
+  .lettre-papier .lp-tab { width:100%; border-collapse:collapse; margin:0 0 1rem; }
+  .lettre-papier .lp-tab th, .lettre-papier .lp-tab td { border:1px solid #000 !important; padding:.25rem .5rem; }
+  .lettre-papier .lp-tab th { font-weight:700; text-align:left; }
+  .lettre-papier .lp-tab .lp-d { text-align:right; white-space:nowrap; }
+  .lettre-papier .lp-tab tfoot td { font-weight:700; }
+  .lettre-papier .lp-pied { border-top:1px solid #000 !important; margin-top:2rem; padding-top:.5rem; font-size:9pt; text-align:center; }
+  .lettre-papier p { margin:0 0 .7rem; }
+  @media print {
+    @page { size:A4; margin:15mm; }
+    .un-page-title, .un-retour, .no-print { display:none !important; }
+    .lettre-papier { width:auto; max-width:none; min-height:0; margin:0; padding:0; box-shadow:none; border-radius:0; }
+    .lettre-papier .lp-tab tr { break-inside:avoid; page-break-inside:avoid; }
+  }
+</style>
+{% if regul_retenue %}
+<div class="alert alert-warning no-print" role="alert" data-testid="relance-regul-retenue">{{ regul_retenue }}</div>
+{% endif %}
+{% if aucune_somme %}
+<div class="alert alert-info no-print" data-testid="aucune-somme-due">{{ message_aucune_somme }}</div>
+
+<div class="no-print mb-3" style="max-width:210mm;margin:0 auto;">
+  {% include '_relance_historique.html' %}
+</div>
+{% elif depot_a_verifier %}
+
+<div class="alert alert-danger no-print" role="alert" data-testid="relance-depot-a-verifier">{{ depot_a_verifier }} <a href="{{ nav_url('locataires.locataire_sortie_bilan', id_locataire=loc['id_locataire']) }}">Ouvrir le bilan de sortie</a></div>
+<div class="no-print mb-3" style="max-width:210mm;margin:0 auto;">
+  {% include '_relance_historique.html' %}
+</div>
+{% elif garde_tva and garde_tva.bloquant %}
+
+<div class="alert alert-danger tva-bandeau tva-bloquant" role="alert" data-testid="relance-tva-bloquee">{{ garde_tva.message }}</div>
+<div class="no-print mb-3" style="max-width:210mm;margin:0 auto;">
+  {% include '_relance_historique.html' %}
+</div>
+{% else %}
+{% if garde_tva and garde_tva.signal %}
+<div class="alert alert-warning tva-bandeau no-print" role="alert" data-testid="relance-tva-signal">{{ garde_tva.signal }}</div>
+{% endif %}
+<div class="mb-3 no-print d-flex gap-2 align-items-center flex-wrap">
+  <a href="{{ nav_url('locatif.relance_pdf', id_locataire=loc['id_locataire']) }}" class="btn btn-success">📥 Télécharger PDF</a>
+  <button onclick="window.print()" class="btn btn-primary"><i class="bi bi-printer me-2"></i>Imprimer</button>
+
+  
+  <div class="ms-auto d-flex align-items-center gap-2">
+    {% set p = paliers_impayes[palier] %}
+    <span class="badge bg-{{ p['couleur'] }} {% if p['couleur'] == 'warning' %}text-dark{% endif %} fs-6">
+      <i class="bi {{ p['icone'] }} me-1"></i>Palier {{ palier }} — {{ p['label'] }}
+    </span>
+    {% if palier != palier_reel %}
+    <span class="badge bg-secondary" title="Palier réel calculé automatiquement">
+      Palier réel : {{ palier_reel }}
+    </span>
+    {% endif %}
+  </div>
+</div>
+<div class="mb-3 no-print">
+  <small class="text-muted">
+    Cette lettre correspond au palier {{ palier }} — {{ paliers_impayes[palier]['label'] }}.
+    Forcer un autre palier manuellement :
+    {% for n in range(1, 5) %}
+      <a href="{{ nav_url('locatif.relance_apercu', id_locataire=loc['id_locataire'], palier_force=n) }}"
+         class="badge {% if n == palier %}bg-primary{% else %}bg-light text-dark border{% endif %} text-decoration-none">{{ n }}</a>
+    {% endfor %}
+  </small>
+</div>
+
+<div class="no-print mb-3" style="max-width:210mm;margin:0 auto;">
+  <div class="card mb-2" data-testid="relance-recommandation">
+    <div class="card-body py-2">
+      {% if recommandation.contentieux %}
+        <i class="bi bi-gavel me-1"></i><strong>Palier 4 — contentieux :</strong>
+        la suite se traite dans le
+        <a href="{{ nav_url('locatif.contentieux_detail', id_locataire=loc['id_locataire']) }}">dossier contentieux</a>.
+      {% else %}
+        <i class="bi bi-arrow-right-circle me-1"></i><strong>Relance recommandée :</strong>
+        palier {{ recommandation.palier }} — {{ recommandation.label }}
+        <span class="text-muted" data-testid="relance-motif">({{ recommandation.motif }})</span>,
+        {% if recommandation.disponible %}<span data-testid="relance-possible">possible aujourd'hui</span>{% else %}<span data-testid="relance-possible">possible dès le {{ recommandation.date }}</span>{% endif %}.
+      {% endif %}
+    </div>
+  </div>
+  {% include '_relance_historique.html' %}
+</div>
+{% include '_avertissement_prescription.html' %}
+{% if regul_a_verifier %}
+<div class="alert alert-warning no-print" role="alert" data-testid="relance-regul-a-verifier">{{ regul_a_verifier }}</div>
+{% endif %}
+{% if depot_non_enregistre %}
+<div class="alert alert-warning no-print" role="alert" data-testid="relance-depot-non-enregistre" style="max-width:210mm;margin:0 auto 1rem;">
+  Aucune restitution du dépôt n'est enregistrée : {{ depot_non_enregistre|montant_fr }} sont déduits comme encore conservés.
+  Si le dépôt a déjà été rendu, <a href="{{ nav_url('locatif.dg_restitution', id_locataire=loc['id_locataire']) }}">enregistrez-le d'abord</a>.
+</div>
+{% endif %}
+
+<div class="lettre-papier" data-bs-theme="light" id="lettre" data-testid="lettre-papier">
+
+    
+    <div class="lp-entete">
+      <div>
+        <strong>{{ loc['representant_legal'] or loc['nom_societe'] }}</strong><br>
+        {{ loc['nom_societe'] }}<br>
+        <small>{{ loc['adresse_siege'] }}</small>
+      </div>
+      <div class="lp-date">Le {{ today }}</div>
+    </div>
+
+    
+    <div class="lp-dest">
+      <strong>{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}</strong><br>
+      <small>{{ loc['adresse_complete'] }}</small>
+    </div>
+
+    
+    
+    {% if restitution_seule %}
+    <p><strong>Objet : Somme à restituer</strong></p>
+    <p>Madame, Monsieur,</p>
+    <p data-testid="phrase-restitution">{{ phrase_restitution }}</p>
+    {% elif regul_seule %}
+    <p><strong>Objet : {{ regul_seule.objet }}</strong></p>
+    <p>Madame, Monsieur,</p>
+    <p data-testid="phrase-regularisation">{{ regul_seule.phrase }}</p>
+    {% elif palier == 1 %}
+    <p><strong>Objet : Rappel — loyer impayé</strong></p>
+    <p>Madame, Monsieur,</p>
+    <p>
+      Sauf erreur de notre part, nous constatons un solde impayé relatif au bien
+      situé <strong>{{ loc['adresse_complete'] }}</strong>, pour les périodes suivantes :
+    </p>
+    {% elif palier == 2 %}
+    <p><strong>Objet : Relance — loyer impayé</strong></p>
+    <p>Madame, Monsieur,</p>
+    <p>
+      Sauf erreur de notre part, nous constatons que les loyers et charges relatifs au
+      bien situé <strong>{{ loc['adresse_complete'] }}</strong> n'ont pas été intégralement
+      réglés, pour les périodes suivantes :
+    </p>
+    {% else %}
+    <p><strong>Objet : Mise en demeure de payer — loyers impayés</strong></p>
+    <p>Madame, Monsieur,</p>
+    <p>
+      Sauf erreur de notre part, nous constatons que les loyers et charges relatifs au bien
+      situé <strong>{{ loc['adresse_complete'] }}</strong> n'ont pas été intégralement réglés
+      pour les périodes suivantes :
+    </p>
+    {% endif %}
+
+    {% if restitution_seule or regul_seule %}
+    <table class="lp-tab" data-testid="lettre-tableau">
+      <thead><tr><th>Désignation</th><th class="lp-d">Montant</th></tr></thead>
+      <tbody>
+      {% for r in periodes.restitutions %}
+        <tr data-testid="ligne-restitution">
+          <td>Remboursement du {{ r.date }} excédant votre crédit, à restituer (art. 1302-1 du Code civil)</td>
+          <td class="lp-d" data-testid="reste-periode" data-centimes="{{ r.montant }}">{{ r.montant|montant_fr }}</td>
+        </tr>
+      {% endfor %}
+      {% for a in periodes.ajustements %}
+        <tr data-testid="ligne-depart">
+          <td>{{ a.libelle }}</td>
+          <td class="lp-d" data-testid="reste-periode" data-centimes="{{ a.montant }}">{{ a.montant|montant_fr }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>{{ 'Total dû' if regul_seule else 'Total à restituer' }}</td>
+          <td class="lp-d" data-testid="total-du" data-centimes="{{ montant_total }}">{{ montant_total|montant_fr }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    {% else %}
+    
+    <table class="lp-tab" data-testid="lettre-tableau">
+      <thead>
+        <tr><th>Période</th><th class="lp-d">Appelé du mois</th><th class="lp-d">Déjà réglé (imputé)</th><th class="lp-d">Reste du mois</th></tr>
+      </thead>
+      <tbody>
+      {% for l in periodes.lignes %}
+        <tr data-testid="ligne-periode">
+          <td>{{ l.mois_libelle }}</td>
+          <td class="lp-d">{{ l.appele|montant_fr }}</td>
+          <td class="lp-d">{{ l.encaisse|montant_fr }}</td>
+          <td class="lp-d" data-testid="reste-periode" data-centimes="{{ l.reste }}">{{ l.reste|montant_fr }}</td>
+        </tr>
+      {% endfor %}
+      {% if periodes.arriere %}
+        <tr data-testid="ligne-arriere">
+          <td colspan="3">Arriéré antérieur</td>
+          <td class="lp-d" data-testid="reste-periode" data-centimes="{{ periodes.arriere }}">{{ periodes.arriere|montant_fr }}</td>
+        </tr>
+      {% endif %}
+      {% if periodes.restitutions %}
+        <tr data-testid="sous-total-loyers">
+          <td colspan="3">Loyers et charges impayés</td>
+          <td class="lp-d" data-centimes="{{ periodes.loyers_charges }}">{{ periodes.loyers_charges|montant_fr }}</td>
+        </tr>
+      {% endif %}
+      {% for r in periodes.restitutions %}
+        <tr data-testid="ligne-restitution">
+          <td colspan="3">Remboursement du {{ r.date }} excédant votre crédit, à restituer (art. 1302-1 du Code civil)</td>
+          <td class="lp-d" data-testid="reste-periode" data-centimes="{{ r.montant }}">{{ r.montant|montant_fr }}</td>
+        </tr>
+      {% endfor %}
+      {% for a in periodes.ajustements %}
+        <tr data-testid="ligne-depart">
+          <td colspan="3">{{ a.libelle }}</td>
+          <td class="lp-d" data-testid="reste-periode" data-centimes="{{ a.montant }}">{{ a.montant|montant_fr }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">Total dû</td>
+          <td class="lp-d" data-testid="total-du" data-centimes="{{ montant_total }}">{{ montant_total|montant_fr }}</td>
+        </tr>
+      </tfoot>
+    </table>
+    {% endif %}
+    {% if garde_tva and garde_tva.phrase %}<p data-testid="phrase-tva">{{ garde_tva.phrase }}</p>{% endif %}
+
+    {% if restitution_seule %}
+    <p>
+      Nous vous remercions de bien vouloir <strong>procéder à cette restitution dans les meilleurs délais</strong>, ou
+      de nous contacter si vous rencontrez une difficulté.
+    </p>
+    <p>
+      Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+      l'expression de nos salutations distinguées.
+    </p>
+    {% elif palier == 1 %}
+    <p>
+      Nous vous remercions de bien vouloir <strong>régulariser cette situation dans les meilleurs
+      délais</strong>, ou de nous contacter si vous rencontrez une difficulté passagère.
+    </p>
+    <p>
+      Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+      l'expression de nos salutations distinguées.
+    </p>
+    {% elif palier == 2 %}
+    <p>
+      Nous vous demandons de bien vouloir <strong>régulariser cette situation sans délai</strong>.
+      À défaut de retour de votre part, nous serons contraints d'engager une procédure de mise en
+      demeure.
+    </p>
+    <p>
+      Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+      l'expression de nos salutations distinguées.
+    </p>
+    {% else %}
+    
+    <p>
+      Nous vous mettons en demeure de régler la somme ci-dessus <strong>sous huit jours</strong>
+      à compter de la réception de ce courrier.
+    </p>
+    <p>
+      {{ phrase_commandement }}
+    </p>
+    {% if phrase_fsl %}<p data-testid="phrase-fsl">{{ phrase_fsl }}</p>{% endif %}
+    <p>
+      Nous restons disponibles pour tout échange amiable et vous prions d'agréer, Madame, Monsieur,
+      l'expression de nos salutations distinguées.
+    </p>
+    {% endif %}
+
+    <div class="mt-4">
+      <p>{{ loc['representant_legal'] or loc['nom_societe'] }}</p>
+      <p><em>{{ loc['nom_societe'] }}</em></p>
+    </div>
+
+    <div class="lp-pied">
+      {{ loc['nom_societe'] }} — {{ loc['adresse_siege'] }}
+    </div>
+</div>
+{% if qr_base64 %}
+<div style="margin-top:2em; padding-top:1em; border-top:1px solid #ddd; display:flex; align-items:center; gap:1em; max-width:760px; margin-left:auto; margin-right:auto;">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité"
+       style="width:80px; height:80px;" />
+  <div style="font-size:.7em; color:#888; line-height:1.4;">
+    <strong>Document authentifié</strong><br>
+    Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+    
+    ID : Relance-{{ today|replace('/', '') }}
+  </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

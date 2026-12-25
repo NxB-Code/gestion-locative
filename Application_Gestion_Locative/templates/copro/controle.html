@@ -1,0 +1,223 @@
+{% extends 'base.html' %}
+{% from 'copro/_macros.html' import pastille, mglobal, mjustifier, formulaire, supprimer, piece, aide with context %}
+{% block title %}Contrôle — lot {{ lot.numero_lot }} — {{ copro.nom }}{% endblock %}
+{% block page_title %}Contrôle des appels — lot {{ lot.numero_lot }}{% endblock %}
+
+{% block breadcrumb %}<nav aria-label="Retour" class="mb-3 small" data-testid="retour-synthese"><a href="{{ url_for('copro.synthese') }}" class="text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour à la synthèse</a></nav>{% endblock %}
+{% block content %}
+{% set retour = id_exercice if id_exercice else 'tous' %}
+{% include 'copro/_style.html' %}
+{% include 'copro/_documents.html' %}
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="copro-erreur">{{ erreur|copro_texte }}</div>{% endif %}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3 sy-barre" data-testid="barre-exercice">
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('copro.base_calcul', id_copro=copro.id_copro) }}">Base de calcul</a>
+  <a class="btn btn-sm btn-outline-secondary" data-testid="suivi-compte" href="{{ url_for('copro.compte_lot', id_lot=lot.id_lot, exercice=id_exercice) if id_exercice else url_for('copro.compte_lot', id_lot=lot.id_lot) }}">Suivi du compte</a>
+  {% if syndic %}<span class="text-muted small">Syndic : {{ syndic.nom }}</span>{% endif %}
+  <span class="ms-auto small text-muted">Exercice :</span>
+  {% for e in exercices %}
+    <a class="btn btn-sm {{ 'btn-secondary' if e.id_exercice == id_exercice else 'btn-outline-secondary' }}" href="{{ url_for('copro.controle', id_lot=lot.id_lot, exercice=e.id_exercice) }}">{{ e.date_debut[:4] }}{% if e.date_fin[:4] != e.date_debut[:4] %}–{{ e.date_fin[:4] }}{% endif %}</a>
+  {% endfor %}
+  <a class="btn btn-sm {{ 'btn-secondary' if not id_exercice else 'btn-outline-secondary' }}" href="{{ url_for('copro.controle', id_lot=lot.id_lot, exercice='tous') }}">Tous</a>
+</div>
+
+{% if compte.doute %}<div class="alert alert-warning" role="alert" data-testid="question-premier-releve">{{ compte.doute.question|copro_texte }} <a href="{{ url_for('copro.releve_ecritures', id_releve=compte.doute.id_releve) }}">Saisir les écritures de ce relevé</a></div>{% endif %}
+
+
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+  <div class="sy-tuile" data-testid="tuile-appels"><div class="sy-valeur">{{ synthese.nb_appels_controles }}<span class="text-muted small"> / {{ synthese.nb_appels }}</span></div><div class="sy-legende">appel(s) contrôlé(s)</div></div>
+  <div class="sy-tuile {% if synthese.nb_ecarts %}sy-tuile-ecart{% endif %}" data-testid="tuile-ecarts"><div class="sy-valeur">{{ synthese.nb_ecarts }}</div><div class="sy-legende">en écart</div></div>
+  <div class="sy-tuile {% if synthese.a_justifier_centimes %}sy-tuile-ecart{% endif %}" data-testid="tuile-a-justifier"><div class="sy-valeur">{{ mjustifier(synthese.a_justifier_centimes, synthese.a_justifier_defaveur_centimes, synthese.a_justifier_faveur_centimes) }}</div><div class="sy-legende">à faire justifier</div></div>
+  <div class="sy-tuile" data-testid="tuile-solde-recu"><div class="sy-valeur">{% if compte.solde_recu_centimes is none %}<span class="text-muted">à vérifier</span>{% else %}{{ mglobal(compte.solde_recu_centimes) }}{% endif %}</div><div class="sy-legende">solde d’après les appels reçus</div></div>
+  <div class="sy-tuile" data-testid="tuile-solde-recalcule"><div class="sy-valeur">{% if compte.doute and compte.solde_recalcule_centimes is none %}<span class="text-muted">à vérifier</span>{% elif compte.solde_recalcule_centimes is none %}<span class="text-muted" title="Au moins un appel n’a pas de base de calcul">incomplet</span>{% else %}{{ mglobal(compte.solde_recalcule_centimes) }}{% endif %}</div><div class="sy-legende">solde recalculé</div></div>
+  {% if compte.effet_erreurs_centimes %}<div class="sy-tuile" data-testid="tuile-effet-ecarts"><div class="sy-valeur sy-montant">{{ compte.effet_erreurs_centimes|copro_ecart }}</div><div class="sy-legende">effet cumulé des écarts d’appel</div></div>{% endif %}
+</div>
+
+{{ aide('Portée du contrôle', 'Le contrôle porte sur l’application des tantièmes et des votes, pas sur l’opportunité d’une dépense approuvée en AG.') }}
+
+{% if alertes_justifier %}
+<div class="sy-bandeau-ecart" role="alert" data-testid="bandeau-ecart">
+  <strong>À faire justifier</strong>
+  <ul>{% for a in alertes_justifier %}<li data-code="{{ a.code }}">{{ a.message|copro_texte }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if alertes_provision %}
+<div class="sy-bandeau-provision" role="status" data-testid="bandeau-provision">
+  <strong>Écarts de provision, rattrapés à la régularisation</strong>
+  <ul>{% for a in alertes_provision %}<li data-code="{{ a.code }}">{{ a.message|copro_texte }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-appels">
+  <div class="card-header"><strong>Appels de fonds</strong></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 sortable" data-testid="table-appels">
+      <thead class="table-light"><tr>
+        <th data-col="0" class="text-end">Rang</th><th data-col="1">Exigible le</th>
+        <th data-col="2" class="text-end">Reçu</th><th data-col="3" class="text-end">Attendu</th><th data-col="4" class="text-end">Écart</th>
+        <th data-col="5">Statut</th><th data-col="6">Méthode</th><th>Détail</th>
+      </tr></thead>
+      <tbody>
+        {% for a in appels %}
+        {% set arrondi = a.statut == 'ARRONDI' or (a.statut == 'A_VERIFIER' and a.decision == 'ARRONDI') %}
+        <tr id="appel-{{ a.id_appel }}" data-testid="ligne-appel-{{ a.id_appel }}">
+          <td class="text-end" data-val="{{ a.rang or 0 }}">{{ a.rang if a.rang else 'hors budget' }}</td>
+          <td data-val="{{ a.date_exigibilite }}">{{ a.date_exigibilite|copro_date }}</td>
+          <td class="text-end sy-montant" data-val="{{ a.total_lignes_centimes }}" data-testid="recu-appel-{{ a.id_appel }}">{{ a.total_lignes_centimes|montant_fr }}</td>
+          <td class="text-end sy-montant" data-val="{{ a.attendu_total_centimes or 0 }}" data-testid="attendu-appel-{{ a.id_appel }}">{% if a.attendu_total_centimes is none %}<span class="text-muted">—</span>{% else %}{{ a.attendu_total_centimes|montant_fr }}{% endif %}</td>
+          <td class="text-end sy-montant" data-val="{{ a.ecart_centimes or 0 }}" data-testid="ecart-appel-{{ a.id_appel }}">
+            {% if a.ecart_centimes is none %}<span class="text-muted">—</span>
+            {% elif a.ecart_centimes == 0 %}<span class="text-muted">{{ 0|montant_fr }}</span>
+            {% else %}<span class="sy-ecart sy-ecart-{{ 'arrondi' if arrondi else (a.nature_ecart or 'provisionnel') }}" data-nature="{{ a.nature_ecart }}">{{ a.ecart_centimes|copro_ecart }}</span>
+              {% if a.statut == 'ECART' and a.nature_ecart == 'provisionnel' %}<small class="d-block text-muted" data-testid="mention-provisionnel">{{ mention_provisionnel }}</small>{% endif %}
+              {% if a.statut == 'ECART' and a.libelle %}<small class="d-block text-muted">{{ a.libelle }}</small>{% endif %}
+            {% endif %}
+          </td>
+          <td data-val="{{ a.statut }}" data-testid="statut-appel-{{ a.id_appel }}">{{ pastille(a.statut, a.nature_ecart) }}{% if a.statut == 'A_VERIFIER' and a.decision in ('ECART', 'ARRONDI') %} <small class="d-block text-muted" data-testid="decision-appel-{{ a.id_appel }}">lignes recalculées : {{ libelles_statut.get(a.decision, a.decision)|lower }}</small>{% endif %}</td>
+          <td>{% if a.methode and a.statut != 'BASE_MANQUANTE' %}{{ libelles_methode.get(a.methode, a.methode) }}{% if a.methodes_conformes|length > 1 %} <span class="text-muted small">(les deux concordent)</span>{% endif %}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td><a href="#detail-appel-{{ a.id_appel }}">détail</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-muted py-4 text-center" data-testid="appels-vides">Aucun appel saisi{% if id_exercice %} pour cet exercice{% endif %}. Saisissez-en un ci-dessous : le contrôle le comparera au calcul.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% for a in appels %}
+{% set erreur_ligne = form_erreur == 'appel_ligne' and valeurs.get('id_appel') == a.id_appel|string %}
+<details class="sy-detail" id="detail-appel-{{ a.id_appel }}" data-testid="detail-appel-{{ a.id_appel }}" {% if erreur_ligne %}open{% endif %}>
+  <summary>Appel {{ ('n°' ~ a.rang) if a.rang else 'hors budget' }} du {{ a.date_exigibilite|copro_date }} — total annoncé {{ a.total_annonce_centimes|montant_fr }}</summary>
+  {% if a.raisons_base_manquante %}<p class="small text-muted mt-2 mb-1" data-testid="raisons-{{ a.id_appel }}">Base manquante : {{ a.raisons_base_manquante|join(' ; ')|copro_texte }}.</p>{% endif %}
+  <table class="table table-sm mt-2 mb-2">
+    <thead class="table-light"><tr><th>Ligne</th><th class="text-end">Reçu</th><th class="text-end">Attendu</th><th class="text-end">Écart</th><th>Statut</th><th></th></tr></thead>
+    <tbody>
+      {% for l in a.lignes %}
+      <tr><td>{{ l.libelle or libelles_nature.get(l.kind, l.kind) }}<br><span class="small text-muted">{{ {'budget': 'Budget (provision)', 'fonds_travaux': 'Fonds de travaux', 'travaux': 'Travaux votés', 'reprise': 'Reprise telle quelle', 'regularisation_reprise': 'Régularisation'}.get(l.kind, l.kind) }}</span></td>
+        <td class="text-end sy-montant">{{ l.recu_centimes|montant_fr }}</td>
+        <td class="text-end sy-montant">{% if l.attendu_centimes is none %}—{% else %}{{ l.attendu_centimes|montant_fr }}{% endif %}</td>
+        <td class="text-end sy-montant">{% if l.ecart_centimes is none %}—{% else %}{{ l.ecart_centimes|copro_ecart }}{% endif %}</td>
+        <td data-testid="statut-ligne-{{ a.id_appel }}-{{ loop.index }}">{{ pastille(l.statut, l.nature_ecart) }}</td>
+        <td class="small text-muted">{{ (l.mention or l.raison or '')|copro_texte }}{% if l.annuel_ecart_centimes %}<br>écart annuel de la clé : {{ l.annuel_ecart_centimes|copro_ecart }}{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <table class="table table-sm mb-2"><thead class="table-light"><tr><th>Lignes saisies</th><th>Nature</th><th class="text-end">Montant</th><th></th></tr></thead><tbody>
+    {% for l in a.appel.lignes %}
+    <tr><td>{{ l.libelle or '—' }}{% if l.id_cle %} <span class="small text-muted">· {{ cles[l.id_cle].libelle if l.id_cle in cles else l.id_cle }}</span>{% endif %}
+        {% if l.nature == 'regularisation' and l.id_exercice_regularise %}{% for e in exercices if e.id_exercice == l.id_exercice_regularise %}<span class="small text-muted">· exercice clos le {{ e.date_fin|copro_date }}</span>{% endfor %}{% endif %}</td><td>{{ libelles_nature.get(l.nature, l.nature) }}</td>
+      <td class="text-end sy-montant">{{ l.montant_centimes|montant_fr }}</td>
+      <td class="text-end">{{ supprimer('appel_ligne', l.id_ligne, 'Supprimer cette ligne d’appel ?', retour) }}</td></tr>
+    {% else %}<tr><td colspan="4" class="text-muted">Aucune ligne saisie.</td></tr>{% endfor %}
+  </tbody></table>
+  {% for al in a.alertes if al.code in ('total_imprime_incoherent', 'ligne_non_recalculable', 'appel_travaux_sans_vote', 'avis_sans_objet', 'imputation_mutation', 'appel_sans_budget_vote', 'appel_en_double', 'exigibilite_hors_exercice', 'fonds_travaux_avant_vote') %}
+  <p class="small mb-1" data-code="{{ al.code }}"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ al.message|copro_texte }}</p>
+  {% endfor %}
+  <details class="mt-2" {% if erreur_ligne %}open{% endif %}>
+    <summary class="btn btn-sm btn-outline-secondary">Ajouter une ligne à cet appel</summary>
+    <div class="sy-formulaire">{{ formulaire('appel_ligne', url_for('copro.creer_objet', entite='appel_ligne'), valeurs if erreur_ligne else {'id_exercice_regularise': a.exercice_regularise_defaut or ''}, options, {'id_appel': a.id_appel, 'retour_exercice': retour}, 'Ajouter la ligne', 'sy-ligne-' ~ a.id_appel, False) }}</div>
+  </details>
+  <div class="mt-2 d-flex flex-column gap-1">
+    {{ piece('appel', a.id_appel, 'avis', pieces_appel[a.id_appel], retour) }}
+  </div>
+  <div class="mt-2 d-flex gap-2 align-items-center"><a class="btn btn-sm btn-outline-secondary" data-testid="modifier-grille-{{ a.id_appel }}" href="{{ url_for('copro.appel_grille', id_appel=a.id_appel) }}">Modifier en grille</a> <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('copro.modifier_objet', entite='appel', ident=a.id_appel) }}">Modifier l’appel</a>{{ supprimer('appel', a.id_appel, 'Supprimer cet appel et ses lignes ?', retour) }}</div>
+</details>
+{% endfor %}
+
+
+{% for r in regul if r.statut != 'BASE_MANQUANTE' or r.par_cle or r.rangs_manquants %}
+<div class="card shadow-sm mb-4" data-testid="bloc-regularisation-{{ r.id_exercice }}">
+  <div class="card-header d-flex align-items-center gap-2"><strong>Régularisation de l’exercice</strong> {{ pastille(r.statut) }}
+    {% if r.statut == 'ECART' %}<span class="sy-ecart sy-ecart-definitif" data-nature="definitif" data-testid="ecart-regul-{{ r.id_exercice }}">{{ r.ecart_centimes|copro_ecart }}</span>{% endif %}</div>
+  <div class="card-body small">
+    {% if r.raison %}<p class="text-muted mb-2" data-testid="raison-regul-{{ r.id_exercice }}">{{ r.raison|copro_texte|capitalize }}.</p>{% endif %}
+    {% if r.par_cle %}
+    <table class="table table-sm mb-2"><thead class="table-light"><tr><th>Clé</th><th class="text-end">Charges</th><th class="text-end">Produits</th><th class="text-end">Part nette du lot</th><th class="text-end">Provisions reçues</th><th class="text-end">Régularisation attendue</th></tr></thead><tbody>
+      {% for c in r.par_cle %}<tr><td>{{ c.libelle }}</td><td class="text-end sy-montant">{{ c.charges_centimes|montant_fr }}</td><td class="text-end sy-montant">{{ c.produits_centimes|montant_fr }}</td><td class="text-end sy-montant">{{ c.part_nette_centimes|montant_fr }}</td><td class="text-end sy-montant">{{ c.provisions_recues_centimes|montant_fr }}</td><td class="text-end sy-montant">{{ c.regularisation_centimes|copro_ecart }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if r.attendu_centimes is not none %}<p class="mb-0">Attendue : <strong class="sy-montant">{{ r.attendu_centimes|copro_ecart }}</strong>{% if r.recu_centimes is not none %} · reçue : <strong class="sy-montant">{{ r.recu_centimes|copro_ecart }}</strong>{% endif %}</p>{% endif %}
+  </div>
+</div>
+{% endfor %}
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-compte">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2"><strong>Compte copropriétaire</strong>
+    <span class="small text-muted">positif = dû par la SCI · arrêté au {{ compte.date_solde|copro_date }}</span></div>
+  <div class="card-body">
+    {% if compte.report_initial %}<p class="small text-muted">Report initial : {{ compte.report_initial.solde_centimes|montant_fr }} (premier relevé, <strong>non vérifié</strong>).</p>{% endif %}
+    
+    <table class="table table-sm mb-2" data-testid="table-compte"><thead class="table-light"><tr><th>Date</th><th>Mouvement</th><th class="text-end">Montant</th><th class="text-end">Solde annoncé</th><th></th></tr></thead><tbody>
+      {% for ev in compte.evenements %}
+      <tr><td>{{ ev.date|copro_date }}</td>
+        <td>{{ {'appel': 'Appel exigible', 'paiement': 'Paiement', 'releve': 'Relevé du syndic'}[ev.type] }}{% if ev.statut %} {{ pastille(ev.statut, ev.nature_ecart) }}{% endif %}{% if ev.type == 'appel' and (compte.premier_releve or {}).get(ev.id) == 'compris' %} <small class="text-muted">déjà compris dans le premier relevé</small>{% endif %}</td>
+        <td class="text-end sy-montant">{% if ev.type == 'releve' %}<span class="text-muted">—</span>{% else %}{{ ev.montant_centimes|montant_fr }}{% endif %}</td>
+        <td class="text-end sy-montant">{% if ev.type == 'releve' %}{{ ev.montant_centimes|montant_fr }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td class="text-end">{% if ev.type == 'paiement' %}{{ supprimer('paiement', ev.id, 'Supprimer ce paiement ?', retour) }}{% elif ev.type == 'releve' %}<a class="btn btn-sm btn-outline-secondary py-0 me-1" data-testid="saisir-ecritures-{{ ev.id }}" href="{{ url_for('copro.releve_ecritures', id_releve=ev.id) }}">Saisir les écritures</a>{{ supprimer('releve', ev.id, 'Supprimer ce relevé ?', retour) }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="text-muted">Aucun mouvement saisi.</td></tr>{% endfor %}
+    </tbody></table>
+    {% for r in compte.releves if r.ecart_releve_centimes %}
+    <p class="small mb-1" data-testid="ecart-releve-{{ r.id_releve }}">Relevé du {{ r.date_arrete|copro_date }} : {{ r.solde_annonce_centimes|montant_fr }} annoncé contre {{ r.solde_recu_centimes|montant_fr }} d’après les appels et paiements saisis — écart <span class="sy-ecart sy-ecart-definitif" data-nature="definitif">{{ r.ecart_releve_centimes|copro_ecart }}</span> (paiement non imputé ou appel non vu ?).</p>
+    {% endfor %}
+    {% for r in compte.releves if r.lecture == 'emission' and not r.ecart_releve_centimes and not r.est_report_initial %}
+    <p class="small text-muted mb-1" data-testid="lecture-releve-{{ r.id_releve }}">Relevé du {{ r.date_arrete|copro_date }} : concorde avec les appels comptés à leur date d’émission.</p>
+    {% endfor %}
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-pieces">
+  <div class="card-header"><strong>Pièces manquantes</strong> <span class="text-muted small">({{ pieces_manquantes|length }})</span></div>
+  <div class="card-body d-flex flex-column gap-2">
+    {% for p in pieces_manquantes %}
+    <div><span class="small text-muted">{{ p.contexte|copro_texte }}</span>
+      <div class="sy-piece-ligne">{{ piece(p.objet, p.id_objet, p.role, [], retour) }}</div></div>
+    {% else %}<p class="text-muted mb-0">Aucune pièce manquante.</p>{% endfor %}
+  </div>
+</div>
+
+
+{% set constats = alertes|rejectattr('code', 'in', ['ecart_appel', 'ecart_regularisation', 'solde_divergent', 'piece_manquante'])|list %}
+{% if constats %}
+<details class="sy-detail" data-testid="constats"><summary>Constats ({{ constats|length }})</summary>
+  <ul class="small mt-2 mb-0">{% for a in constats %}<li data-code="{{ a.code }}">{{ a.message|copro_texte }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+
+<div class="card shadow-sm mb-4" data-testid="bloc-saisie">
+  <div class="card-header"><strong>Saisir</strong></div>
+  <div class="card-body d-flex flex-column gap-2">
+    <div><a class="btn btn-sm btn-primary" data-testid="action-principale" href="{{ url_for('copro.appel_nouveau', id_lot=lot.id_lot, exercice=id_exercice) if id_exercice else url_for('copro.appel_nouveau', id_lot=lot.id_lot) }}">Saisir un appel</a></div>
+    <details {% if form_erreur == 'appel' %}open{% endif %}>
+      <summary class="btn btn-sm btn-outline-secondary">Appel seul, lignes saisies une à une</summary>
+      <div class="sy-formulaire">{{ formulaire('appel', url_for('copro.creer_objet', entite='appel'), valeurs if form_erreur == 'appel' else {'id_exercice': id_exercice or ''}, options, {'id_lot': lot.id_lot, 'retour_exercice': retour}, 'Enregistrer l’appel', 'sy-nouvel-appel', False) }}</div>
+    </details>
+    <details {% if form_erreur == 'paiement' %}open{% endif %}>
+      <summary class="btn btn-sm btn-outline-secondary">Nouveau paiement</summary>
+      <div class="sy-formulaire">
+        <p class="small text-muted mb-2">{% if propositions %}{{ propositions|length }} débit(s) bancaire(s) de la société non encore utilisé(s) : choisissez-en un (le montant payé est alors celui du débit), ou saisissez le paiement librement.{% else %}Aucun débit bancaire disponible pour cette société : saisie libre.{% endif %}</p>
+        {{ formulaire('paiement', url_for('copro.creer_objet', entite='paiement'), valeurs if form_erreur == 'paiement' else {}, options, {'id_lot': lot.id_lot, 'retour_exercice': retour}, 'Enregistrer le paiement', 'sy-nouveau-paiement', False) }}
+      </div>
+    </details>
+    <details {% if form_erreur == 'releve' %}open{% endif %}>
+      <summary class="btn btn-sm btn-outline-secondary">Nouveau relevé de compte</summary>
+      <div class="sy-formulaire">{{ formulaire('releve', url_for('copro.creer_objet', entite='releve'), valeurs if form_erreur == 'releve' else {}, options, {'id_lot': lot.id_lot, 'retour_exercice': retour}, 'Enregistrer le relevé', 'sy-nouveau-releve', False) }}</div>
+    </details>
+  </div>
+</div>
+
+<script>
+  /* Choisir un débit bancaire pré-remplit le montant payé. */
+  document.querySelectorAll('select[data-sy-debit]').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var o = sel.options[sel.selectedIndex];
+      var champ = sel.form && sel.form.elements['montant_centimes'];
+      if (o && o.dataset.montant && champ && !champ.value) champ.value = o.dataset.montant;
+    });
+  });
+</script>
+{% endblock %}

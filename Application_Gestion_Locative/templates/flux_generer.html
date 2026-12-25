@@ -1,0 +1,304 @@
+{% extends 'base.html' %}
+{% block title %}Générer les flux du mois{% endblock %}
+{% block page_title %}Génération automatique des appels de loyer{% endblock %}
+{% block content %}
+
+{% macro pastille_point(p, id_locataire) -%}
+<a class="pastille-point" data-point="{{ p.code }}" title="{{ p.texte }}"
+   href="{% if p.cible == 'renouvellement' %}{{ nav_url('locatif.renouvellement_baux') }}{% elif p.cible == 'sortie' %}{{ nav_url('locataires.locataire_sortie', id_locataire=id_locataire) }}{% elif p.cible == 'fiche_societe' %}{{ nav_url('societes.societes_modifier', id_societe=p.id_societe) }}{% else %}{{ nav_url('locataires.locataires_modifier', id_locataire=id_locataire) }}{% endif %}">{{ p.court or p.texte }}</a>
+{%- endmacro %}
+<style>
+  .pastille-point { display:inline-block; padding:.05rem .5rem; border-radius:999px; font-size:.75rem; white-space:nowrap;
+                    background:var(--gl-attention); color:var(--gl-sur-attention); text-decoration:none; }
+  .pastille-point:hover { text-decoration:underline; color:var(--gl-sur-attention); }
+  @media (max-width: 767.98px) {
+    .flux-generer-actions { flex-wrap: wrap; }
+    .flux-generer-actions .btn,
+    .flux-generer-actions form { width: 100%; }
+    .flux-generer-actions form .btn { width: 100%; }
+  }
+</style>
+
+<div style="max-width:980px">
+
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-center">{% include '_navigation_champs.html' %}
+      <div class="col-auto">
+        {% set mois_parts = mois.split('-') %}
+        {% set annee = mois_parts[0]|int %}
+        {% set moisnum = mois_parts[1]|int %}
+        {% set prev_mois = '%04d-%02d'|format(annee if moisnum > 1 else annee - 1, moisnum - 1 if moisnum > 1 else 12) %}
+        {% set next_mois = '%04d-%02d'|format(annee if moisnum < 12 else annee + 1, moisnum + 1 if moisnum < 12 else 1) %}
+        <a href="?mois={{ prev_mois }}" class="btn btn-outline-secondary btn-sm" title="Mois précédent">
+          <i class="bi bi-chevron-left"></i>
+        </a>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Mois à générer</label>
+        <input type="month" name="mois" class="form-control" value="{{ mois }}" min="{{ plancher_mois() }}" required>
+      </div>
+      <div class="col-auto">
+        <a href="?mois={{ next_mois }}" class="btn btn-outline-secondary btn-sm mt-4" title="Mois suivant">
+          <i class="bi bi-chevron-right"></i>
+        </a>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary mt-4">
+          <i class="bi bi-search me-1"></i>Prévisualiser
+        </button>
+      </div>
+      <div class="col-auto">
+        <a href="?mois={{ today_mois }}" class="btn btn-outline-info btn-sm mt-4" title="Revenir au mois en cours">
+          <i class="bi bi-calendar-check me-1"></i>Ce mois
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center">
+    <i class="bi bi-eye me-2 text-primary"></i>
+    <strong>Prévisualisation — {{ mois }}</strong>
+    <span class="ms-auto badge bg-primary">{{ preview|length }} locataire(s) actif(s)</span>
+  </div>
+  <div class="card-body p-0">
+    {% if preview %}{% set avec_tva = preview|selectattr('tva_ligne')|list|length %}
+    <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Locataire</th>
+          <th>Bien</th>
+          <th>Loyer HC</th>
+          <th>Charges</th>{% if avec_tva %}
+          <th>TVA</th>{% endif %}
+          <th>Total</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% set total_a_creer = namespace(v=0) %}
+      {% set total_affiche_sum = namespace(v=0.0) %}
+      {% for l in preview %}
+        {% set pr = l.get('prorata', {}) if l is mapping else {} %}
+        <tr class="{% if l['flux_existant'] or l['flux_annule'] or l['flux_avant_reprise'] or l['flux_pas_commence'] or l['refus_bail'] %}table-secondary{% endif %}">
+          <td>
+            {{ l['identite_complete'] }}
+            {% if pr.get('appliquer') %}
+              <br>
+              <small class="{% if pr['raison'] == 'premier_mois' %}text-primary{% else %}text-warning{% endif %}">
+                <i class="bi bi-{% if pr['raison'] == 'premier_mois' %}box-arrow-in-right{% else %}box-arrow-right{% endif %} me-1"></i>
+                <strong>Prorata {% if pr['raison'] == 'premier_mois' %}1er mois{% else %}dernier mois{% endif %}</strong>
+                — {{ pr['detail'] }}
+                ({{ "%.0f"|format(pr['coeff'] * 100) }}%)
+              </small>
+            {% endif %}
+            
+            {% for p in (l.get('points') or []) %}
+              <br>{{ pastille_point(p, l['id_locataire']) }}
+            {% endfor %}
+          </td>
+          <td><small class="text-muted">{{ (l['adresse_complete'] or '')[:40] }}</small></td>
+          {% if l['refus_bail'] %}
+          
+          <td>—</td>
+          <td>—</td>
+          <td>—</td>{% if avec_tva %}
+          <td>—</td>{% endif %}
+          <td>
+            <span class="badge bg-danger" data-refus-bail="{{ l['id_locataire'] }}">
+              <i class="bi bi-exclamation-triangle me-1"></i>Loyer non calculé
+            </span>
+            <div class="small">{{ l['refus_bail'] }}</div>
+            <a class="small" href="{{ url_for('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}">Fiche</a>
+          </td>
+          {% else %}
+          <td>
+            {% if pr.get('appliquer') %}
+              <span class="text-decoration-line-through text-muted small">{{ (l['loyer'] or 0)|montant_fr }}</span>
+              <strong>{{ l['loyer_affiche']|montant_fr }}</strong>
+            {% else %}
+              {{ (l['loyer_affiche'] or 0)|montant_fr }}
+            {% endif %}
+          </td>
+          <td>
+            {% if pr.get('appliquer') %}
+              <span class="text-decoration-line-through text-muted small">{{ (l['charges_bail'] or 0)|montant_fr }}</span>
+              <strong>{{ l['charges_affiche']|montant_fr }}</strong>
+            {% else %}
+              {{ (l['charges_affiche'] or 0)|montant_fr }}
+            {% endif %}
+          </td>{% if avec_tva %}
+          <td>
+            {% if l.get('tva_raison') %}
+              <span class="badge bg-warning text-dark" data-tva-raison="{{ l['id_locataire'] }}">TVA non calculée</span>
+              <div class="small">{{ l['tva_raison'] }}</div>
+              {% if l.get('raison_bien') %}
+                <a class="small" href="{{ url_for('biens.biens_modifier', id_bien=l['raison_bien']) }}">Fiche du bien</a>
+              {% else %}
+                <a class="small" href="{{ url_for('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}">Fiche</a>
+              {% endif %}
+            {% elif l.get('tva_comprise') %}
+              {{ l['tva_comprise']|montant_fr }} <small class="text-muted">comprise dans le loyer</small>
+            {% elif l.get('tva') %}
+              {{ l['tva']|montant_fr }}
+            {% else %}—{% endif %}
+          </td>{% endif %}
+          <td class="fw-semibold">
+            {% if pr.get('appliquer') %}
+              <span class="text-decoration-line-through text-muted small">{{ (l['total'] or 0)|montant_fr }}</span>
+              <strong class="text-primary">{{ l['total_affiche']|montant_fr }}</strong>
+            {% else %}
+              {{ (l['total_affiche'] or 0)|montant_fr }}
+            {% endif %}
+          </td>
+          <td>
+            {% if l['flux_existant'] %}
+              <span class="badge bg-secondary">
+                <i class="bi bi-check2 me-1"></i>Déjà existant
+              </span>
+            {% elif l['flux_annule'] %}
+              
+              <span class="badge bg-warning text-dark" data-flux-annule="{{ l['flux_annule'] }}">
+                <i class="bi bi-archive me-1"></i>Annulé
+              </span>
+              <a class="small ms-1" href="{{ url_for('parametres.archives_liste') }}#tab-loyers">Restaurer</a>
+            {% elif l['flux_avant_reprise'] %}
+              
+              <span class="badge bg-secondary" data-flux-avant-reprise="{{ l['flux_avant_reprise'] }}">
+                <i class="bi bi-skip-backward me-1"></i>Avant sa reprise
+              </span>
+              <a class="small ms-1" href="{{ url_for('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}">Fiche</a>
+            {% elif l['flux_pas_commence'] %}
+              <span class="badge bg-secondary" data-flux-pas-commence="{{ l['id_locataire'] }}">
+                <i class="bi bi-calendar-event me-1"></i>Bail pas encore commencé ({{ l['flux_pas_commence'] }})
+              </span>
+              <a class="small ms-1" href="{{ url_for('locataires.locataires_modifier', id_locataire=l['id_locataire']) }}">Fiche</a>
+            {% else %}
+              <span class="badge bg-success">
+                <i class="bi bi-plus-circle me-1"></i>À créer
+              </span>
+              {% set total_a_creer.v = total_a_creer.v + 1 %}
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% if not l['flux_existant'] and not l['flux_annule'] and not l['flux_avant_reprise'] and not l['flux_pas_commence'] and not l['refus_bail'] %}
+          {% set total_affiche_sum.v = total_affiche_sum.v + (l['total_affiche'] or 0) %}
+        {% endif %}
+      {% endfor %}
+      </tbody>
+      <tfoot class="table-light">
+        <tr>
+          <td colspan="{{ 5 if avec_tva else 4 }}" class="fw-bold text-end">Total à générer :</td>
+          <td class="fw-bold text-success">
+            {{ total_affiche_sum.v|montant_fr }}
+          </td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+    {% else %}
+      <div class="text-center text-muted py-4">
+        <i class="bi bi-people display-4 d-block mb-2"></i>
+        Aucun locataire actif trouvé.
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+
+{% if exclus %}
+<div class="gl-aide mb-4" id="exclus_generation">
+  <strong>{{ exclus|length }} locataire(s) exclu(s) — bail terminé</strong>
+  <ul class="list-unstyled mb-0 mt-1">
+    {% for e in exclus %}
+    <li data-exclu="{{ e.id_locataire }}">{{ e.identite_complete }}
+      {% for p in e.points %}{{ pastille_point(p, e.id_locataire) }} {% endfor %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+
+{% if preavis %}
+<div class="gl-aide mb-4" id="preavis_non_appeles">
+  {{ preavis.debut }}{% for l in preavis.locataires %}<a href="{{ url_for('locataires.locataires_modifier', id_locataire=l.id_locataire) }}">{{ l.nom }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{{ preavis.fin }}
+</div>
+{% endif %}
+
+
+{% set nb_a_creer = preview | selectattr('flux_existant', 'none') | selectattr('flux_annule', 'none') | selectattr('flux_avant_reprise', 'none') | selectattr('flux_pas_commence', 'none') | selectattr('refus_bail', 'none') | list | length %}
+{% set nb_refus_bail = preview | rejectattr('refus_bail', 'none') | list | length %}
+{% set nb_pas_commence = preview | rejectattr('flux_pas_commence', 'none') | list | length %}
+{% set nb_annules = preview | rejectattr('flux_annule', 'none') | list | length %}
+{% set nb_avant_reprise = preview | rejectattr('flux_avant_reprise', 'none') | list | length %}
+{% if preview %}
+<div class="card border-0 bg-light">
+  <div class="card-body d-flex align-items-center gap-3 flux-generer-actions">
+    <div>
+      {% if nb_a_creer > 0 %}
+        <strong class="text-success">{{ nb_a_creer }} flux à créer</strong>
+        {% set nb_existants = preview|length - nb_a_creer - nb_annules - nb_avant_reprise - nb_pas_commence - nb_refus_bail %}
+        {% if nb_existants > 0 %}
+          — <span class="text-muted">{{ nb_existants }} ignoré(s) (déjà existants)</span>
+        {% endif %}
+      {% elif nb_annules == 0 and nb_avant_reprise == 0 and nb_pas_commence == 0 and nb_refus_bail == 0 %}
+        <span class="text-muted">
+          <i class="bi bi-check-circle-fill text-success me-1"></i>
+          Tous les flux de ce mois existent déjà.
+        </span>
+      {% else %}
+        <span class="text-muted">Aucun flux à créer pour ce mois.</span>
+      {% endif %}
+      {% if nb_annules > 0 %}
+        <div class="small text-warning-emphasis" data-annules-apercu="{{ nb_annules }}">
+          <i class="bi bi-archive me-1"></i>{{ nb_annules }} loyer(s) annulé(s) pour {{ mois }} :
+          {% for l in preview if l['flux_annule'] %}{{ l['identite_complete'] }}{% if not loop.last %}, {% endif %}{% endfor %}.
+          Pour le reprendre, restaurez-le depuis <a href="{{ url_for('parametres.archives_liste') }}#tab-loyers">Archives</a>.
+        </div>
+      {% endif %}
+      {% if nb_avant_reprise > 0 %}
+        <div class="small text-secondary" data-avant-reprise-apercu="{{ nb_avant_reprise }}">
+          <i class="bi bi-skip-backward me-1"></i>{{ nb_avant_reprise }} locataire(s) : mois antérieur à leur point de reprise
+          ({% for l in preview if l['flux_avant_reprise'] %}{{ l['identite_complete'] }}{% if not loop.last %}, {% endif %}{% endfor %}) :
+          rien n'est créé, le passé est celui de la direction.
+        </div>
+      {% endif %}
+    </div>
+    {% if nb_a_creer > 0 %}
+    <form method="post" class="ms-auto" data-carte-formulaire="flux_generer-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}">{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="mois" value="{{ mois }}">
+      <button type="submit" class="btn btn-primary btn-lg"
+              onclick='return confirm({{ ("Générer " ~ nb_a_creer ~ " flux pour " ~ mois ~ " ?")|tojson }})'>
+        <i class="bi bi-lightning-charge-fill me-2"></i>
+        Générer {{ nb_a_creer }} flux
+      </button>
+    </form>
+    {% endif %}
+    <a href="{{ nav_retour_url or url_for('flux_liste') }}" class="btn btn-outline-secondary {% if nb_a_creer == 0 %}ms-auto{% endif %}">
+      <i class="bi bi-arrow-left me-1"></i>Retour aux flux
+    </a>
+  </div>
+</div>
+{% endif %}
+
+<div class="mt-3 small text-muted">
+  <i class="bi bi-info-circle me-1"></i>
+  Les flux utilisent le loyer HC indexé (ou loyer de bail) + charges.
+  Ils sont créés au statut <strong>En attente</strong> — encaissez-les ensuite depuis la liste des flux.
+  Les locataires ayant déjà un flux pour ce mois sont automatiquement ignorés.
+  <br>
+  <i class="bi bi-percent me-1 text-primary"></i>
+  <strong class="text-primary">Prorata temporis</strong> : appliqué automatiquement pour le premier mois (entrée en cours de mois)
+  et le dernier mois (sortie avant la fin du mois). Formule légale : loyer × (jours occupés ÷ jours du mois).
+</div>
+
+</div>
+{% endblock %}

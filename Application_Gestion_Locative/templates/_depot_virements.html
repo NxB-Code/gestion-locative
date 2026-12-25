@@ -1,0 +1,51 @@
+
+{% if vir %}
+<div class="no-print d-print-none mb-3" data-testid="depot-reste">
+  {% if vir.phrase %}<div class="alert alert-info py-2 mb-2 small" data-testid="phrase-reste-depot">{{ vir.phrase }}</div>{% endif %}
+  {% if vir.retard %}<div class="alert alert-warning py-2 mb-2 small" data-testid="retard-reste-depot">{{ vir.retard }}</div>{% endif %}
+  {% if vir.refus and (vir.phrase or vir.incalculable) %}<div class="small text-muted mb-2">{{ vir.refus }}</div>{% endif %}
+  {% if vir.virements %}
+  <ul class="list-unstyled small mb-2">
+    {% for v in vir.virements %}
+    <li class="d-flex align-items-center gap-2 mb-1">
+      <span class="flex-grow-1">Reste viré le {{ v.le }} : {{ v.montant|montant_fr }}</span>
+      <div class="flex-shrink-0">
+      <form method="post" action="{{ url_for('locatif.depot_virement_retirer', id_locataire=vir.rest['id_locataire'], id_virement=v.id) }}"
+            class="ux-formulaire m-0" onsubmit="return confirm('Retirer ce virement ? Il restera au journal.')">
+{% include '_navigation_champs.html' %}
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="retour" value="{{ request.path }}">
+        <button class="btn btn-outline-danger btn-sm">Retirer</button>
+      </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if vir.reste > 0 %}
+  <form method="post" action="{{ url_for('locatif.depot_virement_du_reste', id_locataire=vir.rest['id_locataire']) }}" id="form-virement-reste"
+        data-carte-formulaire="depot_virement-{{ request.path }}" data-carte-etat-saisie="propre" class="ux-formulaire border rounded p-2">
+{% include '_navigation_champs.html' %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="reste_affiche" value="{{ vir.reste }}">
+    <input type="hidden" name="retour" value="{{ request.path }}">
+    <div class="row g-2">
+      <div class="col-md-4">
+        <label class="form-label small" for="montant_virement_reste">Montant (€)</label>
+        <input type="text" inputmode="decimal" class="form-control form-control-sm" id="montant_virement_reste" name="montant"
+               value="{{ (vir.propose|montant_fr).replace('€', '')|trim if vir.propose else '' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small" for="date_virement_reste">Date du virement</label>
+        <input type="date" class="form-control form-control-sm" id="date_virement_reste" name="date_virement" value="{{ vir.aujourdhui }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small" for="date_approbation_reste">Assemblée qui a approuvé les comptes (facultatif)</label>
+        <input type="date" class="form-control form-control-sm" id="date_approbation_reste" name="date_approbation" value="{{ vir.date_approbation }}">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-sm btn-primary mt-2">Noter le virement du reste</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}

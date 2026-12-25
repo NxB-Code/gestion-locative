@@ -1,0 +1,435 @@
+{% extends 'base.html' %}
+{% block title %}Archives{% endblock %}
+{% block content %}
+<div class="container-fluid py-4">
+
+  <div class="d-flex align-items-center mb-4 gap-2">
+    <i class="bi bi-archive fs-3 text-secondary"></i>
+    {% if not (carte_interne and fiche_contexte) %}<h1 class="h3 mb-0">Archives</h1>{% endif %}
+    <span class="badge bg-secondary ms-2">
+      {{ societes|length + biens|length + locataires|length + loyers_annules|length + travaux|length + sinistres|length + depenses|length + artisans|length + documents|length }} élément(s)
+    </span>
+  </div>
+
+  <div class="alert alert-info d-flex gap-2">
+    <i class="bi bi-info-circle-fill flex-shrink-0 mt-1"></i>
+    <div>
+      Les éléments archivés ne sont plus visibles dans les listes principales, mais leurs données sont conservées.
+      Vous pouvez les restaurer à tout moment.
+    </div>
+  </div>
+
+  
+  <ul class="nav nav-tabs mb-3" id="archiveTabs" role="tablist">
+    <li class="nav-item">
+      <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-societes">
+        <i class="bi bi-building me-1"></i>Sociétés
+        {% if societes %}<span class="badge bg-danger ms-1">{{ societes|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-biens">
+        <i class="bi bi-house me-1"></i>Biens
+        {% if biens %}<span class="badge bg-danger ms-1">{{ biens|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-locataires">
+        <i class="bi bi-person me-1"></i>Locataires
+        {% if locataires %}<span class="badge bg-danger ms-1">{{ locataires|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-loyers">
+        <i class="bi bi-cash-coin me-1"></i>Loyers annulés
+        {% if loyers_annules %}<span class="badge bg-danger ms-1">{{ loyers_annules|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-travaux">
+        <i class="bi bi-tools me-1"></i>Travaux
+        {% if travaux %}<span class="badge bg-danger ms-1">{{ travaux|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-sinistres">
+        <i class="bi bi-shield-exclamation me-1"></i>Sinistres
+        {% if sinistres %}<span class="badge bg-danger ms-1">{{ sinistres|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-depenses">
+        <i class="bi bi-receipt me-1"></i>Dépenses
+        {% if depenses %}<span class="badge bg-danger ms-1">{{ depenses|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-artisans">
+        <i class="bi bi-person-gear me-1"></i>Artisans
+        {% if artisans %}<span class="badge bg-danger ms-1">{{ artisans|length }}</span>{% endif %}
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-documents">
+        <i class="bi bi-file-earmark me-1"></i>Documents
+        {% if documents %}<span class="badge bg-danger ms-1">{{ documents|length }}</span>{% endif %}
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content ui-table-card">
+
+    
+    <div class="tab-pane fade show active" id="tab-societes">
+      {% if not societes %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucune société archivée.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-societes-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Société</th><th>Forme</th><th>SIREN</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for s in societes %}
+          <tr>
+            <td><strong>{{ s.nom_societe }}</strong></td>
+            <td>{{ s.forme_juridique or '—' }}</td>
+            <td>{{ s.siren or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (s.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='societes', id_entite=s.id_societe) }}"
+                    onsubmit="return confirm('Restaurer cette société ?')" data-carte-formulaire="archive-societes:{{ s.id_societe }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-biens">
+      {% if not biens %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun bien archivé.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-biens-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Bien</th><th>Type</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for b in biens %}
+          <tr>
+            <td><strong>{{ b.adresse_complete or b.id_bien }}</strong></td>
+            <td>{{ b.type_lot or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (b.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='biens', id_entite=b.id_bien) }}"
+                    onsubmit="return confirm('Restaurer ce bien ?')" data-carte-formulaire="archive-biens:{{ b.id_bien }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-locataires">
+      {% if not locataires %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun locataire archivé.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-locataires-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Locataire</th><th>Email</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for l in locataires %}
+          <tr>
+            <td><strong>{{ l.identite_complete }}</strong></td>
+            <td>{{ l.email_contact or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (l.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='locataires', id_entite=l.id_locataire) }}"
+                    onsubmit="return confirm('Restaurer ce locataire ?')" data-carte-formulaire="archive-locataires:{{ l.id_locataire }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-loyers">
+      {% if not loyers_annules %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun loyer annulé.</p>
+      {% else %}
+      <p class="text-muted small py-2 mb-0">
+        Un loyer annulé garde sa place dans son mois : pour le reprendre, restaurez-le ici. Il redevient modifiable
+        dans la liste des flux, et compte de nouveau dans le report des mois suivants.
+      </p>
+      <div class="table-responsive ui-table-scroll" data-testid="archives-loyers-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Mois</th><th>Locataire</th><th>Appelé</th><th>Encaissé</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for f in loyers_annules %}
+          <tr data-loyer-annule="{{ f.id_transaction }}">
+            <td><strong>{{ f.mois_facturation or '—' }}</strong></td>
+            <td>{{ f.nom_locataire or '—' }}</td>
+            <td>{{ f.appel_propre|montant_fr }}</td>
+            <td>{{ f.encaisse|montant_fr }}</td>
+            <td class="text-muted small ui-date">{{ (f.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              {% if f.locataire_archive == 1 %}
+                <span class="text-muted small" data-loyer-locataire-archive="{{ f.id_transaction }}">
+                  Locataire archivé : <a href="#tab-locataires" onclick="gl_ouvrir_onglet('#tab-locataires'); return false;">le restaurer d'abord</a>
+                </span>
+              {% else %}
+              <form method="POST" action="{{ url_for('flux.flux_restaurer', id_transaction=f.id_transaction) }}"
+                    onsubmit="return confirm('Restaurer ce loyer ?')" data-carte-formulaire="archive-flux:{{ f.id_transaction }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-travaux">
+      {% if not travaux %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun travaux archivé.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-travaux-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Travaux</th><th>Statut</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for t in travaux %}
+          <tr>
+            <td><strong>{{ t.description or t.id_travaux }}</strong></td>
+            <td>{{ t.statut or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (t.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='travaux', id_entite=t.id_travaux) }}"
+                    onsubmit="return confirm('Restaurer ces travaux ?')" data-carte-formulaire="archive-travaux:{{ t.id_travaux }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-sinistres">
+      {% if not sinistres %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun sinistre archivé.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-sinistres-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Sinistre</th><th>Nature</th><th>Date sinistre</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for s in sinistres %}
+          <tr>
+            <td><strong>{{ s.reference or s.id_sinistre }}</strong></td>
+            <td>{{ s.nature or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (s.date_sinistre or '')[:10] or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (s.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='sinistres', id_entite=s.id_sinistre) }}"
+                    onsubmit="return confirm('Restaurer ce sinistre ?')" data-carte-formulaire="archive-sinistres:{{ s.id_sinistre }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-depenses">
+      {% if not depenses %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucune dépense archivée.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-depenses-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>ID</th><th>Libellé</th><th>Catégorie</th><th>Montant</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for d in depenses %}
+          <tr>
+            <td><code class="small">{{ d.id_depense }}</code></td>
+            <td><strong>{{ d.libelle or '—' }}</strong></td>
+            <td>{{ d.categorie or '—' }}</td>
+            <td class="ui-amount">{{ (d.montant or 0)|montant_fr }}</td>
+            <td class="text-muted small ui-date">{{ (d.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='depenses', id_entite=d.id_depense) }}"
+                    onsubmit="return confirm('Restaurer cette dépense ?')" data-carte-formulaire="archive-depenses:{{ d.id_depense }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-artisans">
+      {% if not artisans %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun artisan archivé.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-artisans-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Nom</th><th>Métier</th><th>Téléphone</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for a in artisans %}
+          <tr>
+            <td><strong>{{ a.nom }}</strong></td>
+            <td>{{ a.metier or '—' }}</td>
+            <td>{{ a.telephone or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (a.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='artisans', id_entite=a.id_artisan) }}"
+                    onsubmit="return confirm('Restaurer cet artisan ?')" data-carte-formulaire="archive-artisans:{{ a.id_artisan }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    
+    <div class="tab-pane fade" id="tab-documents">
+      {% if not documents %}
+        <p class="text-muted py-3"><i class="bi bi-check-circle me-1"></i>Aucun document archivé.</p>
+      {% else %}
+      <div class="table-responsive ui-table-scroll" data-testid="archives-documents-table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light"><tr>
+            <th>Titre</th><th>Type</th><th>Entité</th><th>Date d'archivage</th><th></th>
+          </tr></thead>
+          <tbody>
+          {% for doc in documents %}
+          <tr>
+            <td><strong>{{ doc.titre or doc.id_document }}</strong></td>
+            <td>{{ doc.type_document or '—' }}</td>
+            <td class="text-muted small">{{ doc.type_entite or '—' }}</td>
+            <td class="text-muted small ui-date">{{ (doc.date_archive or '')[:10] or '—' }}</td>
+            <td>
+              <div class="row-actions">
+              <form method="POST" action="{{ url_for('archives_restaurer', table='documents', id_entite=doc.id_document) }}"
+                    onsubmit="return confirm('Restaurer ce document ?')" data-carte-formulaire="archive-documents:{{ doc.id_document }}" data-carte-etat-saisie="propre">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurer
+                </button>
+              </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // CA-1-3b : un lien vers un onglet (#tab-loyers, #tab-locataires) ouvre cet onglet.
+  function gl_ouvrir_onglet(cible) {
+    var bouton = document.querySelector('[data-bs-target="' + cible + '"]');
+    if (bouton && window.bootstrap && window.bootstrap.Tab) { window.bootstrap.Tab.getOrCreateInstance(bouton).show(); }
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (window.location.hash) { gl_ouvrir_onglet(window.location.hash); }
+  });
+  // Un lien vers un onglet depuis un message affiché SUR cette page ne recharge pas la page (seul le fragment change) :
+  // écouter aussi `hashchange` (CA-1-3b ronde 2, R6).
+  window.addEventListener('hashchange', function () {
+    if (window.location.hash) { gl_ouvrir_onglet(window.location.hash); }
+  });
+</script>
+{% endblock %}

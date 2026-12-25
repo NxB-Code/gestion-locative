@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Solde de tout compte - {{ loc['identite_complete']|slug }}</title>
+  <style>
+    @page { size: A4; margin: 1.2cm; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1f2933; background: #fff; margin: 0; padding: 0; }
+    h1, h2, h3, p { margin: 0; }
+    .header { text-align: center; border-bottom: 2px solid #1a2035; padding-bottom: .6em; margin-bottom: 1em; }
+    .header h1 { font-size: 1.4em; color: #1a2035; text-transform: uppercase; }
+    .header .meta { font-size: .85em; color: #52606d; margin-top: .3em; }
+    .section { margin-bottom: 1em; }
+    .section-title { font-size: .85em; text-transform: uppercase; color: #52606d; border-bottom: 1px solid #d9e2ec; padding-bottom: .25em; margin-bottom: .45em; }
+    .info-table, .data-table, .summary-table { width: 100%; border-collapse: collapse; }
+    .info-table td { width: 50%; vertical-align: top; padding: .35em .45em; border: 1px solid #d9e2ec; }
+    .label { font-size: .72em; color: #7b8794; text-transform: uppercase; }
+    .value { font-size: .95em; font-weight: bold; margin-top: .15em; }
+    .muted { font-size: .82em; color: #52606d; }
+    .notice { padding: .55em .7em; border: 1px solid #d9e2ec; margin-bottom: .8em; font-size: .9em; }
+    .notice-danger { background: #fde8e8; border-color: #f8b4b4; color: #9b1c1c; }
+    .notice-info { background: #e8f1fb; border-color: #b6d3f2; color: #1e429f; }
+    .notice-success { background: #e8f7ee; border-color: #b7e4c7; color: #046c4e; }
+    .metric-table { width: 100%; border-collapse: collapse; margin-bottom: .8em; }
+    .metric-table td { width: 33.33%; border: 1px solid #d9e2ec; padding: .55em; text-align: center; }
+    .metric-value { font-size: 1.15em; font-weight: bold; margin-top: .2em; }
+    .data-table th { background: #f4f6f9; color: #52606d; font-size: .74em; text-transform: uppercase; padding: .45em; border: 1px solid #d9e2ec; text-align: left; }
+    .data-table td { padding: .45em; border: 1px solid #d9e2ec; font-size: .88em; }
+    .summary-table td { padding: 4pt; vertical-align: top; }
+    .summary-table td.text-right { width: 30%; }
+    .synthese { page-break-before: always; }
+    .text-right { text-align: right; }
+    .danger { color: #c81e1e; font-weight: bold; }
+    .info { color: #1e429f; font-weight: bold; }
+    .success { color: #046c4e; font-weight: bold; }
+    .summary-box { border: 2px solid #1f2933; padding: .9em; text-align: center; }
+    .summary-box .amount { font-size: 2em; font-weight: bold; margin: .15em 0; }
+    .small { font-size: .75em; }
+    .qr-block { margin-top: .8em; border-top: 1px solid #d9e2ec; padding-top: .6em; text-align: center; }
+    .qr-block img { width: 70px; height: 70px; }
+    .signature-table { width: 100%; border-collapse: collapse; margin-top: 1em; }
+    .signature-table td { width: 50%; text-align: center; vertical-align: top; padding: .5em; }
+    .signature-line { margin-top: 3.8em; border-top: 1px solid #9aa5b1; padding-top: .3em; font-size: .78em; color: #52606d; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Solde de tout compte</h1>
+  <div class="meta">Document établi le {{ today }}</div>
+</div>
+{% if retenue_perimee %}<div class="notice notice-danger">À ne pas remettre au locataire. La retenue enregistrée n'est plus à jour.</div>{% endif %}
+
+<div class="section">
+  <div class="section-title">Parties</div>
+  <table class="info-table">
+    <tr>
+      <td{% if loc['nom_societe'] %} style="width:40%"{% endif %}>
+        <div class="label">Locataire</div>
+        <div class="value">{{ loc['identite_complete'] }}</div>
+        
+        {% set courriel = loc['email_contact'] or '' %}
+        <div class="muted">{% if courriel|length > 45 and '@' in courriel %}{{ courriel.rpartition('@')[0] }}<br/>@{{ courriel.rpartition('@')[2] }}<br/>
+        {% elif courriel %}{{ courriel }}<br/>
+        {% endif %}{% if loc['telephone_contact'] %}{{ loc['telephone_contact'] }}<br/>
+        {% endif %}Statut : Sorti</div>
+      </td>
+      {% if loc['nom_societe'] %}<td style="width:21%">
+        <div class="label">Bailleur</div>
+        <div class="value">{{ loc['nom_societe'] }}</div>
+        {% if loc['adresse_siege'] %}<div class="muted">{{ loc['adresse_siege'] }}</div>{% endif %}
+      </td>{% endif %}
+      <td{% if loc['nom_societe'] %} style="width:39%"{% endif %}>
+        <div class="label">Bien loué</div>
+        <div class="value">{{ loc['adresse_complete'] or loc['id_bien_affecte'] or '-' }}</div>
+        <div class="muted">Entrée bail : {{ loc['date_entree_bail'] or '-' }}<br/>
+        Sortie effective : {{ (stc.date_sortie if stc else none) or loc['date_sortie'] or loc['date_expiration_bail'] or '-' }}<br/>
+        Loyer HC inscrit au bail : {{ (loc['loyer_hc_bail'] or 0)|montant_fr }}<br/>
+        Charges inscrites au bail : {{ (loc['charges_bail'] or 0)|montant_fr }}</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+{% if stc and stc.point_due and stc.date_due > stc.date_sortie %}<div class="notice notice-info">{{ stc.point_due }}</div>{% endif %}
+
+{% if stc and stc.prorata and stc.prorata.nb_jours_occupes != stc.prorata.nb_jours_mois %}
+<div class="section">
+  <div class="section-title">Prorata du dernier mois</div>
+  <div class="notice notice-info">
+    {{ 'Période due' if stc.date_due > stc.date_sortie else 'Occupation' }} du {{ '1er' if stc.prorata.premier_jour == 1 else stc.prorata.premier_jour }} au {{ stc.prorata.dernier_jour }} sur {{ stc.prorata.nb_jours_mois }} jours pour {{ stc.prorata.mois_sortie }}.
+  </div>
+  <table class="metric-table">
+    <tr>
+      <td>
+        <div class="label">Loyer HC prorata</div>
+        <div class="metric-value">{{ stc.prorata.loyer_prorata|montant_fr }}</div>
+      </td>
+      <td>
+        <div class="label">Charges prorata</div>
+        <div class="metric-value">{{ stc.prorata.charges_prorata|montant_fr }}</div>
+      </td>
+      <td>
+        <div class="label">Retiré du mois (après le {{ stc.date_due[8:10] ~ '/' ~ stc.date_due[5:7] if stc.date_due > stc.date_sortie else 'départ' }})</div>
+        <div class="metric-value">{{ (stc.prorata.trop_percu_mois if stc.prorata.trop_percu_mois > 0 else 0)|montant_fr }}</div>
+      </td>
+    </tr>
+  </table>
+</div>
+{% endif %}
+
+{% set bilan = stc.bilan_flux if stc else solde %}
+{% set solde_val = bilan.solde if stc else solde['solde'] %}
+<div class="section">
+  <div class="section-title">Bilan financier de la location</div>
+  <table class="metric-table">
+    <tr>
+      <td>
+        <div class="label">Total appelé</div>
+        <div class="metric-value">{{ (bilan.total_appele if stc else solde['total_appele'])|montant_fr }}</div>
+      </td>
+      <td>
+        <div class="label">Total encaissé</div>
+        <div class="metric-value">{{ (bilan.total_encaisse if stc else solde['total_encaisse'])|montant_fr }}</div>
+      </td>
+      <td>
+        <div class="label">Solde</div>
+        <div class="metric-value">{{ solde_val|montant_fr }}</div>
+        {% set ouverture_val = (bilan.solde_ouverture if stc else solde.get('solde_ouverture', 0)) or 0 %}
+        {% if ouverture_val != 0 %}
+        <div class="label">dont solde d'ouverture repris : {{ ouverture_val|montant_fr }}</div>
+        {% endif %}
+      </td>
+    </tr>
+  </table>
+
+  {% if solde_val < 0 %}
+  <div class="notice notice-danger">Dette locataire : {{ solde_val|abs|montant_fr }}, avant imputation du dépôt dans la synthèse finale.</div>
+  {% elif solde_val > 0 %}
+  <div class="notice notice-info">Trop-perçu de {{ solde_val|montant_fr }} à rembourser au locataire.</div>
+  {% else %}
+  <div class="notice notice-success">Solde des loyers nul ; voir la synthèse finale.</div>
+  {% endif %}
+
+  {% if stc and (stc.bilan_flux.detail_mois or stc.bilan_flux.reste_ouverture > 0 or stc.bilan_flux.credit > 0) %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Mois</th>
+        <th class="text-right">Appelé</th>
+        <th class="text-right">Encaissé</th>
+        <th class="text-right">Imputé</th>
+        <th class="text-right">Solde mois</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for m in stc.bilan_flux.detail_mois %}
+      <tr>
+        <td>{{ m.mois }}</td>
+        <td class="text-right">{{ m.appele|montant_fr }}</td>
+        <td class="text-right">{{ m.encaisse|montant_fr }}</td>
+        <td class="text-right">{{ m.impute|montant_fr }}</td>
+        <td class="text-right {% if m.solde < 0 %}danger{% elif m.solde > 0 %}info{% else %}success{% endif %}">{{ m.solde|montant_fr }}</td>
+      </tr>
+    {% endfor %}
+    {% if stc.bilan_flux.reste_ouverture > 0 %}
+      <tr>
+        <td colspan="4">Arriéré d'ouverture repris, non réglé</td>
+        <td class="text-right danger">{{ (-stc.bilan_flux.reste_ouverture)|montant_fr }}</td>
+      </tr>
+    {% endif %}
+    {% for r in stc.bilan_flux.restitutions %}
+      <tr>
+        <td colspan="4">Remboursement du {{ r.date }} excédant le crédit, à restituer (hors loyer et charges)</td>
+        <td class="text-right danger">{{ (-r.montant)|montant_fr }}</td>
+      </tr>
+    {% endfor %}
+    {% if stc.bilan_flux.credit > 0 %}
+      <tr>
+        <td colspan="4">Crédit en faveur du locataire</td>
+        <td class="text-right info">{{ stc.bilan_flux.credit|montant_fr }}</td>
+      </tr>
+    {% endif %}
+    </tbody>
+  </table>
+  {% elif not stc %}
+  <div class="notice notice-danger">Le détail par mois n'a pas pu être calculé : ne pas remettre ce bilan en l'état.</div>
+  {% else %}
+  <div class="notice">Aucun flux financier enregistré.</div>
+  {% endif %}
+</div>
+
+{% if stc and stc.regularisation and not stc.regularisation.sans_objet %}
+<div class="section">
+  <div class="section-title">Régularisation de charges {{ stc.regularisation.annee }}</div>
+  {% if stc.regularisation.a_refaire %}
+  <div class="notice">{{ stc.regularisation.a_refaire }}</div>
+  {% elif stc.regularisation.en_attente %}
+  <div class="notice">Aucune régularisation de charges enregistrée pour l'année {{ stc.regularisation.annee }}.</div>
+  {% else %}
+  <table class="summary-table">
+    <tr>
+      <td class="label">Charges appelées</td>
+      <td class="text-right">{{ stc.regularisation.charges_appelees|montant_fr }}</td>
+    </tr>
+    <tr>
+      <td class="label">Charges réelles</td>
+      <td class="text-right">{{ stc.regularisation.charges_reelles|montant_fr }}</td>
+    </tr>
+    <tr>
+      <td class="label">Écart brut</td>
+      <td class="text-right">{{ stc.regularisation.ecart|montant_fr }}</td>
+    </tr>
+    {% for p in stc.regularisation.paiements %}
+    <tr>
+      <td class="label">{{ 'Payé' if p['sens'] == 'recu' else 'Rendu' }} le {{ p['date_paiement'][8:10] }}/{{ p['date_paiement'][5:7] }}/{{ p['date_paiement'][:4] }}</td>
+      <td class="text-right">{{ '−' if p['sens'] == 'recu' else '+' }} {{ p['montant']|montant_fr }}</td>
+    </tr>
+    {% endfor %}
+    <tr>
+      <td class="label">{{ 'Reste' if stc.regularisation.paiements else 'Montant régul' }}</td>
+      <td class="text-right {% if stc.regularisation.montant_regul > 0 %}danger{% elif stc.regularisation.montant_regul < 0 %}info{% else %}success{% endif %}">
+        {{ stc.regularisation.montant_regul|montant_fr }}
+      </td>
+    </tr>
+  </table>
+  {% if stc.regularisation.paiements and not stc.regularisation.montant_regul %}
+  <div class="notice">{{ 'Complément de charges payé.' if stc.regularisation.ecart > 0 else 'Trop-perçu rendu.' }}</div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="section">
+  <div class="section-title">Dépôt de garantie</div>
+  {% if rest %}
+  <table class="summary-table">
+    <tr>
+      <td class="label">Montant DG initial</td>
+      <td class="text-right">{{ (rest['montant_dg'] or rest['depot_initial'] or 0)|montant_fr }}</td>
+    </tr>
+    {% if retenues is none %}
+    <tr><td class="label">Retenues enregistrées illisibles : corrigez la restitution du dépôt de garantie</td><td class="text-right danger">—</td></tr>
+    {% endif %}
+    {% for libelle, centimes, motif in retenues or [] %}
+    <tr><td class="label">{{ libelle }}{% if motif %} ({{ motif }}){% endif %}</td><td class="text-right danger">{% if centimes is not none %}- {{ centimes|montant_fr }}{% endif %}</td></tr>
+    {% endfor %}
+    <tr>
+      <td class="label">Montant à restituer</td>
+      <td class="text-right {% if (rest['montant_restitue'] or 0) > 0 %}info{% else %}danger{% endif %}">{{ (rest['montant_restitue'] or 0)|montant_fr }}</td>
+    </tr>
+    {% if stc and stc.retenues_dg.deja_rendu %}{% set rendus = depot_virements_documents(rest) %}
+    <tr><td class="label">Déjà rendu au locataire{% if stc.retenues_dg.date_rendu %} le {{ stc.retenues_dg.date_rendu }}{% endif %}</td><td class="text-right">- {{ (stc.retenues_dg.deja_rendu - (rendus.vire if rendus else 0))|montant_fr }}</td></tr>{% if rendus %}{% for v in rendus.virements %}
+    <tr><td class="label">Déjà rendu au locataire le {{ v.le }}</td><td class="text-right">- {{ v.montant|montant_fr }}</td></tr>{% endfor %}{% endif %}
+    {% endif %}
+  </table>
+  {% elif stc and stc.retenues_dg %}
+  <table class="summary-table">
+    <tr><td class="label">Montant DG initial</td><td class="text-right">{{ stc.retenues_dg.dg_initial|montant_fr }}</td></tr>
+    {% if stc.retenues_dg.retenue_loyers > 0 %}
+    <tr><td class="label">Retenue loyers et charges dus</td><td class="text-right danger">- {{ stc.retenues_dg.retenue_loyers|montant_fr }}</td></tr>
+    {% endif %}
+    {% if stc.retenues_dg.retenue_degradations > 0 %}
+    <tr><td class="label">Retenue dégradations</td><td class="text-right danger">- {{ stc.retenues_dg.retenue_degradations|montant_fr }}</td></tr>
+    {% endif %}
+    <tr><td class="label">Montant estimé à restituer</td><td class="text-right info">{{ stc.retenues_dg.montant_restitue|montant_fr }}</td></tr>
+  </table>
+  {% if stc.retenues_dg.avertissement_edl and 'Aucun état des lieux' not in stc.retenues_dg.avertissement_edl %}
+  
+  <div class="notice notice-info">{{ stc.retenues_dg.avertissement_edl }}</div>
+  {% endif %}
+  {% else %}
+  <div class="notice">Aucune restitution enregistrée. DG initial : {{ (loc['depot_garantie'] or 0)|montant_fr }}.</div>
+  {% endif %}
+</div>
+
+{% if stc and stc.synthese %}
+<div class="section synthese">
+  <div class="section-title">Synthèse - Solde de tout compte</div>
+  <div class="summary-box">
+    {% if stc.synthese.sens == 'a_verifier' %}
+      <div class="notice text-warning">{{ stc.synthese.diagnostic }}</div>
+    {% elif stc.synthese.sens == 'bailleur_doit' %}
+      <div class="muted">Le bailleur doit au locataire</div>
+      <div class="amount info">{{ stc.synthese.solde_final|montant_fr }}</div>
+    {% elif stc.synthese.sens == 'locataire_doit' %}
+      <div class="muted">Le locataire doit au bailleur</div>
+      <div class="amount danger">{{ stc.synthese.solde_final|abs|montant_fr }}</div>
+    {% else %}
+      <div class="amount success">Compte soldé{% if stc.retenues_dg.provision_gardee %}, sauf la provision gardée{% endif %}</div>
+    {% endif %}
+    {% if stc.retenues_dg.provision_gardee and stc.synthese.sens != 'a_verifier' %}
+      <div class="small">{{ stc.retenues_dg.provision_gardee|montant_fr }} gardés en provision sur le dépôt, en attendant la régularisation des charges.</div>
+    {% endif %}
+    {% if stc.synthese.penalite_retard_dg_hors_loi_89 %}
+    <div class="small">{{ stc.synthese.penalite_retard_dg_hors_loi_89 }}</div>
+    {% elif retenue_perimee %}
+    {% elif stc.synthese.penalite_retard_dg_erreur %}
+    <div class="small">Majoration de retard à calculer : {{ stc.synthese.penalite_retard_dg_erreur }}</div>
+    {% elif stc.synthese.penalite_retard_dg_a_verifier %}
+    <div class="small">{{ stc.synthese.penalite_retard_dg_a_verifier }}{% if stc.synthese.penalite_retard_dg_repli %} (borne : aujourd'hui — date de restitution à renseigner){% endif %}</div>
+    {% elif stc.synthese.penalite_retard_dg is not none and stc.synthese.penalite_retard_dg > 0 %}
+    <div class="small">Majoration de retard informative : {{ stc.synthese.penalite_retard_dg|montant_fr }} ({{ stc.synthese.penalite_retard_dg_nb_mois }} périodes mensuelles){% if stc.synthese.penalite_retard_dg_repli %} (borne : aujourd'hui — date de restitution à renseigner){% endif %}</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if frais_du_locataire is defined %}{% set lignes_frais, du_frais = frais_du_locataire(loc['id_locataire']) %}{% if du_frais %}<p data-testid="frais-non-rembourses">Frais avancés non remboursés : {{ du_frais|montant_fr }}, non compris dans ce solde.</p>
+{% endif %}{% endif %}{% if phrase_tva %}<p data-testid="phrase-tva">{{ phrase_tva }}</p>{% endif %}
+
+<div class="section">
+  <div class="section-title">Signatures</div>
+  <table class="signature-table">
+    <tr>
+      <td>
+        <div class="muted">Le bailleur{% if loc['nom_societe'] %} - {{ loc['nom_societe'] }}{% endif %}</div>
+        <div class="signature-line">Signature et date</div>
+      </td>
+      <td>
+        <div class="muted">Le locataire - {{ loc['identite_complete'] }}</div>
+        <div class="signature-line">Signature et date</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+{% if qr_data_uri %}
+<div class="qr-block">
+  <img src="data:image/png;base64,{{ qr_data_uri }}" alt="QR authenticité" />
+  <div class="small"><strong>QR d'authenticité</strong></div>
+  <div class="small">Document établi le {{ today }}. Scannez ce QR code pour vérifier l'authenticité du document.</div>
+  <div class="small">Code de vérification : {{ code_verification or 'non disponible' }}</div>
+</div>
+{% endif %}
+
+</body>
+</html>

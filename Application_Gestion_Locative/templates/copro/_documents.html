@@ -1,0 +1,3 @@
+<datalist id="sy-documents">
+  {% for d in documents %}<option value="{{ d.id_document }}">{{ d.type_document }} · {{ d.nom_fichier }}{% if d.date_emission %} · {{ d.date_emission|copro_date }}{% endif %}</option>{% endfor %}
+</datalist>

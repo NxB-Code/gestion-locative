@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Rapports{% endblock %}
+{% block page_title %}Rapports de gestion{% endblock %}
+{% block content %}
+
+<div class="row g-4">
+
+  
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-primary text-white d-flex align-items-center gap-2">
+        <i class="bi bi-file-earmark-bar-graph"></i>
+        <strong>Rapport mensuel</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Synthèse complète d'un mois : loyers appelés/encaissés, taux de recouvrement, impayés cumulés, dépenses, résultat net et taux d'occupation.
+        </p>
+        <form method="get" action="{{ url_for('locatif.rapport_mensuel_pdf') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Mois</label>
+              <input type="month" name="mois" class="form-control" value="{{ mois_defaut }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Société</label>
+              <select name="societe" class="form-select">
+                <option value="">— Toutes les sociétés —</option>
+                {% for s in societes %}
+                <option value="{{ s['id_societe'] }}">{{ s['nom_societe'] }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-file-pdf me-1"></i>Générer le rapport PDF
+              </button>
+            </div>
+          </div>
+        </form>
+        <div class="form-text mt-2">
+          Le rapport s'ouvre dans un nouvel onglet au format PDF téléchargeable.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-dashed opacity-75">
+      <div class="card-header bg-light d-flex align-items-center gap-2 text-muted">
+        <i class="bi bi-file-earmark-text"></i>
+        <strong>Rapport annuel</strong>
+        <span class="badge bg-secondary ms-auto">Bientôt</span>
+      </div>
+      <div class="card-body text-muted small">
+        Synthèse annuelle avec comparatif mensuel, évolution des loyers et bilan fiscal.
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-dashed opacity-75 mt-3">
+      <div class="card-header bg-light d-flex align-items-center gap-2 text-muted">
+        <i class="bi bi-graph-up"></i>
+        <strong>Rapport de rentabilité</strong>
+        <span class="badge bg-secondary ms-auto">Bientôt</span>
+      </div>
+      <div class="card-body text-muted small">
+        Rendement brut/net par bien, comparatif sociétés, évolution sur 12 mois.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="row g-4 mt-1">
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white d-flex align-items-center gap-2">
+        <i class="bi bi-calendar-check text-success"></i>
+        <strong>Clôture mensuelle directe</strong>
+        <span class="badge ui-status-gray ms-auto">Lecture seule</span>
+      </div>
+      <div class="card-body">
+        <form method="get" action="{{ url_for('locatif.rapport_cloture_mensuelle_directe') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+          <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Mois</label>
+              <input type="month" name="mois" class="form-control" value="{{ mois_defaut }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Société</label>
+              <select name="societe" class="form-select">
+                <option value="">Toutes les sociétés</option>
+                {% for s in societes %}
+                <option value="{{ s['id_societe'] }}">{{ s['nom_societe'] }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <button type="submit" class="btn btn-success">
+                <i class="bi bi-calendar-check me-1"></i>Ouvrir la cloture
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

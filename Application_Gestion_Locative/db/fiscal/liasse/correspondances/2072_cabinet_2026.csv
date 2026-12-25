@@ -1,0 +1,47 @@
+formulaire;code_recu;colonne;formulaire_calcule;case_calculee;libelle_recu;reserve;source
+2072-A1;1;N;2072-A1;1;Loyers encaissés;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;2;N;2072-A1;2;Dépenses à la charge des locataires;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;3;N;2072-A1;3;Recettes brutes diverses;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;4;N;2072-A1;4;Recettes d'un bien non affecté à l'habitation et prêté;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;5;N;2072-A1;5;Total des recettes;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;6;N;2072-A1;6;Frais d'administration et de gestion;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;7;N;2072-A1;7;Autres frais de gestion : forfait de 20 euros par local;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;8;N;2072-A1;8;Primes d'assurance;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;9;N;2072-A1;9;Dépenses de réparation, d'entretien et d'amélioration;;correspondance relevée sur une édition de cabinet : lignes 1 à 9 identiques
+2072-A1;10;N;;;Ligne 10 de l'édition du cabinet (libellé non relevé);ligne propre à l'édition du cabinet : la correspondance avec la 9 bis officielle n'est pas confirmée;correspondance relevée sur une édition de cabinet : la ligne 10 est absente de la formule du total, son rapport à la 9 bis officielle reste à mesurer sur la pièce
+2072-A1;11;N;2072-A1;10;Charges récupérables;;correspondance relevée sur une édition de cabinet : cabinet 11 = officielle 10
+2072-A1;12;N;2072-A1;11;Indemnités d'éviction, frais de relogement;;correspondance relevée sur une édition de cabinet : cabinet 12 = officielle 11, libellé officiel
+2072-A1;13;N;2072-A1;12;Impositions (y compris la CRL payée au titre de l'année);;correspondance relevée sur une édition de cabinet : cabinet 13 = officielle 12, libellé officiel
+2072-A1;14;N;2072-A1;13;Provisions pour charges de copropriété payées au titre de l'année;;correspondance relevée sur une édition de cabinet : cabinet 14 = officielle 13, libellé officiel
+2072-A1;15;N;2072-A1;14;Régularisation des provisions pour charges de copropriété déduites au titre de l'année antérieure;;correspondance relevée sur une édition de cabinet : cabinet 15 = officielle 14, libellé officiel
+2072-A1;16;N;2072-A1;15;Montant de la déduction spécifique;;correspondance relevée sur une édition de cabinet : cabinet 16 = officielle 15, libellé officiel
+2072-A1;17;N;2072-A1;16;Total des déductions, frais et charges;;correspondance relevée sur une édition de cabinet : cabinet 17 = officielle 16, libellé officiel
+2072-A1;18;N;;;Dépenses spécifiques relatives aux immeubles spéciaux;ligne propre à l'édition du cabinet, sans équivalent sur le formulaire officiel;correspondance relevée sur une édition de cabinet : ligne propre au cabinet
+2072-A1;19;N;;;Amortissement;ligne propre à l'édition du cabinet, sans équivalent sur le formulaire officiel;correspondance relevée sur une édition de cabinet : ligne propre au cabinet
+2072-A1;20;N;2072-A1;17;Intérêts des emprunts;;correspondance relevée sur une édition de cabinet : cabinet 20 = officielle 17, libellé officiel
+2072-A1;21;N;2072-A1;18;Revenu (+) ou déficit (-) de l'immeuble;;correspondance relevée sur une édition de cabinet : cabinet 21 = officielle 18, libellé officiel
+2072-A1;22;N;2072-A1;19;Réintégration du supplément de déduction;;correspondance relevée sur une édition de cabinet : cabinet 22 = officielle 19, libellé officiel
+2072-A1;23;N;2072-A1;20;Rémunérations et avantages en nature des associés;;correspondance relevée sur une édition de cabinet : cabinet 23 = officielle 20, libellé officiel
+2072-A1;24;N;2072-A1;21;Revenu net (+) ou déficit (-);;correspondance relevée sur une édition de cabinet : cabinet 24 = officielle 21, libellé officiel
+2072-A1;25;N;2072-A1;22;Revenus ou déficits d'autres sociétés immobilières;;correspondance relevée sur une édition de cabinet : cabinet 25 = officielle 22, libellé officiel
+2072-A1;26;N;2072-A1;23;Revenu net ou déficit à répartir;;correspondance relevée sur une édition de cabinet : cabinet 26 = officielle 23, libellé officiel
+2072-A1;;N;2072-A1;9bis;Dont dépenses de rénovation énergétique;non confirmée sur l'édition du cabinet;correspondance relevée sur une édition de cabinet : ligne 9 bis non retrouvée sous un code propre (arbitrage DEC-5, retouche b), libellé officiel
+2072-A1;;N;2072-A1;12TF;Taxe foncière brute;sous-ligne d'aide du logiciel, non imprimée sur la pièce;table 2072-A1 du millésime, lue dans le code le 21/11/2026 (DEC-5)
+2072-A1;;N;2072-A1;12TEOM;Taxe d'enlèvement des ordures ménagères (non déductible);sous-ligne d'aide du logiciel, non imprimée sur la pièce;table 2072-A1 du millésime, lue dans le code le 21/11/2026 (DEC-5)
+2072-A1;;N;2072-A1;13SY;Provisions pour charges de copropriété (appels de fonds);sous-ligne d'aide du logiciel, non imprimée sur la pièce;table 2072-A1 du millésime, lue dans le code le 21/11/2026 (DEC-5)
+2072-A1;;N;2072-A1;13CR;Charges de copropriété : régularisation de l'exercice;sous-ligne d'aide du logiciel, non imprimée sur la pièce;table 2072-A1 du millésime, lue dans le code le 21/11/2026 (DEC-5)
+2072-SD;R1;N;2072-SD;R1;Total des recettes (somme de la ligne 5 des annexes A1);rapprochement par libellé, non vérifié sur la pièce;libellé tiré du code du calcul
+2072-SD;R2;N;2072-SD;R2;Dépenses de réparation, d'entretien et d'amélioration;rapprochement par libellé, non vérifié sur la pièce;libellé tiré du code du calcul
+2072-SD;R3;N;2072-SD;R3;Total des frais et charges déductibles;rapprochement par libellé, non vérifié sur la pièce;libellé tiré du code du calcul
+2072-SD;R4;N;2072-SD;R4;Intérêts des emprunts;rapprochement par libellé, non vérifié sur la pièce;libellé tiré du code du calcul
+2072-SD;R5;N;2072-SD;R5;Revenu net ou déficit à répartir;rapprochement par libellé, non vérifié sur la pièce;libellé tiré du code du calcul
+2072-SD;R6;N;2072-SD;R6;Produits financiers de la société;rapprochement par libellé, non vérifié sur la pièce;libellé tiré du code du calcul
+2072-SD;R7;N;2072-SD;R7;Produits exceptionnels de la société;rapprochement par libellé, non vérifié sur la pièce, libellé proposé par le logiciel, la notice n'en donne pas;libellé proposé par le logiciel
+2072-SD;R8;N;2072-SD;R8;Ligne R8 (selon la notice);rapprochement par libellé, non vérifié sur la pièce, libellé : proposition du logiciel;libellé proposé par le logiciel
+2072-A2;A;N;2072-A2;A;Revenus bruts (quote-part);rapprochement par libellé, non vérifié sur la pièce, libellé proposé par le logiciel, la notice n'en donne pas;libellé proposé par le logiciel
+2072-A2;B;N;2072-A2;B;Frais et charges autres qu'intérêts d'emprunts (quote-part);rapprochement par libellé, non vérifié sur la pièce, libellé proposé par le logiciel, la notice n'en donne pas;libellé proposé par le logiciel
+2072-A2;D;N;2072-A2;D;Intérêts d'emprunt (quote-part);rapprochement par libellé, non vérifié sur la pièce, libellé proposé par le logiciel, la notice n'en donne pas;libellé proposé par le logiciel
+2072-A2;E;N;2072-A2;E;Revenu net ou déficit net (quote-part);rapprochement par libellé, non vérifié sur la pièce, libellé proposé par le logiciel, la notice n'en donne pas;libellé proposé par le logiciel
+2072-A2;22;N;2072-A2;22;Quote-part de la ligne R6 de la 2072-SD (case 22);rapprochement par libellé, non vérifié sur la pièce, libellé : proposition du logiciel;libellé proposé par le logiciel
+2072-A2;23;N;2072-A2;23;Rémunérations et avantages en nature attribués à l'associé;rapprochement par libellé, non vérifié sur la pièce, libellé repris de la notice (notice p. 16);libellé proposé par le logiciel
+2072-A2;24;N;2072-A2;24;Intérêts des comptes courants perçus par l'associé;rapprochement par libellé, non vérifié sur la pièce, libellé repris de la notice (notice p. 16);libellé proposé par le logiciel

@@ -1,0 +1,228 @@
+{% extends 'base.html' %}
+{% block title %}Périmètre de suivi{% endblock %}
+{% block page_title %}Périmètre de suivi{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ url_for('parametres.parametres_hub') }}" class="text-decoration-none">Paramètres</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Périmètre de suivi</li>
+{% endblock %}
+
+{% block content %}
+<style>
+  .follow-mode-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    height: 100%;
+    background: #fff;
+  }
+  .follow-mode-card .mode-code {
+    font-size: .75rem;
+    color: #6c757d;
+  }
+  .follow-kpi {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #fff;
+    padding: .85rem 1rem;
+    height: 100%;
+  }
+  .follow-kpi .value {
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .follow-table th,
+  .follow-table td {
+    vertical-align: top;
+  }
+  .follow-alert-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 767.98px) {
+    .follow-mode-card {
+      overflow-wrap: anywhere;
+    }
+    .follow-actions {
+      display: grid;
+      gap: .4rem;
+    }
+    .follow-actions .btn {
+      width: 100%;
+    }
+  }
+</style>
+
+<div class="alert alert-info d-flex align-items-start gap-2">
+  <i class="bi bi-info-circle mt-1"></i>
+  <div class="follow-alert-text">
+    <strong>Ce choix règle la portée du suivi dans le logiciel.</strong>
+    Il ne décide pas si le bien est en gestion directe ou déléguée : ce réglage reste dans la fiche du bien.
+    Cette page est en lecture seule ; les modifications se font depuis les fiches société et bien.
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-12 col-md-4">
+    <div class="follow-kpi">
+      <div class="text-muted small text-uppercase">Sociétés actives</div>
+      <div class="value">{{ compteurs_suivi.societes }}</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div class="follow-kpi">
+      <div class="text-muted small text-uppercase">Biens actifs</div>
+      <div class="value">{{ compteurs_suivi.biens }}</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div class="follow-kpi">
+      <div class="text-muted small text-uppercase">Biens avec choix propre</div>
+      <div class="value">{{ compteurs_suivi.choix_propres }}</div>
+    </div>
+  </div>
+</div>
+
+<h2 class="h5 mb-3">Les 4 modes</h2>
+<div class="row g-3 mb-4">
+  {% for mode in modes_suivi %}
+    <div class="col-12 col-lg-6">
+      <div class="follow-mode-card p-3" data-mode="{{ mode.mode }}">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+          <div>
+            <h3 class="h6 mb-1">{{ mode.libelle }}</h3>
+            <div class="mode-code">{{ mode.mode }}</div>
+          </div>
+          <span class="badge bg-light text-dark border">Mode {{ loop.index }}</span>
+        </div>
+        <p class="mb-2">{{ mode.resume }}</p>
+        <ul class="mb-0 ps-3">
+          {% for consequence in mode.consequences %}
+            <li>{{ consequence }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="card mb-4">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-buildings text-primary"></i>
+    <strong>Par société : mode par défaut</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm table-hover mb-0 follow-table">
+        <thead class="table-light">
+          <tr>
+            <th>Société</th>
+            <th>Mode par défaut</th>
+            <th>Conséquence pratique</th>
+            <th>Biens</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for societe in societes_suivi %}
+            <tr data-societe="{{ societe.id_societe }}">
+              <td>
+                <strong>{{ societe.nom_societe }}</strong>
+                <div class="text-muted small">{{ societe.id_societe }}</div>
+              </td>
+              <td>
+                <span class="badge bg-primary-subtle text-primary-emphasis border" data-mode="{{ societe.mode }}">
+                  {{ societe.mode_libelle }}
+                </span>
+              </td>
+              <td>{{ societe.resume }}</td>
+              <td>{{ societe.nb_biens }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('societes_modifier', id_societe=societe.id_societe) }}" class="btn btn-sm btn-outline-primary">
+                  <i class="bi bi-pencil me-1"></i>Modifier
+                </a>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="5" class="text-muted text-center py-4">Aucune société active à afficher.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-house-check text-success"></i>
+    <strong>Par bien : choix société / bien</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+      <table class="table table-sm table-hover mb-0 follow-table">
+        <thead class="table-light">
+          <tr>
+            <th>Bien</th>
+            <th>Société</th>
+            <th>Mode effectif</th>
+            <th>Origine</th>
+            <th>Détail</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for bien in biens_suivi %}
+            <tr data-bien="{{ bien.id_bien }}">
+              <td>
+                <strong>{{ bien.adresse }}</strong>
+                <div class="text-muted small">{{ bien.id_bien }}</div>
+              </td>
+              <td>
+                {{ bien.nom_societe }}
+                <div class="text-muted small">{{ bien.id_societe or 'Sans société' }}</div>
+              </td>
+              <td>
+                <span class="badge bg-success-subtle text-success-emphasis border" data-mode="{{ bien.mode_effectif }}">
+                  {{ bien.mode_effectif_libelle }}
+                </span>
+              </td>
+              <td>
+                {% if bien.a_choix_propre %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis border">{{ bien.origine }}</span>
+                {% else %}
+                  <span class="badge bg-light text-dark border">{{ bien.origine }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if bien.a_choix_propre %}
+                  Choix propre au bien : {{ bien.mode_override_libelle }}. Choix société : {{ bien.mode_societe_libelle }}.
+                {% else %}
+                  Suit le choix de la société : {{ bien.mode_societe_libelle }}.
+                {% endif %}
+              </td>
+              <td class="text-end follow-actions">
+                <a href="{{ url_for('biens_modifier', id_bien=bien.id_bien) }}" class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-pencil me-1"></i>Bien
+                </a>
+                {% if bien.id_societe %}
+                  <a href="{{ url_for('societes_modifier', id_societe=bien.id_societe) }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-building me-1"></i>Société
+                  </a>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="6" class="text-muted text-center py-4">Aucun bien actif à afficher.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

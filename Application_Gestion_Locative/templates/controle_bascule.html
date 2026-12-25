@@ -1,0 +1,366 @@
+{% extends 'base.html' %}
+{% block title %}Contrôle avant bascule{% endblock %}
+{% block page_title %}Contrôle avant bascule{% endblock %}
+{% block content %}
+
+<div class="alert alert-warning small d-flex align-items-start gap-2" role="alert">
+  <i class="bi bi-shield-exclamation mt-1"></i>
+  <div>
+    <span class="usage-tier-badge usage-tier-out me-1">
+      <i class="bi bi-shield-exclamation"></i>Hors usage courant
+    </span>
+    <strong>Controle avant bascule.</strong>
+    Lecture de securite avant de vous servir du logiciel, pas une action mensuelle normale.
+  </div>
+</div>
+
+
+{% set badges = {
+    'rouge':  ('bg-danger',  'bi-exclamation-octagon-fill', 'À traiter'),
+    'orange': ('bg-warning text-dark', 'bi-exclamation-triangle-fill', 'À vérifier'),
+    'vert':   ('bg-success', 'bi-check-circle-fill', 'Prêt')
+} %}
+
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <div>
+        {% set bg, icone, libelle = badges[diag.score_global] %}
+        {% if diag.depart %}{% set bg, icone, libelle = 'bg-secondary', 'bi-hourglass-split', 'À commencer' %}{% endif %}
+        <span class="badge {{ bg }} fs-5 px-3 py-2">
+          <i class="bi {{ icone }} me-1"></i>
+          {{ libelle }}
+        </span>
+      </div>
+      <div class="flex-grow-1">
+        <h5 class="mb-1">Score global : <strong>{{ 'À commencer' if diag.depart else diag.score_global|capitalize }}</strong></h5>
+        <p class="text-muted small mb-0">
+          Diagnostic strictement en lecture seule. Aucune donnée n'est modifiée.
+          Année de bascule : <strong>{{ diag.annee_bascule }}</strong>.
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('saisie_guidee') }}"
+           class="btn btn-sm btn-success">
+          <i class="bi bi-pencil-square me-1"></i>Lancer la saisie guidée
+        </a>
+        <a href="{{ url_for('controle_bascule', export='csv') }}"
+           class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-download me-1"></i>Exporter CSV
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if diag.depart %}
+<div class="alert alert-secondary d-flex flex-wrap align-items-center gap-3">
+  {% if diag.depart == 'societe' %}
+    <span>Aucune société n'est enregistrée : commencez par en créer une.</span>
+    <a href="{{ url_for('societes_ajouter') }}" class="btn btn-sm btn-primary">Créer une société</a>
+  {% else %}
+    <span>Aucun bien n'est enregistré : créez-en un.</span>
+    <a href="{{ url_for('biens_ajouter') }}" class="btn btn-sm btn-primary">Créer un bien</a>
+  {% endif %}
+</div>
+{% endif %}
+
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Sociétés</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_societes }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Biens</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_biens }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Loués</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_biens_occupes }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Locataires actifs</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_locataires_actifs }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Baux actifs</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_baux_actifs }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Flux {{ diag.annee_bascule }}</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_flux_2026 }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Versements gestionnaire</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_versements_gestionnaire }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Quittances importées</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_quittances_importees }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Associés</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_associes }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Amortissements</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_amortissements }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Documents</div>
+        <div class="h4 mb-0">{{ diag.stats_globales.nb_documents }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3 col-lg-2">
+    <div class="card border-0 bg-light h-100">
+      <div class="card-body text-center py-3">
+        <div class="text-muted small">Biens : verts / oranges / rouges</div>
+        <div class="h5 mb-0">
+          <span class="text-success">{{ diag.compteurs_severite_biens['vert'] }}</span> /
+          <span class="text-warning">{{ diag.compteurs_severite_biens['orange'] }}</span> /
+          <span class="text-danger">{{ diag.compteurs_severite_biens['rouge'] }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% if diag.actions_prioritaires %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+    <i class="bi bi-list-check text-primary fs-5"></i>
+    <strong>Actions prioritaires</strong>
+    <span class="badge bg-secondary ms-2">{{ diag.actions_prioritaires|length }}</span>
+    
+    <a href="{{ url_for('parametres.saisie_guidee') }}" class="btn btn-sm btn-primary ms-auto">
+      <i class="bi bi-arrow-right-circle"></i> Lancer la saisie guidee
+    </a>
+  </div>
+  <div class="card-body p-0">
+    <ul class="list-group list-group-flush">
+      {% for a in diag.actions_prioritaires %}
+        {% set bg, icone, _ = badges[a.severite] %}
+        <li class="list-group-item d-flex align-items-start gap-2">
+          <span class="badge {{ bg }} flex-shrink-0" style="min-width:5em">
+            <i class="bi {{ icone }}"></i>
+            {{ a.severite|capitalize }}
+          </span>
+          <div class="flex-grow-1">
+            <div>{{ a.libelle }}</div>
+            <div class="text-muted small">{{ a.contexte }}</div>
+          </div>
+          {% if a.endpoint %}
+            {% set _params = a.params or {} %}
+            <a href="{{ url_for(a.endpoint, **_params) }}"
+               class="btn btn-sm btn-outline-primary flex-shrink-0">
+              Ouvrir
+            </a>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+
+{% if diag.orphelins %}
+<div class="card shadow-sm mb-4 border-warning">
+  <div class="card-header bg-warning bg-opacity-25 d-flex align-items-center gap-2">
+    <i class="bi bi-diagram-3 text-warning fs-5"></i>
+    <strong>Cohérence multi-entité &amp; orphelins</strong>
+  </div>
+  <ul class="list-group list-group-flush">
+    {% for c in diag.orphelins %}
+      {% set bg, icone, _ = badges[c.severite] %}
+      <li class="list-group-item d-flex align-items-start gap-2">
+        <span class="badge {{ bg }} flex-shrink-0">
+          <i class="bi {{ icone }}"></i>
+          {{ c.severite|capitalize }}
+        </span>
+        <span>{{ c.message }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-building text-primary fs-5"></i>
+    <strong>Sociétés</strong>
+  </div>
+  <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Société</th>
+          <th>Forme</th>
+          <th>Régime fiscal 2026</th>
+          <th class="text-center">Associés</th>
+          <th class="text-center">TVA</th>
+          <th>Verdict</th>
+          <th>Constats</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in diag.societes %}
+          {% set bg, icone, _ = badges[s.severite] %}
+          <tr>
+            <td><strong>{{ s.nom_societe }}</strong></td>
+            <td>{{ s.forme_juridique or '—' }}</td>
+            <td>{{ s.regime_fiscal_2026 or '—' }}</td>
+            <td class="text-center">{{ s.nb_associes }}</td>
+            <td class="text-center">
+              {% if s.assujetti_tva %}<i class="bi bi-check-square text-success"></i>{% else %}—{% endif %}
+            </td>
+            <td>
+              <span class="badge {{ bg }}">
+                <i class="bi {{ icone }}"></i>
+                {{ s.severite|capitalize }}
+              </span>
+            </td>
+            <td>
+              {% if s.constats %}
+                <ul class="mb-0 small ps-3">
+                  {% for c in s.constats %}
+                    <li class="text-{{ 'danger' if c.severite == 'rouge' else 'warning' }}">
+                      {{ c.message }}
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <span class="text-success small">Aucune anomalie</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-house text-primary fs-5"></i>
+    <strong>Biens</strong>
+  </div>
+  <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Bien</th>
+          <th>Société</th>
+          <th>Usage</th>
+          <th>Régime</th>
+          <th>Statut</th>
+          <th class="text-center">Délégué</th>
+          <th>Verdict</th>
+          <th>Constats &amp; actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in diag.biens %}
+          {% set bg, icone, _ = badges[b.severite] %}
+          <tr>
+            <td>
+              <a href="{{ url_for('biens_modifier', id_bien=b.id_bien) }}">
+                <strong>{{ b.id_bien }}</strong>
+              </a>
+              {% if b.adresse_complete %}
+                <div class="text-muted small">{{ b.adresse_complete }}</div>
+              {% endif %}
+            </td>
+            <td>{{ b.nom_societe or '—' }}</td>
+            <td>{{ b.usage_bien or '—' }}</td>
+            <td>{{ b.regime_location or '—' }}</td>
+            <td>{{ b.statut_bien or '—' }}</td>
+            <td class="text-center">
+              {% if b.gestion_deleguee %}
+                <i class="bi bi-people-fill text-info" title="Gestion déléguée"></i>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {{ bg }}">
+                <i class="bi {{ icone }}"></i>
+                {{ b.severite|capitalize }}
+              </span>
+            </td>
+            <td>
+              {% if b.constats %}
+                <ul class="mb-0 small ps-3">
+                  {% for c in b.constats %}
+                    <li class="text-{{ 'danger' if c.severite == 'rouge' else 'warning' }}">
+                      {{ c.message }}
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <span class="text-success small">Aucune anomalie</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="alert alert-info small">
+  <i class="bi bi-info-circle me-1"></i>
+  Ce diagnostic ne modifie aucune donnée. Il sert à préparer la bascule du suivi manuel
+  vers le logiciel. Les seuils de saisie reposent sur les obligations légales de
+  location en France et sur les conventions du projet.
+</div>
+
+{% endblock %}

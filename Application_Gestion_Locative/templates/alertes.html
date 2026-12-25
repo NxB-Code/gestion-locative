@@ -1,0 +1,180 @@
+
+{% extends "base.html" %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Alertes — Gestion Locative{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <h4 class="mb-0"><i class="bi bi-bell"></i> Tableau de bord des alertes</h4>
+</div>
+
+
+<div class="row g-3 mb-4">
+  
+  <div class="col-md-3">
+    <div class="card h-100">
+      <div class="card-body text-center">
+        <h6 class="text-muted mb-2">Score de santé</h6>
+        {% set grade_colors = {'A': '#22c55e', 'B': '#84cc16', 'C': '#eab308', 'D': '#f97316', 'E': '#ef4444'} %}
+        {% set grade_color = grade_colors.get(score_sante.grade, '#6b7280') %}
+        <div style="display:inline-flex; align-items:center; justify-content:center;
+                    width:64px; height:64px; border-radius:50%;
+                    border:4px solid {{ grade_color }}; font-size:1.6rem; font-weight:700;
+                    color:{{ grade_color }};">
+          {{ score_sante.grade }}
+        </div>
+        <div class="mt-1" style="font-size:.85rem; color:#6b7280;">{{ score_sante.score }}/100</div>
+        <div class="mt-2">
+          {% set lignes_score = [] %}
+          {% for a in score_sante.anomalies %}
+            {% set _ = lignes_score.append(a.detail ~ " → −" ~ a.penalite_totale ~ " point(s)") %}
+          {% endfor %}
+          {{ calc.badge_calcule('score-sante', libelle="Calculé automatiquement", lignes=lignes_score,
+                                 formule="Score = 100 − somme des pénalités listées ci-dessous.") }}
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <h6 class="text-muted mb-2">Alertes affichées</h6>
+        <div class="d-flex gap-3 align-items-center">
+          <div>
+            <span class="badge bg-danger" style="font-size:.9rem;">{{ nb_critique }}</span>
+            <small class="text-muted ms-1">critiques</small>
+          </div>
+          <div>
+            <span class="badge bg-warning text-dark" style="font-size:.9rem;">{{ nb_avertissement }}</span>
+            <small class="text-muted ms-1">avert.</small>
+          </div>
+          <div>
+            <span class="badge bg-info text-dark" style="font-size:.9rem;">{{ nb_info }}</span>
+            <small class="text-muted ms-1">info</small>
+          </div>
+        </div>
+        <div class="mt-2 text-muted" style="font-size:.8rem;">
+          Total : <strong>{{ alertes|length }}</strong> alerte(s)
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-body">
+        <h6 class="text-muted mb-2">Filtres</h6>
+        <form method="get" action="/alertes" class="row g-2">
+          
+          <div class="col-md-4">
+            <select name="id_societe" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Toutes les sociétés</option>
+              {% for s in societes %}
+              <option value="{{ s.id_societe }}" {% if id_societe == s.id_societe|string %}selected{% endif %}>
+                {{ s.nom_societe }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          
+          <div class="col-md-4">
+            <select name="categorie" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Toutes les catégories</option>
+              {% for cle, meta in categories.items() %}
+              <option value="{{ cle }}" {% if categorie == cle %}selected{% endif %}>
+                {{ meta.label }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          
+          <div class="col-md-3">
+            <select name="severite" class="form-select form-select-sm" onchange="this.form.submit()">
+              <option value="">Toutes sévérités</option>
+              <option value="critique" {% if severite == 'critique' %}selected{% endif %}>Critique</option>
+              <option value="avertissement" {% if severite == 'avertissement' %}selected{% endif %}>Avertissement</option>
+              <option value="info" {% if severite == 'info' %}selected{% endif %}>Info</option>
+            </select>
+          </div>
+          <div class="col-md-1 d-flex align-items-end">
+            <a href="/alertes" class="btn btn-outline-secondary btn-sm w-100" title="Réinitialiser">
+              <i class="bi bi-x-lg"></i>
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% if alertes %}
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 sortable">
+      <thead>
+        <tr>
+          <th style="width:40px;"></th>
+          <th data-col="categorie">Catégorie</th>
+          <th data-col="message">Description</th>
+          <th data-col="entite">Entité</th>
+          <th data-col="date" style="width:120px;">Échéance</th>
+          <th style="width:60px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in alertes %}
+        <tr>
+          
+          <td class="text-center">
+            {% if a.severite == 'critique' %}
+              <span class="badge bg-danger" title="Critique">&nbsp;</span>
+            {% elif a.severite == 'avertissement' %}
+              <span class="badge bg-warning" title="Avertissement">&nbsp;</span>
+            {% else %}
+              <span class="badge bg-info" title="Info">&nbsp;</span>
+            {% endif %}
+          </td>
+          
+          <td>
+            {% set cat_meta = categories.get(a.categorie, {}) %}
+            <span class="badge bg-light text-dark border" style="font-size:.75rem;">
+              <i class="{{ cat_meta.get('icone', 'bi-tag') }}"></i>
+              {{ cat_meta.get('label', a.categorie) }}
+            </span>
+          </td>
+          
+          <td>{{ a.message }}</td>
+          
+          <td><small class="text-muted">{{ a.entite }}</small></td>
+          
+          <td>
+            {% if a.date_echeance %}
+              <small>{{ a.date_echeance[:10] }}</small>
+            {% endif %}
+          </td>
+          
+          <td>
+            {% if a.lien %}
+              <a href="{{ a.lien }}" class="btn btn-outline-primary btn-sm py-0 px-1" title="Traiter">
+                <i class="bi bi-arrow-right"></i>
+              </a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-check-circle" style="font-size:3rem; color:#22c55e;"></i>
+    <p class="mt-2 mb-0">Aucune alerte pour les filtres sélectionnés.</p>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

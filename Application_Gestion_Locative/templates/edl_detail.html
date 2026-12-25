@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+{% block title %}EDL {{ edl['type_edl'] }} — {{ bien['adresse_complete'] }}{% endblock %}
+{% block page_title %}État des lieux — {% if edl['type_edl'] == 'Entree' %}Entrée{% else %}Sortie{% endif %}{% endblock %}
+{% block content %}
+
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+{% if not (carte_interne and fiche_contexte) %}  <a href="{{ nav_url('edl.edl_liste', id_bien=bien['id_bien']) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour
+  </a>{% endif %}
+  <span class="badge {% if edl['type_edl'] == 'Entree' %}bg-success{% else %}bg-warning text-dark{% endif %} fs-6">
+    EDL {% if edl['type_edl'] == 'Entree' %}Entrée{% else %}Sortie{% endif %}
+  </span>
+  {% if not (carte_interne and fiche_contexte) %}<span class="text-muted">{{ edl['date_edl'] }} · {{ bien['adresse_complete'] }}</span>{% endif %}
+  <span class="badge {% if edl['statut'] == 'Validé' or edl['statut'] == 'Signé' %}bg-success{% else %}bg-secondary{% endif %} ms-auto">
+    {{ edl['statut'] }}
+  </span>
+  {% if edl.get('document_chemin') %}
+  <a href="{{ nav_url('edl.telecharger_document_edl', id_edl=edl['id_edl']) }}"
+     target="_blank" class="btn btn-sm btn-outline-primary">
+    <i class="bi bi-file-earmark-pdf me-1"></i>{{ edl['document_nom_affiche'] or 'Document EDL' }}
+  </a>
+  {% endif %}
+  <a href="{{ nav_url('edl.edl_pdf', id_edl=edl['id_edl']) }}"
+     target="_blank" class="btn btn-sm btn-outline-danger">
+    <i class="bi bi-file-earmark-pdf me-1"></i>Exporter en PDF
+  </a>
+</div>
+
+{% if carte_interne %}
+<section class="fiche-resume mb-3" aria-label="Résumé de l’état des lieux">
+  <p>Réalisé par {{ edl.realise_par or '—' }} · {{ edl.pieces|length }} pièce(s)</p>
+  <p>{{ (edl.observations_generales or 'Aucune observation générale renseignée.')|truncate(220) }}</p>
+</section>
+  <details class="fiche-section" id="edl-consultation"><summary>Consulter les observations par pièce</summary>
+    {% for piece in edl.pieces %}<h2 class="h6">{{ piece.nom_piece }}</h2>
+    <table class="table table-sm"><thead><tr><th>Élément</th><th>État</th><th>Observation</th></tr></thead><tbody>
+    {% for elem in piece.elements %}<tr><td>{{ elem.nom_element }}</td><td>{{ elem.etat }}</td><td>{{ elem.commentaire or '—' }}</td></tr>{% endfor %}
+    </tbody></table>{% endfor %}
+  </details>
+<details class="fiche-section" id="edl-edition" {% if fiche_mode == 'edition' %}open{% endif %}><summary>Modifier les relevés et les observations</summary>
+{% endif %}
+<form method="post" action="{{ fiche_action }}" data-nav-formulaire="edl-detail-{{ edl.id_edl }}" data-carte-formulaire="edl-detail-{{ edl.id_edl }}" data-carte-etat-saisie="propre" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+
+<div class="card mb-3">
+  <div class="card-header fw-semibold">
+    <i class="bi bi-speedometer2 me-2 text-secondary"></i>Relevés et informations générales
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-3">
+        <label class="form-label fw-semibold" for="ui-compteur_eau">Compteur eau</label>
+        <input id="ui-compteur_eau" type="text" name="compteur_eau" class="form-control"
+               value="{{ edl['releve_compteur_eau'] or '' }}" placeholder="ex: 1234 m³">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold" for="ui-compteur_elec">Compteur électricité</label>
+        <input id="ui-compteur_elec" type="text" name="compteur_elec" class="form-control"
+               value="{{ edl['releve_compteur_elec'] or '' }}" placeholder="ex: 5678 kWh">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold" for="ui-compteur_gaz">Compteur gaz</label>
+        <input id="ui-compteur_gaz" type="text" name="compteur_gaz" class="form-control"
+               value="{{ edl['releve_compteur_gaz'] or '' }}" placeholder="ex: 910 m³">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold" for="ui-nb_cles">Nb jeux de clés remis</label>
+        <input id="ui-nb_cles" type="number" name="nb_cles" class="form-control" min="0"
+               value="{{ edl['nb_jeux_cles'] or 0 }}">
+      </div>
+      <div class="col-12">
+        <label class="form-label fw-semibold" for="ui-observations">Observations générales</label>
+        <textarea id="ui-observations" name="observations" class="form-control" rows="2"
+                  placeholder="Remarques générales sur le logement…">{{ edl['observations_generales'] or '' }}</textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="accordion mb-3" id="accordionPieces">
+  {% for piece in edl['pieces'] %}
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button {% if not loop.first %}collapsed{% endif %}" type="button"
+              data-bs-toggle="collapse" data-bs-target="#piece{{ piece['id_piece'] }}" aria-controls="piece{{ piece['id_piece'] }}" aria-expanded="{{ 'true' if loop.first else 'false' }}">
+        <i class="bi bi-door-open me-2 text-primary"></i>
+        <strong>{{ piece['nom_piece'] }}</strong>
+        <span class="badge bg-secondary ms-2">{{ piece['elements']|length }} éléments</span>
+        {% set nb_deg = piece['elements'] | selectattr('etat', 'in', ['Dégradé', 'Hors service']) | list | length %}
+        {% if nb_deg > 0 %}
+        <span class="badge bg-danger ms-1">{{ nb_deg }} dégradé(s)</span>
+        {% endif %}
+      </button>
+    </h2>
+    <div id="piece{{ piece['id_piece'] }}"
+         class="accordion-collapse collapse {% if loop.first %}show{% endif %}">
+      <div class="accordion-body p-0">
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th style="width:30%">Élément</th>
+                <th style="width:25%">État</th>
+                <th>Commentaire</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for elem in piece['elements'] %}
+              <tr>
+                <td class="fw-semibold" style="font-size:.9rem">{{ elem['nom_element'] }}</td>
+                <td>
+                  <select aria-label="État — {{ piece['nom_piece'] }} — {{ elem['nom_element'] }}" name="etat_{{ elem['id_element'] }}" class="form-select form-select-sm etat-select"
+                          data-elem="{{ elem['id_element'] }}">
+                    {% for etat in etats %}
+                    <option value="{{ etat }}"
+                      {% if elem['etat'] == etat %}selected{% endif %}
+                      class="{% if etat == 'Dégradé' or etat == 'Hors service' %}text-danger{% elif etat == 'Neuf' %}text-success{% endif %}">
+                      {{ etat }}
+                    </option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td>
+                  <input type="text" aria-label="Observations — {{ piece['nom_piece'] }} — {{ elem['nom_element'] }}" name="commentaire_{{ elem['id_element'] }}"
+                         class="form-control form-control-sm"
+                         value="{{ elem['commentaire'] or '' }}"
+                         placeholder="Observations…">
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+
+
+<div class="ux-form-actions d-flex gap-2 flex-wrap mb-4">
+  <button type="submit" class="btn btn-primary">
+    <i class="bi bi-floppy me-1"></i>Sauvegarder
+  </button>
+  <a href="{{ nav_url('edl.edl_liste', id_bien=bien['id_bien']) }}"
+     class="btn btn-outline-secondary">Retour à la liste</a>
+  {% if edl['statut'] == 'Brouillon' %}
+  <button type="submit" form="formValiderEdl" class="btn btn-success ms-auto">
+    <i class="bi bi-check-circle me-1"></i>Valider l'EDL
+  </button>
+  {% endif %}
+</div>
+
+</form>
+
+{% if edl['statut'] == 'Brouillon' %}
+
+<form method="post" id="formValiderEdl" data-carte-formulaire="edl-valider-{{ edl.id_edl }}" data-carte-etat-saisie="propre"
+      action="{{ url_for('edl.edl_valider', id_edl=edl['id_edl']) }}"
+      onsubmit="return confirm('Valider définitivement cet état des lieux ?')" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+{% endif %}
+
+{% if carte_interne %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+// Coloriser les selects selon l'état sélectionné
+document.querySelectorAll('.etat-select').forEach(function(sel) {
+  function colorize(s) {
+    s.classList.remove('border-danger','border-success','border-warning','text-danger','text-success');
+    if (s.value === 'Dégradé' || s.value === 'Hors service') s.classList.add('border-danger','text-danger');
+    else if (s.value === 'Neuf') s.classList.add('border-success','text-success');
+    else if (s.value === 'Usure normale') s.classList.add('border-warning');
+  }
+  colorize(sel);
+  sel.addEventListener('change', function() { colorize(this); });
+});
+</script>
+{% endblock %}

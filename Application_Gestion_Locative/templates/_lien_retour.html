@@ -1,0 +1,2 @@
+
+{% if nav_retour_url %}<p class="un-retour"><a href="{{ nav_retour_url }}" data-nav-retour title="Retour"><i class="bi bi-arrow-left" aria-hidden="true"></i><span class="visually-hidden">Retour</span></a></p>{% elif nav_retour_pile_url and request.args.get('origine') != 'portefeuille' %}<p class="un-retour"><a href="{{ nav_retour_pile_url }}" data-nav-pile title="Retour"><i class="bi bi-arrow-left" aria-hidden="true"></i><span class="visually-hidden">Retour</span></a></p>{% endif %}

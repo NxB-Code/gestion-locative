@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% block title %}Déclarations{% endblock %}
+{% block page_title %}Déclarations{% endblock %}
+{% block content %}
+
+<div class="alert alert-warning small d-flex align-items-start gap-2" role="alert">
+  <i class="bi bi-exclamation-triangle mt-1"></i>
+  <div>
+    <span class="usage-tier-badge usage-tier-advanced me-1">
+      <i class="bi bi-eye"></i>Consultation ponctuelle
+    </span>
+    <strong>Avant de préparer votre déclaration :</strong> consultez les éléments prêts,
+    à vérifier ou bloquants dans la
+    <a href="{{ nav_url('fiscal.fiscal_preparation') }}" class="alert-link">Préparation fiscale</a>.
+    Les synthèses ci-dessous restent consultatives.
+  </div>
+</div>
+
+
+
+
+<div class="row g-4 mb-2">
+  <div class="col-12">
+    <div class="card shadow-sm border-primary" data-testid="fiscal-hub-preparation-card">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-clipboard-check fs-4 text-primary"></i>
+        <strong class="fs-5">Préparation fiscale</strong>
+        <span class="badge bg-light text-dark border ms-auto">Avant la déclaration</span>
+      </div>
+      <div class="card-body d-flex flex-column flex-md-row align-items-md-center gap-3">
+        <div class="flex-grow-1">
+          <p class="text-muted mb-2">
+            Vérifiez les données et les points à compléter pour chaque société.
+          </p>
+          <p class="text-muted mb-0">
+            Préparation par entité — statut, manques, montants disponibles
+            et export CSV. Ne remplace pas l'expert-comptable.
+          </p>
+        </div>
+        <a href="{{ nav_url('fiscal.fiscal_preparation') }}" class="btn btn-primary btn-lg text-nowrap" data-testid="fiscal-hub-preparation-link">
+          <i class="bi bi-arrow-right-circle me-1"></i> Préparer le dossier fiscal
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="mt-4">
+  <h2 class="h6 text-muted mb-3">
+    <i class="bi bi-eye me-1"></i>Vues détaillées (consultation ponctuelle)
+  </h2>
+  <div class="row g-3">
+
+    
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 shadow-sm" data-testid="fiscal-hub-synthese-card">
+        <div class="card-header d-flex align-items-center gap-2 py-2">
+          <i class="bi bi-journal-text text-primary"></i>
+          <strong class="small">Synthèse 2044</strong>
+          <span class="badge bg-light text-dark border ms-auto">consultatif</span>
+        </div>
+        <div class="card-body d-flex flex-column py-2">
+          <p class="text-muted small flex-grow-1 mb-2">
+            Revenus fonciers, déductions et calcul de l'impôt pour la déclaration 2044
+            (régimes foncier nu, LMNP/LMP).
+          </p>
+          <a href="{{ nav_url('fiscal.fiscal_synthese') }}" class="btn btn-outline-primary btn-sm mt-1" data-testid="fiscal-hub-synthese-link">
+            <i class="bi bi-arrow-right-circle me-1"></i> Ouvrir
+          </a>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 shadow-sm" data-testid="fiscal-hub-2072-card">
+        <div class="card-header d-flex align-items-center gap-2 py-2">
+          <i class="bi bi-file-earmark-ruled text-primary"></i>
+          <strong class="small">Déclaration 2072</strong>
+          <span class="badge bg-light text-dark border ms-auto">consultatif</span>
+        </div>
+        <div class="card-body d-flex flex-column py-2">
+          <p class="text-muted small flex-grow-1 mb-2">
+            Déclaration de revenus des SCI soumises à l'impôt sur le revenu (régime IS exclu).
+            Choisissez la SCI concernée pour accéder au formulaire.
+          </p>
+          <a href="{{ nav_url('fiscal.fiscal_2072_choix') }}" class="btn btn-outline-primary btn-sm mt-1" data-testid="fiscal-hub-2072-link">
+            <i class="bi bi-arrow-right-circle me-1"></i> Ouvrir
+          </a>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 shadow-sm" data-testid="fiscal-hub-liasse-is-card">
+        <div class="card-header d-flex align-items-center gap-2 py-2">
+          <i class="bi bi-file-earmark-text text-primary"></i>
+          <strong class="small">Liasse de l'IS (2065)</strong>
+          <span class="badge bg-light text-dark border ms-auto">consultatif</span>
+        </div>
+        <div class="card-body d-flex flex-column py-2">
+          <p class="text-muted small flex-grow-1 mb-2">
+            Liasse des sociétés à l'impôt sur les sociétés, recalculée depuis la balance. Choisissez l'entité concernée.
+          </p>
+          <a href="{{ nav_url('fiscal.fiscal_2065_choix') }}" class="btn btn-outline-primary btn-sm mt-1" data-testid="fiscal-hub-liasse-is-link">
+            <i class="bi bi-arrow-right-circle me-1"></i> Ouvrir
+          </a>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 shadow-sm" data-testid="fiscal-hub-consolidee-card">
+        <div class="card-header d-flex align-items-center gap-2 py-2">
+          <i class="bi bi-pie-chart-fill text-primary"></i>
+          <strong class="small">Synthèse patrimoniale</strong>
+          <span class="badge bg-light text-dark border ms-auto">consultatif</span>
+        </div>
+        <div class="card-body d-flex flex-column py-2">
+          <p class="text-muted small flex-grow-1 mb-2">
+            Vue consolidée de l'ensemble du patrimoine locatif — tous régimes fiscaux
+            et toutes entités confondus.
+          </p>
+          <a href="{{ nav_url('fiscal.fiscal_consolidee') }}" class="btn btn-outline-primary btn-sm mt-1" data-testid="fiscal-hub-consolidee-link">
+            <i class="bi bi-arrow-right-circle me-1"></i> Ouvrir
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}

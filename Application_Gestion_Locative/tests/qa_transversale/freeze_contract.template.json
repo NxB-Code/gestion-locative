@@ -1,0 +1,13 @@
+{
+  "status": "TEMPLATE_NOT_AUTHORIZED",
+  "owner": "/root",
+  "authorization": "REPLACE WITH EXPLICIT CHEF FINAL FREEZE MESSAGE REFERENCE",
+  "source": "C:/Profils/exemple/Desktop/Projets/Gestion locative (principal)/Tests/Sandboxes/Corrections_Exploitabilite_2026-09-12/candidat/Application_Gestion_Locative",
+  "head": "REPLACE WITH VERIFIED FINAL COMMIT",
+  "files": [
+    {
+      "path": "app.py",
+      "sha256": "REPLACE; INCLUDE ALL DELIVERED APPLICATION PUBLIC CODE AND RESOURCES, NOT THIS EXAMPLE ONLY"
+    }
+  ]
+}

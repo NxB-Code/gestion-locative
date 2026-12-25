@@ -1,0 +1,856 @@
+{% extends 'base.html' %}
+{% block title %}Suivi & diagnostic{% endblock %}
+{% block page_title %}Suivi & diagnostic{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ url_for('parametres.parametres_hub') }}" class="text-decoration-none">Parametres</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Suivi & diagnostic</li>
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-warning small d-flex align-items-start gap-2" role="alert">
+  <i class="bi bi-shield-exclamation mt-1"></i>
+  <div>
+    <span class="usage-tier-badge usage-tier-out me-1">
+      <i class="bi bi-shield-exclamation"></i>Hors usage courant
+    </span>
+    <strong>Diagnostic de couverture.</strong>
+    A consulter seulement pour verifier le perimetre suivi ou preparer une mission separee.
+  </div>
+</div>
+
+<style>
+  .coverage-kpi {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    padding:.8rem .95rem;
+    height:100%;
+  }
+  .coverage-kpi .value {
+    font-size:1.8rem;
+    font-weight:700;
+    line-height:1.1;
+  }
+  .coverage-module {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    margin-bottom:1rem;
+  }
+  .coverage-module-header {
+    padding:.85rem 1rem;
+    border-bottom:1px solid #eef0f3;
+    display:flex;
+    gap:.75rem;
+    align-items:flex-start;
+    justify-content:space-between;
+  }
+  .coverage-module-body {
+    padding:1rem;
+  }
+  .coverage-counts {
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:.5rem;
+  }
+  .coverage-count {
+    border:1px solid #eef0f3;
+    border-radius:8px;
+    padding:.6rem .7rem;
+    background:var(--gl-surface-3);
+  }
+  .coverage-count strong {
+    display:block;
+    font-size:1.35rem;
+    line-height:1;
+  }
+  .coverage-signal-table th,
+  .coverage-signal-table td {
+    vertical-align:top;
+  }
+  .follow-hero {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    padding:1rem;
+  }
+  .follow-kpi {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    padding:.75rem .9rem;
+    height:100%;
+  }
+  .follow-kpi strong {
+    display:block;
+    font-size:1.55rem;
+    line-height:1.1;
+  }
+  .follow-mode-accent-suivi_complet {
+    --follow-mode-color:#166534;
+    --follow-mode-bg:#f0fdf4;
+    --follow-mode-border:#bbf7d0;
+  }
+  .follow-mode-accent-suivi_locatif_limite {
+    --follow-mode-color:#0369a1;
+    --follow-mode-bg:#eff6ff;
+    --follow-mode-border:#bfdbfe;
+  }
+  .follow-mode-accent-suivi_bancaire {
+    --follow-mode-color:#0f766e;
+    --follow-mode-bg:#ecfdf5;
+    --follow-mode-border:#99f6e4;
+  }
+  .follow-mode-accent-suivi_patrimonial_veille {
+    --follow-mode-color:#92400e;
+    --follow-mode-bg:#fffbeb;
+    --follow-mode-border:#fde68a;
+  }
+  .follow-mode-legend {
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    gap:.55rem;
+  }
+  .follow-mode-legend-item {
+    border:1px solid var(--follow-mode-border, var(--gl-border));
+    border-left:4px solid var(--follow-mode-color, #6b7280);
+    border-radius:8px;
+    background:var(--follow-mode-bg, var(--gl-surface));
+    padding:.55rem .7rem;
+    display:flex;
+    align-items:center;
+    gap:.45rem;
+    min-width:0;
+    font-size:.88rem;
+    font-weight:600;
+    color:#1f2937;
+  }
+  .follow-mode-dot {
+    width:.65rem;
+    height:.65rem;
+    border-radius:999px;
+    flex:0 0 auto;
+    background:var(--follow-mode-color, #6b7280);
+  }
+  .follow-mode-card,
+  .follow-societe {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+  }
+  .follow-mode-card {
+    height:100%;
+    padding:.95rem;
+    border-left:4px solid var(--follow-mode-color, #d1d5db);
+    background:linear-gradient(90deg, var(--follow-mode-bg, var(--gl-surface)) 0, var(--gl-surface) 34%);
+  }
+  .follow-societe {
+    border-color:#d8dee8;
+    border-left:4px solid var(--follow-mode-color, #d1d5db);
+    box-shadow:0 1px 4px rgba(15, 23, 42, .06);
+    overflow:hidden;
+  }
+  .follow-societe-header {
+    padding:.9rem 1rem;
+    border-bottom:1px solid #eef0f3;
+    background:var(--gl-surface-2);
+    display:grid;
+    grid-template-columns:minmax(0, 1.2fr) minmax(220px, .8fr);
+    gap:1rem;
+    align-items:start;
+  }
+  .follow-impact {
+    border:1px solid #eef0f3;
+    border-radius:8px;
+    background:var(--gl-surface-3);
+    padding:.75rem;
+  }
+  .follow-impact ul {
+    margin-bottom:0;
+    padding-left:1.1rem;
+  }
+  .follow-table th,
+  .follow-table td {
+    vertical-align:top;
+  }
+  .follow-table tbody tr.follow-bien-row {
+    border-top:1px solid #e8eef6;
+  }
+  .follow-table tbody tr.follow-bien-row:nth-child(even) {
+    --bs-table-bg:#fbfcfe;
+  }
+  .follow-table tbody tr.follow-bien-row td:first-child {
+    border-left:4px solid var(--follow-mode-color, #d1d5db);
+  }
+  .follow-choice-badge {
+    display:inline-flex;
+    align-items:center;
+    font-weight:600;
+    border:1px solid transparent;
+  }
+  .follow-choice-select {
+    min-width:17rem;
+  }
+  .follow-choice-detail {
+    display:block;
+    margin-top:.25rem;
+    color:#475569;
+    font-size:.78rem;
+    line-height:1.25;
+    overflow-wrap:anywhere;
+  }
+  .follow-choice-own {
+    color:#8a3b12;
+    background:#fff7ed;
+    border-color:#fed7aa;
+  }
+  .follow-choice-inherit {
+    color:#075985;
+    background:#eef6ff;
+    border-color:#bae6fd;
+  }
+  .follow-mode-label-badge {
+    color:#1f2937;
+    background:var(--follow-mode-bg, var(--gl-surface-2));
+    border:1px solid var(--follow-mode-border, var(--gl-border));
+  }
+  .follow-confirm {
+    border:1px solid #d1e7dd;
+    border-radius:8px;
+    background:#f6fffa;
+    padding:1rem;
+  }
+  .technical-details {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    padding:.9rem 1rem;
+  }
+  .technical-details > summary {
+    cursor:pointer;
+    font-weight:600;
+  }
+  /* ── Lot V-C (AV-07) : déclinaison sombre des styles locaux ─────────────
+     Les surfaces exactes (#fff/#f8fafc/#fafafa/#e5e7eb) sont déjà basculées
+     sur les variables --gl-* ci-dessus ; ne restent ici que les valeurs
+     claires sans équivalent variable et les accents pastel par mode
+     (même teinte, luminosité sombre, texte lisible). */
+  [data-theme="dark"] .coverage-module-header,
+  [data-theme="dark"] .follow-societe-header {
+    border-bottom-color:var(--gl-border-soft);
+  }
+  [data-theme="dark"] .coverage-count,
+  [data-theme="dark"] .follow-impact {
+    border-color:var(--gl-border-soft);
+  }
+  [data-theme="dark"] .follow-societe {
+    border-color:var(--gl-border);
+  }
+  [data-theme="dark"] .follow-mode-legend-item,
+  [data-theme="dark"] .follow-mode-label-badge {
+    color:var(--gl-text);
+  }
+  [data-theme="dark"] .follow-choice-detail {
+    color:var(--gl-text-muted);
+  }
+  [data-theme="dark"] .follow-table tbody tr.follow-bien-row {
+    border-top-color:var(--gl-border-soft);
+  }
+  [data-theme="dark"] .follow-table tbody tr.follow-bien-row:nth-child(even) {
+    --bs-table-bg:var(--gl-surface-3);
+  }
+  [data-theme="dark"] .follow-mode-accent-suivi_complet {
+    --follow-mode-color:#86efac;
+    --follow-mode-bg:#052e1b;
+    --follow-mode-border:#166534;
+  }
+  [data-theme="dark"] .follow-mode-accent-suivi_locatif_limite {
+    --follow-mode-color:#7dd3fc;
+    --follow-mode-bg:#082f49;
+    --follow-mode-border:#0369a1;
+  }
+  [data-theme="dark"] .follow-mode-accent-suivi_bancaire {
+    --follow-mode-color:#5eead4;
+    --follow-mode-bg:#042f2e;
+    --follow-mode-border:#0f766e;
+  }
+  [data-theme="dark"] .follow-mode-accent-suivi_patrimonial_veille {
+    --follow-mode-color:#fcd34d;
+    --follow-mode-bg:#422006;
+    --follow-mode-border:#a16207;
+  }
+  [data-theme="dark"] .follow-choice-own {
+    color:#fdba74;
+    background:#431407;
+    border-color:#9a3412;
+  }
+  [data-theme="dark"] .follow-choice-inherit {
+    color:#7dd3fc;
+    background:#082f49;
+    border-color:#0369a1;
+  }
+  [data-theme="dark"] .follow-confirm {
+    border-color:#166534;
+    background:#052e1b;
+  }
+  @media (max-width: 767.98px) {
+    .coverage-module-header {
+      flex-direction:column;
+      align-items:stretch;
+    }
+    .coverage-counts {
+      grid-template-columns:1fr;
+    }
+    .coverage-module-body {
+      padding:.75rem;
+    }
+    .follow-mode-legend {
+      grid-template-columns:1fr;
+    }
+    .follow-societe-header {
+      grid-template-columns:1fr;
+    }
+  }
+</style>
+
+{% macro badge_statut(statut) -%}
+  {% set labels = {
+    'prouve': 'Prouve',
+    'a_verifier': 'A verifier',
+    'manquant': 'Manquant'
+  } %}
+  <span class="badge
+    {% if statut == 'prouve' %}ui-status-green
+    {% elif statut == 'a_verifier' %}ui-status-yellow
+    {% elif statut == 'manquant' %}ui-status-red
+    {% else %}ui-status-gray{% endif %}">
+    {{ labels.get(statut, 'A verifier') }}
+  </span>
+{%- endmacro %}
+
+{% macro badge_confiance(statut) -%}
+  {% set labels = {
+    'logiciel reference': 'Suivi automatique',
+    'controle manuel ponctuel': 'Verification manuelle ponctuelle',
+    'double suivi': 'Verification manuelle ponctuelle',
+    'a verifier': 'A verifier',
+    'hors scope': 'Non suivi par le logiciel',
+    'a arbitrer': 'A decider'
+  } %}
+  <span class="badge
+    {% if statut == 'logiciel reference' %}ui-status-green
+    {% elif statut == 'controle manuel ponctuel' or statut == 'double suivi' %}ui-status-yellow
+    {% elif statut == 'a verifier' %}ui-status-gray
+    {% elif statut == 'a arbitrer' %}ui-status-red
+    {% elif statut == 'hors scope' %}ui-status-red
+    {% else %}ui-status-gray{% endif %}">
+    {{ labels.get(statut, 'A verifier') }}
+  </span>
+{%- endmacro %}
+
+<section class="follow-hero mb-3" data-testid="couverture-perimetre-principal">
+  <div class="d-flex flex-column flex-lg-row gap-3 justify-content-between">
+    <div>
+      <p class="text-muted small text-uppercase mb-1">Périmètre de suivi</p>
+      <h1 class="h3 mb-2">Société × Biens</h1>
+      <p class="mb-0 text-muted">
+        Choisissez le niveau de suivi attendu par societe. Chaque bien peut suivre le choix
+        de la societe ou utiliser un choix propre quand son suivi doit etre different.
+      </p>
+    </div>
+    <div class="row g-2 flex-grow-1">
+      <div class="col-4">
+        <div class="follow-kpi">
+          <span class="small text-muted">Societes</span>
+          <strong>{{ compteurs_suivi.societes }}</strong>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="follow-kpi">
+          <span class="small text-muted">Biens</span>
+          <strong>{{ compteurs_suivi.biens }}</strong>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="follow-kpi">
+          <span class="small text-muted">Biens avec choix propre</span>
+          <strong>{{ compteurs_suivi.choix_propres }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="follow-mode-legend mt-3" aria-label="Legende des modes de suivi">
+    {% for mode in modes_suivi %}
+      <div class="follow-mode-legend-item follow-mode-accent-{{ mode.mode }}">
+        <span class="follow-mode-dot" aria-hidden="true"></span>
+        <span>{{ mode.libelle }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="mb-4">
+  <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
+    <h2 class="h5 mb-0">Les 4 modes</h2>
+    <span class="badge bg-light text-dark border">ce qui reste suivi / ce qui est allege</span>
+  </div>
+  <div class="row g-3">
+    {% for mode in modes_suivi %}
+      <div class="col-12 col-lg-6">
+        <div class="follow-mode-card follow-mode-accent-{{ mode.mode }}" data-mode-card="{{ mode.mode }}">
+          <div class="d-flex justify-content-between gap-2 align-items-start mb-2">
+            <div>
+              <h3 class="h6 mb-1">{{ mode.libelle }}</h3>
+              <p class="small text-muted mb-0">{{ mode.resume }}</p>
+            </div>
+            <span class="badge bg-light text-dark border">{{ loop.index }}/4</span>
+          </div>
+          <div class="row g-2 small">
+            <div class="col-md-6">
+              <div class="fw-semibold text-success mb-1">Ce qui restera suivi</div>
+              <ul class="mb-0 ps-3">
+                {% for consequence in mode.suivi %}
+                  <li>{{ consequence }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            <div class="col-md-6">
+              <div class="fw-semibold text-warning mb-1">Ce qui sera masque ou allege</div>
+              <ul class="mb-0 ps-3">
+                {% for consequence in mode.allege %}
+                  <li>{{ consequence }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<form method="post"
+      action="{{ url_for('parametres.couverture_reelle') }}"
+      class="mb-4"
+      data-testid="couverture-perimetre-form" data-carte-formulaire="couverture-perimetre" data-carte-etat-saisie="propre">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="annee" value="{{ annee }}">
+
+  {% for societe in societes_suivi %}
+    <section class="follow-societe follow-mode-accent-{{ societe.mode }} mb-3" data-societe-section="{{ societe.id_societe }}">
+      <div class="follow-societe-header">
+        <div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <i class="bi bi-buildings text-primary"></i>
+            <h2 class="h5 mb-0">{{ societe.nom_societe }}</h2>
+            <span class="badge bg-light text-dark border">{{ societe.nb_biens }} bien(s)</span>
+            {% if societe.nb_biens_choix_propre %}
+              <span class="badge bg-warning-subtle text-warning-emphasis border">{{ societe.nb_biens_choix_propre }} bien(s) avec choix propre</span>
+            {% else %}
+              <span class="badge bg-success-subtle text-success-emphasis border">Tous suivent la société</span>
+            {% endif %}
+          </div>
+          <div class="small text-muted mt-1">{{ societe.id_societe }}</div>
+        </div>
+        <div>
+          <label class="form-label fw-semibold" for="mode-societe-{{ loop.index }}">
+            Mode par defaut de la societe
+          </label>
+          <select id="mode-societe-{{ loop.index }}"
+                  name="mode_societe_{{ societe.id_societe }}"
+                  class="form-select js-mode-select js-societe-mode"
+                  data-preview-target="societe-{{ loop.index }}"
+                  data-societe-key="{{ societe.id_societe }}">
+            {% for mode in modes_suivi %}
+              <option value="{{ mode.mode }}" {% if mode.mode == societe.mode %}selected{% endif %}>
+                {{ mode.libelle }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="p-3">
+        <div class="follow-impact mb-3" data-mode-preview="societe-{{ loop.index }}">
+          <div class="fw-semibold js-mode-label">{{ societe.mode_libelle }}</div>
+          <div class="small text-muted js-mode-resume">{{ societe.resume }}</div>
+          <div class="row g-2 mt-2 small">
+            <div class="col-md-6">
+              <div class="text-success fw-semibold">Ce qui restera suivi</div>
+              <ul class="js-mode-suivi"></ul>
+            </div>
+            <div class="col-md-6">
+              <div class="text-warning fw-semibold">Ce qui sera masque ou allege</div>
+              <ul class="js-mode-allege"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm follow-table mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Bien</th>
+                <th>Choix pour ce bien</th>
+                <th>Mode applique</th>
+                <th>Consequence pratique</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for bien in societe.biens %}
+                <tr class="follow-bien-row follow-mode-accent-{{ bien.mode_effectif }}" data-bien-row="{{ bien.id_bien }}">
+                  <td>
+                    <strong>{{ bien.adresse }}</strong>
+                    <div class="small text-muted">{{ bien.id_bien }}</div>
+                  </td>
+                  <td>
+                    <select name="mode_bien_{{ bien.id_bien }}"
+                            class="form-select form-select-sm js-mode-select js-bien-mode follow-choice-select"
+                            data-preview-target="bien-{{ loop.index }}-{{ societe.id_societe }}"
+                            data-inherit-from="{{ societe.id_societe }}">
+                      <option value="" {% if not bien.mode_override %}selected{% endif %}>
+                        Suivre le choix de la société
+                      </option>
+                      {% for mode in modes_suivi %}
+                        <option value="{{ mode.mode }}" {% if mode.mode == bien.mode_override %}selected{% endif %}>
+                          Choix propre au bien : {{ mode.libelle }}
+                        </option>
+                      {% endfor %}
+                    </select>
+                    {% if bien.a_choix_propre %}
+                      <span class="badge follow-choice-badge follow-choice-own mt-2" data-choice-badge>Choix propre au bien</span>
+                    {% else %}
+                      <span class="badge follow-choice-badge follow-choice-inherit mt-2" data-choice-badge>Suit la société</span>
+                    {% endif %}
+                    <span class="follow-choice-detail" data-choice-detail>
+                      {% if bien.a_choix_propre %}
+                        Mode propre : {{ bien.mode_override_libelle }}
+                      {% else %}
+                        Suit la société : {{ bien.mode_effectif_libelle }}
+                      {% endif %}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="badge follow-mode-label-badge follow-mode-accent-{{ bien.mode_effectif }} js-mode-label" data-applied-mode-label>
+                      {{ bien.mode_effectif_libelle }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="follow-impact" data-mode-preview="bien-{{ loop.index }}-{{ societe.id_societe }}">
+                      <div class="fw-semibold js-mode-label">{{ bien.mode_effectif_libelle }}</div>
+                      <div class="small text-muted js-mode-resume"></div>
+                      <div class="row g-2 mt-2 small">
+                        <div class="col-md-6">
+                          <div class="text-success fw-semibold">Restera suivi</div>
+                          <ul class="js-mode-suivi"></ul>
+                        </div>
+                        <div class="col-md-6">
+                          <div class="text-warning fw-semibold">Masque ou allege</div>
+                          <ul class="js-mode-allege"></ul>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              {% else %}
+                <tr>
+                  <td colspan="4" class="text-muted text-center py-3">Aucun bien actif pour cette societe.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  {% else %}
+    <div class="alert alert-info">Aucune societe active a parametrer.</div>
+  {% endfor %}
+
+  <div class="follow-confirm">
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" value="1" id="confirmation-perimetre"
+             name="confirmation_perimetre_suivi" required>
+      <label class="form-check-label fw-semibold" for="confirmation-perimetre">
+        Je confirme l'enregistrement de ce perimetre de suivi.
+      </label>
+    </div>
+    <p class="small text-muted mb-3 mt-2">
+      Les biens qui suivent la société appliqueront son mode de suivi. Les biens avec un choix propre garderont leur propre mode.
+      Les changements seront inscrits au journal d'audit avec possibilite de retour arriere tant qu'ils restent les derniers changements.
+    </p>
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check2-circle me-1"></i>Enregistrer le perimetre
+    </button>
+  </div>
+</form>
+
+<script type="application/json" id="mode-suivi-data">{{ modes_suivi|tojson }}</script>
+<script>
+  (function () {
+    var dataEl = document.getElementById('mode-suivi-data');
+    if (!dataEl) return;
+    var modes = {};
+    try {
+      JSON.parse(dataEl.textContent || '[]').forEach(function (mode) {
+        modes[mode.mode] = mode;
+      });
+    } catch (err) {
+      return;
+    }
+
+    var modeClassPrefix = 'follow-mode-accent-';
+
+    function setModeAccent(element, modeCode) {
+      if (!element) return;
+      Object.keys(modes).forEach(function (key) {
+        element.classList.remove(modeClassPrefix + key);
+      });
+      if (modeCode) {
+        element.classList.add(modeClassPrefix + modeCode);
+      }
+    }
+
+    function setList(container, selector, items) {
+      var list = container.querySelector(selector);
+      if (!list) return;
+      list.innerHTML = '';
+      (items || []).forEach(function (item) {
+        var li = document.createElement('li');
+        li.textContent = item;
+        list.appendChild(li);
+      });
+    }
+
+    function effectiveMode(select) {
+      if (select.value) return select.value;
+      var societeKey = select.getAttribute('data-inherit-from');
+      var societeSelect = document.querySelector('.js-societe-mode[data-societe-key="' + societeKey + '"]');
+      return societeSelect ? societeSelect.value : 'suivi_complet';
+    }
+
+    function refreshChoiceBadge(select) {
+      if (!select.classList.contains('js-bien-mode')) return;
+      var row = select.closest('[data-bien-row]');
+      var badge = row ? row.querySelector('[data-choice-badge]') : null;
+      var detail = row ? row.querySelector('[data-choice-detail]') : null;
+      var mode = modes[effectiveMode(select)] || modes.suivi_complet;
+      if (badge) {
+        badge.classList.remove('follow-choice-own', 'follow-choice-inherit');
+      }
+      if (select.value) {
+        if (badge) {
+          badge.textContent = 'Choix propre au bien';
+          badge.classList.add('follow-choice-own');
+        }
+        if (detail) detail.textContent = 'Mode propre : ' + mode.libelle;
+      } else {
+        if (badge) {
+          badge.textContent = 'Suit la société';
+          badge.classList.add('follow-choice-inherit');
+        }
+        if (detail) detail.textContent = 'Suit la société : ' + mode.libelle;
+      }
+    }
+
+    function refreshSelect(select) {
+      var preview = document.querySelector('[data-mode-preview="' + select.getAttribute('data-preview-target') + '"]');
+      if (!preview) return;
+      var modeCode = effectiveMode(select);
+      var mode = modes[modeCode];
+      if (!mode) return;
+      preview.querySelectorAll('.js-mode-label').forEach(function (el) { el.textContent = mode.libelle; });
+      preview.querySelectorAll('.js-mode-resume').forEach(function (el) { el.textContent = mode.resume; });
+      setList(preview, '.js-mode-suivi', mode.suivi);
+      setList(preview, '.js-mode-allege', mode.allege);
+      if (select.classList.contains('js-societe-mode')) {
+        setModeAccent(select.closest('[data-societe-section]'), modeCode);
+      }
+      if (select.classList.contains('js-bien-mode')) {
+        var row = select.closest('[data-bien-row]');
+        var appliedLabel = row ? row.querySelector('[data-applied-mode-label]') : null;
+        setModeAccent(row, modeCode);
+        if (appliedLabel) {
+          appliedLabel.textContent = mode.libelle;
+          setModeAccent(appliedLabel, modeCode);
+        }
+        refreshChoiceBadge(select);
+      }
+    }
+
+    function refreshInherited(societeKey) {
+      document.querySelectorAll('.js-bien-mode[data-inherit-from="' + societeKey + '"]').forEach(function (select) {
+        if (!select.value) refreshSelect(select);
+      });
+    }
+
+    document.querySelectorAll('.js-mode-select').forEach(function (select) {
+      refreshSelect(select);
+      select.addEventListener('change', function () {
+        refreshSelect(select);
+        if (select.classList.contains('js-societe-mode')) {
+          refreshInherited(select.getAttribute('data-societe-key'));
+        }
+      });
+    });
+  }());
+</script>
+
+<details class="technical-details mt-4">
+  <summary>Diagnostic technique - Details du suivi du perimetre</summary>
+  <div class="pt-3">
+
+<div class="card mb-3 ui-filter-card">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('parametres.couverture_reelle') }}" class="row g-2 align-items-end ui-filter-form">
+      <div class="col-md-3">
+        <label class="form-label small mb-1 fw-semibold">Annee de reference</label>
+        <select name="annee" class="form-select form-select-sm">
+          {% for a in annees %}
+            <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-2 ui-filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm w-100">
+          <i class="bi bi-funnel me-1"></i>Afficher
+        </button>
+      </div>
+      <div class="col-md-7 text-md-end small text-muted">
+        Genere le {{ cockpit.generated_at }}. Lecture seule, sans ecriture en base.
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3">
+    <div class="coverage-kpi">
+      <div class="text-muted small text-uppercase">Statut global</div>
+      <div class="mt-2">{{ badge_statut(cockpit.statut_global) }}</div>
+      <div class="small text-muted mt-2">Score bascule source : {{ cockpit.source_bascule_score or 'n/a' }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="coverage-kpi">
+      <div class="text-muted small text-uppercase">Prouve</div>
+      <div class="value text-success">{{ cockpit.totaux.prouve }}</div>
+      <div class="small text-muted">Points de preuve exploitables</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="coverage-kpi">
+      <div class="text-muted small text-uppercase">A verifier</div>
+      <div class="value text-warning">{{ cockpit.totaux.a_verifier }}</div>
+      <div class="small text-muted">Donnees presentes mais incertaines</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="coverage-kpi">
+      <div class="text-muted small text-uppercase">Manquant</div>
+      <div class="value text-danger">{{ cockpit.totaux.manquant }}</div>
+      <div class="small text-muted">Donnees absentes ou non exploitables</div>
+    </div>
+  </div>
+</div>
+
+<div class="alert alert-info small">
+  <i class="bi bi-info-circle me-1"></i>
+  Une fonction disponible ne rend pas automatiquement les donnees fiables :
+  chaque module expose separement ce qui est prouve, a verifier ou manquant.
+</div>
+
+{% for module in cockpit.modules %}
+  <section class="coverage-module">
+    <div class="coverage-module-header">
+      <div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <i class="bi {{ module.icone }} text-primary fs-5"></i>
+          <h2 class="h6 mb-0">{{ module.titre }}</h2>
+          {{ badge_statut(module.statut_dominant) }}
+          {{ badge_confiance(module.statut_confiance) }}
+          {% if module.fonction_disponible %}
+            <span class="badge bg-light text-dark border">Fonction disponible</span>
+          {% endif %}
+        </div>
+        <p class="text-muted small mb-0 mt-1">{{ module.explication }}</p>
+        <div class="small text-muted mt-1">{{ module.preuve_principale }}</div>
+        <div class="small text-muted">Derniere verification : {{ module.derniere_verification }}</div>
+        <div class="small"><strong>Prochaine action :</strong> {{ module.prochaine_action }}</div>
+        {% if module.note_limite %}
+          <div class="small text-warning mt-1">{{ module.note_limite }}</div>
+        {% endif %}
+      </div>
+      <div class="d-flex gap-2 flex-wrap justify-content-md-end">
+        {% for action in module.actions %}
+          <a class="btn btn-sm btn-outline-primary"
+             href="{{ url_for(action.endpoint, **(action.params or {})) }}">
+            {{ action.label }}
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="coverage-module-body">
+      <div class="coverage-counts mb-3">
+        <div class="coverage-count">
+          <span class="small text-muted">Prouve</span>
+          <strong class="text-success">{{ module.compteurs.prouve }}</strong>
+        </div>
+        <div class="coverage-count">
+          <span class="small text-muted">A verifier</span>
+          <strong class="text-warning">{{ module.compteurs.a_verifier }}</strong>
+        </div>
+        <div class="coverage-count">
+          <span class="small text-muted">Manquant</span>
+          <strong class="text-danger">{{ module.compteurs.manquant }}</strong>
+        </div>
+      </div>
+
+      <div class="table-responsive ui-table-scroll">
+        <table class="table table-sm coverage-signal-table mb-0">
+          <thead>
+            <tr>
+              <th>Etat</th>
+              <th>Compteur</th>
+              <th>Signal controle</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for signal in module.signaux %}
+              <tr>
+                <td>{{ badge_statut(signal.statut) }}</td>
+                <td class="fw-semibold">{{ signal.valeur }}</td>
+                <td>
+                  <div class="fw-semibold">{{ signal.libelle }}</div>
+                  <div class="small text-muted">{{ signal.detail }}</div>
+                </td>
+                <td class="small text-muted">{{ signal.preuve }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+{% endfor %}
+
+<div class="card border-warning">
+  <div class="card-header bg-warning bg-opacity-25">
+    <i class="bi bi-exclamation-triangle me-1"></i>
+    Limites documentees
+  </div>
+  <div class="card-body">
+    <ul class="mb-0 small">
+      {% for limite in cockpit.limites %}
+        <li>{{ limite }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+
+  </div>
+</details>
+
+{% endblock %}

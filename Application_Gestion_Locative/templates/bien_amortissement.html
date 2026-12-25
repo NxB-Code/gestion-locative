@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% block title %}Amortissement — {{ bien['id_bien'] }}{% endblock %}
+{% block page_title %}Tableau d'amortissement — {{ bien['id_bien'] }}{% endblock %}
+{% block content %}
+{% include '_bandeau_a_faire.html' %}
+<style>
+.amortissement-a{max-width:1180px}
+.amortissement-a .amort-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.amortissement-a .amort-resume{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 18px;margin:0 0 18px}
+.amortissement-a .amort-resume>div{padding:10px 0;border-bottom:1px solid var(--un-line)}
+.amortissement-a dt{font-size:12px;color:var(--un-muted)}
+.amortissement-a dd{margin:3px 0 0;font-weight:500}
+.amortissement-a .amort-section{margin-top:24px}
+.amortissement-a .amort-section h2{margin-bottom:10px}
+.amortissement-a .amort-notice{padding:10px 12px;margin:12px 0;background:var(--un-soft);border-left:3px solid var(--un-line)}
+.amortissement-a .amort-courante td{background:var(--un-soft)}
+.amortissement-a .amort-termine td{color:var(--un-muted)}
+.amortissement-a .amort-note{font-size:12px;color:var(--un-muted);margin-top:20px;padding-top:10px;border-top:1px solid var(--un-line)}
+@media(max-width:700px){.amortissement-a .amort-resume{grid-template-columns:1fr 1fr}}
+@media print{
+  .amortissement-a .amort-actions{display:none!important}
+  .amortissement-a{max-width:none;color:#1a1a1a;background:#fff;font-size:10pt}
+  .amortissement-a .table{--bs-table-bg:#fff;--bs-table-color:#1a1a1a;--bs-table-border-color:#ddd}
+  .amortissement-a .amort-courante td{background:#fff8e1!important}
+  .amortissement-a .amort-notice{background:#f9f9f9!important;color:#555}
+}
+</style>
+
+<div class="amortissement-a">
+  <div class="amort-actions no-print">
+    <a href="{{ nav_retour_url or nav_url('biens.biens_modifier', id_bien=bien['id_bien'], vue_fiche='lecture') }}"
+       class="btn btn-outline-secondary">← Retour à la fiche du bien</a>
+    <button type="button" class="btn btn-outline-primary" onclick="window.print()">Imprimer</button>
+  </div>
+
+  <dl class="amort-resume">
+    <div><dt>Bien</dt><dd>{{ bien.get('adresse_complete') or bien.get('id_bien') }}</dd></div>
+    <div><dt>Type</dt><dd>{{ bien.get('type_lot') or '—' }}</dd></div>
+    <div><dt>Régime fiscal</dt><dd>{{ bien.get('regime_fiscal') or '—' }}</dd></div>
+    <div><dt>Valeur d'achat</dt><dd>{% if bien.get('valeur_achat') %}{{ bien['valeur_achat']|montant_fr }}{% else %}—{% endif %}</dd></div>
+  </dl>
+
+  <section class="amort-section" aria-labelledby="amort-init-title">
+    <h2 id="amort-init-title">Initialisation volontaire du plan</h2>
+    <p>La consultation ne crée aucune ligne. Le bouton ci-dessous ajoute uniquement les lignes manquantes ; les lignes existantes sont conservées sans recalcul.</p>
+    <p class="amort-notice">Plan indicatif : vérifiez les valeurs et durées avant de l'initialiser. Ces hypothèses ne constituent pas une validation fiscale.</p>
+    {% if apercu_initialisation.bati_estime %}
+    <p>Valeur du bâti non renseignée : estimation à 85 % du prix d'achat de {{ apercu_initialisation.valeur_achat|montant_fr }} ; hypothèse de terrain à 15 %, non amorti.</p>
+    {% elif apercu_initialisation.bati_origine == 'achat_moins_terrain' %}
+    <p>Valeur du bâti non renseignée : prix d'achat de {{ apercu_initialisation.valeur_achat|montant_fr }} moins le terrain saisi de {{ apercu_initialisation.valeur_terrain|montant_fr }} (le terrain n'est pas amorti).</p>
+    {% else %}
+    <p>Le bâti et le mobilier reprennent les valeurs de la fiche du bien. Le terrain n'est pas amorti.</p>
+    {% endif %}
+    <p>Durées par défaut si non renseignées : bâti 30 ans, mobilier 7 ans, travaux 10 ans. Mise en service : date d'acquisition pour le bâti et le mobilier ; date de fin pour les travaux, qui ne sont amortis qu'une fois terminés (statut « Terminé » avec une date de fin).</p>
+    <p>La première année est calculée au prorata du nombre de jours de service (année de 360 jours, mois de 30 jours) ; la dernière année porte le reliquat, de sorte que le total amorti égale la valeur d'origine au centime. Les travaux sont amortis sur leur montant HT si la société est assujettie à la TVA, sur leur montant TTC sinon.</p>
+    {% if apercu_initialisation.lignes %}
+    <div class="table-responsive">
+      <table class="table table-sm">
+        <caption>Valeurs sources pour les lignes manquantes. Une ligne déjà existante reste inchangée. Chaque travaux amortissable a sa propre ligne, identifiée par son numéro de travaux.</caption>
+        <thead><tr><th>Composant</th><th>Base proposée</th><th>Durée</th><th>Début</th><th>Action</th></tr></thead>
+        <tbody>{% for ligne in apercu_initialisation.lignes %}
+          <tr><td>{{ ligne.libelle }}</td><td>{{ ligne.valeur_origine|montant_fr }}</td><td>{{ ligne.duree }} ans</td><td>{{ ligne.date_debut or 'À renseigner' }}</td><td>{{ ligne.statut }}{% if ligne.message %}<br><small>{{ ligne.message }}</small>{% endif %}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if apercu_initialisation.anciennes_lignes and apercu_initialisation.lignes|selectattr('cause', 'equalto', 'ancienne')|list %}
+    <div class="amort-notice" id="amort-anciennes-lignes">
+      <p><strong>Anciennes lignes de travaux à vérifier</strong> : elles ne sont rattachées à aucun travaux.</p>
+      <ul class="list-unstyled">{% for a in apercu_initialisation.anciennes_lignes %}
+        <li class="mb-2">{{ a.libelle }} — {{ a.valeur_origine|montant_fr }}
+          {% if a.supprimable %}
+          {% set nav_cle_s = 'bien-amortissement:supprimer-ancienne:' ~ a.id_amort %}
+          <form method="post"
+                action="{{ url_for('biens.bien_amortissement_supprimer_ancienne', id_bien=bien['id_bien'], id_amort=a.id_amort) }}"
+                class="d-inline" data-nav-formulaire="{{ nav_cle_s }}">
+            {% include '_navigation_champs.html' %}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-danger">Supprimer cette ancienne ligne</button>
+          </form>
+          {% else %}
+          <br><small>{{ a.raison }}</small>
+          {% endif %}
+        </li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if apercu_initialisation.erreurs %}
+    <ul class="amort-notice">{% for erreur in apercu_initialisation.erreurs %}<li>{{ erreur }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% set nav_cle = 'bien-amortissement:init:' ~ bien['id_bien'] %}
+    <form method="post"
+          action="{{ url_for('biens.bien_amortissement_init', id_bien=bien['id_bien']) }}"
+          class="d-inline" data-nav-formulaire="{{ nav_cle }}">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary" {% if apercu_initialisation.erreurs %}disabled{% endif %}>Initialiser ou compléter le plan</button>
+    </form>
+  </section>
+
+  <section class="amort-section">
+    <h2>Dotation {{ ('de ' ~ periode_dotation) if periode_dotation else annee_courante }}</h2>
+    {% if amort_annee and amort_annee['details'] %}
+    {% set sans_date = amort_annee['details']|selectattr('date_a_renseigner')|list %}
+    {% if sans_date %}
+    <div class="amort-notice" id="amort-sans-date">
+      <p><strong>Date de mise en service à renseigner</strong> : aucune dotation n'est calculée tant que la date manque (format AAAA-MM-JJ).</p>
+      <ul class="list-unstyled mb-0">{% for d in sans_date %}<li>{{ d['libelle'] }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Composant</th><th>Type</th><th class="text-end">{% if periode_dotation %}Dotation de l'exercice{% else %}Dotation annuelle{% endif %}</th><th class="text-end">Cumul amorti</th><th class="text-end">Reste à amortir</th></tr></thead>
+        <tbody>
+        {% for d in amort_annee['details'] %}
+          <tr>
+            <td>{{ d['libelle'] }}</td>
+            <td>{{ d.get('type_amort') or '—' }}</td>
+            <td class="text-end">{{ d['dotation_annuelle']|montant_fr }}</td>
+            <td class="text-end">{{ d['cumul_apres']|montant_fr }}</td>
+            <td class="text-end">{% if d['termine'] %}<span class="badge text-bg-success badge-success">Amorti</span>{% else %}{{ d['reste_a_amortir']|montant_fr }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr class="fw-semibold"><td colspan="2">Total {{ ('de ' ~ periode_dotation) if periode_dotation else annee_courante }}</td><td class="text-end">{{ amort_annee['total_dotation']|montant_fr }}</td><td class="text-end">{{ amort_annee['total_cumul']|montant_fr }}</td><td></td></tr></tfoot>
+      </table>
+    </div>
+    {% else %}
+    <p class="amort-notice">Aucune dotation calculable pour {{ periode_dotation or annee_courante }}. Initialisez les amortissements ci-dessus.</p>
+    {% endif %}
+  </section>
+
+  <section class="amort-section">
+    <h2>Prévisionnel sur {{ nb_annees }} an{{ 's' if nb_annees > 1 else '' }}</h2>
+    {% if tableau and tableau['lignes'] %}
+    <dl class="amort-resume">
+      <div><dt>Valeur amortissable totale</dt><dd>{{ tableau['resume']['valeur_amortissable_totale']|montant_fr }}</dd></div>
+      <div><dt>Durée effective</dt><dd>{{ tableau['resume']['duree_totale'] }} ans</dd></div>
+      <div><dt>Dotation annuelle moyenne</dt><dd>{{ tableau['resume']['dotation_annuelle_moyenne']|montant_fr }}</dd></div>
+    </dl>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Année</th><th class="text-end">Bâti</th><th class="text-end">Mobilier</th><th class="text-end">Travaux</th><th class="text-end">Total dotation</th><th class="text-end">Cumul amorti</th><th class="text-end">Valeur nette comptable</th></tr></thead>
+        <tbody>
+        {% for l in tableau['lignes'] %}
+          <tr class="{% if l['annee'] == annee_courante %}amort-courante{% elif l['dotation_totale'] == 0 %}amort-termine{% endif %}">
+            <td class="fw-semibold">{{ l['annee'] }}{% if l['annee'] == annee_courante %} ★{% endif %}</td>
+            <td class="text-end">{% if l['dotation_bati'] %}{{ l['dotation_bati']|montant_fr }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if l['dotation_mobilier'] %}{{ l['dotation_mobilier']|montant_fr }}{% else %}—{% endif %}</td>
+            <td class="text-end">{% if l['dotation_travaux'] %}{{ l['dotation_travaux']|montant_fr }}{% else %}—{% endif %}</td>
+            <td class="text-end">{{ l['dotation_totale']|montant_fr }}</td>
+            <td class="text-end">{{ l['cumul']|montant_fr }}</td>
+            <td class="text-end">{% if l['valeur_nette_comptable'] <= 0 %}<span class="badge text-bg-success badge-success">Amorti</span>{% else %}{{ l['valeur_nette_comptable']|montant_fr }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="amort-notice">Aucun tableau prévisionnel disponible. Renseignez la valeur d'achat ou du bâti pour générer un plan d'amortissement.</p>
+    {% endif %}
+  </section>
+
+  <p class="amort-note">Tableau calculé à partir des lignes du plan enregistré. Les montants sont indicatifs et n'ont pas valeur de document fiscal officiel.</p>
+</div>
+{% endblock %}

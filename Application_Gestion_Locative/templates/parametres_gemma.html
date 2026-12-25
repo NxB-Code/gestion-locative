@@ -1,0 +1,510 @@
+{% extends 'base.html' %}
+{% block title %}IA locale Gemma — Paramètres{% endblock %}
+{% block page_title %}IA locale Gemma{% endblock %}
+{% block content %}
+{% from '_sections_globales.html' import section_globale with context %}
+{% set diagnostic_effectue = diagnostic_effectue|default(true) %}
+
+<div class="row g-4 form-with-sticky-actions">
+
+  
+  <div class="col-12 col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-robot fs-5 text-primary"></i>
+        <strong>Configuration de Gemma local</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small">
+          Gemma est un modèle d'IA <strong>100&nbsp;% hors ligne</strong> utilisé
+          pour extraire automatiquement les postes d'un décompte syndic dans le
+          formulaire de régularisation. Aucun document n'est envoyé à l'extérieur.
+        </p>
+
+        <form method="post" class="mt-3" data-carte-formulaire="parametres-gemma" data-carte-etat-saisie="propre">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="gemma_actif" name="gemma_actif"
+                   value="1" {% if actif == '1' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="gemma_actif">
+              Activer Gemma
+            </label>
+            <div class="form-text">
+              Tant que la case est décochée, le bouton <em>Analyser avec Gemma</em>
+              du formulaire de régularisation reste grisé et aucun runtime n'est démarré.
+            </div>
+          </div>
+
+          
+          {% call section_globale('Moteur local et mode de détection') %}
+<div class="mb-3">
+            <label class="form-label fw-semibold">Runtime Gemma</label>
+            <div class="form-text mb-2">
+              Détermine quel moteur local exécute l'extraction. Le mode par défaut
+              choisit automatiquement le plus efficace selon ce qui est installé
+              sur votre PC.
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="gemma_runtime"
+                     id="runtime_auto" value="auto"
+                     {% if runtime == 'auto' %}checked{% endif %}>
+              <label class="form-check-label" for="runtime_auto">
+                <strong>Auto (recommandé)</strong> —
+                <span class="text-muted small">
+                  Utilise Ollama s'il est présent, sinon bascule sur le llama.cpp embarqué.
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="gemma_runtime"
+                     id="runtime_ollama" value="ollama"
+                     {% if runtime == 'ollama' %}checked{% endif %}>
+              <label class="form-check-label" for="runtime_ollama">
+                <strong>Ollama uniquement</strong> —
+                <span class="text-muted small">
+                  Utilise Ollama installé localement. Nécessite `ollama pull gemma4:e4b` au préalable.
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="gemma_runtime"
+                     id="runtime_llama" value="llama_cpp_embarque"
+                     {% if runtime == 'llama_cpp_embarque' %}checked{% endif %}>
+              <label class="form-check-label" for="runtime_llama">
+                <strong>llama.cpp embarqué</strong> —
+                <span class="text-muted small">
+                  Utilise le binaire portable installé par <code>scripts/install_gemma.ps1</code>.
+                </span>
+              </label>
+            </div>
+          </div>
+{% endcall %}
+
+
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="gemma_detection_auto_modele"
+                   name="gemma_detection_auto_modele" value="1"
+                   {% if detection_auto == '1' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="gemma_detection_auto_modele">
+              Laisser l'app choisir le meilleur modèle disponible
+            </label>
+            <div class="form-text">
+              Quand activé, l'ordre de préférence est&nbsp;:
+              <code>gemma4:e4b</code> → <code>gemma4:e2b</code> → <code>gemma4:4b</code> → autres.
+              Les modèles <code>*-cloud</code> sont toujours exclus.
+            </div>
+          </div>
+
+          
+          {% call section_globale('Choisir le modèle local') %}
+<div class="mb-3">
+            <label class="form-label fw-semibold">Modèle Ollama à utiliser pour l'import</label>
+            <div class="form-text mb-2">
+              Choix du modèle d'analyse IA pour l'import de documents. Le mode
+              <strong>Auto</strong> utilise <code>qwen3-vl:4b-instruct</code>
+              (le modèle par défaut du projet) s'il est installé, sinon la
+              chaîne Gemma. Qwen3-VL n'apparaît que si vous l'avez pullé au
+              préalable avec <code>ollama pull qwen3-vl:4b-instruct</code>.
+              <br>
+              <span class="text-muted small">
+                Contrainte matérielle : seul un modèle ≤ Gemma 3 E4B est
+                supporté (PC portable 16&nbsp;Go RAM partagée). Qwen3-VL 4B
+                dans l'enveloppe. Pas de 7B+.
+              </span>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_auto" value="auto"
+                     {% if modele_selectionne == 'auto' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_auto">
+                <strong>Auto</strong> —
+                <span class="text-muted small">
+                  Utilise <code>qwen3-vl:4b-instruct</code> (le modèle par
+                  défaut du projet) s'il est installé, sinon la chaîne
+                  Gemma. N'utilise un autre modèle que si sélectionné
+                  explicitement.
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_qwen_instruct" value="qwen3-vl:4b-instruct"
+                     {% if not qwen_instruct_disponible and modele_selectionne != 'qwen3-vl:4b-instruct' %}disabled{% endif %}
+                     {% if modele_selectionne == 'qwen3-vl:4b-instruct' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_qwen_instruct">
+                <strong>Qwen3-VL 4B Instruct (recommandé, forcer)</strong> —
+                <span class="text-muted small">
+                  Modèle par défaut du projet depuis le benchmark du
+                  2026-07-06 (82,4&nbsp;% de réussite, 0 timeout sur corpus
+                  réel, contre 52,9&nbsp;% et 6 timeouts pour Qianfan-OCR).
+                  Force l'utilisation de <code>qwen3-vl:4b-instruct</code>.
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif qwen_instruct_disponible %}
+                    Détecté dans Ollama.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté. Installez-le :
+                      <code>ollama pull qwen3-vl:4b-instruct</code>
+                      (option non sélectionnable tant qu'il n'est pas présent).
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_gemma" value="gemma4:e4b"
+                     {% if modele_selectionne == 'gemma4:e4b' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_gemma">
+                <strong>Gemma 3 E4B (forcer)</strong> —
+                <span class="text-muted small">
+                  Force l'utilisation de <code>gemma4:e4b</code> même si
+                  Qwen3-VL est installé.
+                  {% if diagnostic_effectue and not gemma_disponible %}
+                    <span class="text-warning">(non détecté dans Ollama)</span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_qwen" value="qwen3-vl:4b"
+                     {% if not qwen_disponible and modele_selectionne != 'qwen3-vl:4b' %}disabled{% endif %}
+                     {% if modele_selectionne == 'qwen3-vl:4b' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_qwen">
+                <strong>Qwen3-VL 4B (forcer)</strong> —
+                <span class="text-muted small">
+                  Force l'utilisation de <code>qwen3-vl:4b</code>.
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif qwen_disponible %}
+                    Détecté dans Ollama.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté. Installez-le :
+                      <code>ollama pull qwen3-vl:4b</code>
+                      (option non sélectionnable tant qu'il n'est pas présent).
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+
+            
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_qwen8b" value="qwen3-vl:8b"
+                     {% if not qwen8b_disponible and modele_selectionne != 'qwen3-vl:8b' %}disabled{% endif %}
+                     {% if modele_selectionne == 'qwen3-vl:8b' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_qwen8b">
+                <strong>Qwen3-VL 8B (forcer)</strong> —
+                <span class="text-muted small">
+                  Force <code>qwen3-vl:8b</code> (~6&nbsp;Go disque).
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif qwen8b_disponible %}
+                    Détecté.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté — <code>ollama pull qwen3-vl:8b</code>.
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_qianfan" value="maternion/qianfan-ocr:4b"
+                     {% if not qianfan_disponible and modele_selectionne != 'maternion/qianfan-ocr:4b' %}disabled{% endif %}
+                     {% if modele_selectionne == 'maternion/qianfan-ocr:4b' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_qianfan">
+                <strong>Qianfan-OCR 4B (Baidu, forcer)</strong> —
+                <span class="text-muted small">
+                  Modèle spécialisé document intelligence
+                  (<code>maternion/Qianfan-OCR:4b</code>, ~5,3&nbsp;Go, base Qwen3-4B).
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif qianfan_disponible %}
+                    Détecté.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté —
+                      <code>ollama pull maternion/Qianfan-OCR:4b</code>.
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_minicpm" value="openbmb/minicpm-v4.5:8b"
+                     {% if not minicpm_disponible and modele_selectionne != 'openbmb/minicpm-v4.5:8b' %}disabled{% endif %}
+                     {% if modele_selectionne == 'openbmb/minicpm-v4.5:8b' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_minicpm">
+                <strong>MiniCPM-V 4.5 8B (OpenBMB, forcer)</strong> —
+                <span class="text-muted small">
+                  VLM généraliste
+                  (<code>openbmb/minicpm-v4.5:8b</code>, ~5,9&nbsp;Go, base Qwen3-8B + SigLIP2).
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif minicpm_disponible %}
+                    Détecté.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté —
+                      <code>ollama pull openbmb/minicpm-v4.5:8b</code>.
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_glm_ocr" value="glm-ocr"
+                     {% if not glm_ocr_disponible and modele_selectionne != 'glm-ocr' %}disabled{% endif %}
+                     {% if modele_selectionne == 'glm-ocr' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_glm_ocr">
+                <strong>GLM-OCR 0.9B (Z.ai, forcer)</strong> —
+                <span class="text-muted small">
+                  OCR spécialisé documents complexes
+                  (<code>glm-ocr</code>, ~2,2&nbsp;Go, rang 1 OmniDocBench V1.5).
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif glm_ocr_disponible %}
+                    Détecté.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté — <code>ollama pull glm-ocr</code>.
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio"
+                     name="gemma_modele_selectionne"
+                     id="modele_selectionne_nanonets" value="yasserrmd/nanonets-ocr2-3b"
+                     {% if not nanonets_disponible and modele_selectionne != 'yasserrmd/nanonets-ocr2-3b' %}disabled{% endif %}
+                     {% if modele_selectionne == 'yasserrmd/nanonets-ocr2-3b' %}checked{% endif %}>
+              <label class="form-check-label" for="modele_selectionne_nanonets">
+                <strong>Nanonets-OCR2 3B (Nanonets, forcer)</strong> —
+                <span class="text-muted small">
+                  OCR markdown + HTML tables + LaTeX
+                  (<code>yasserrmd/Nanonets-OCR2-3B</code>, ~4,1&nbsp;Go, base Qwen2.5-VL 3B).
+                  {% if not diagnostic_effectue %}Disponibilité non vérifiée.{% elif nanonets_disponible %}
+                    Détecté.
+                  {% else %}
+                    <span class="text-warning">
+                      Non détecté —
+                      <code>ollama pull yasserrmd/Nanonets-OCR2-3B</code>.
+                    </span>
+                  {% endif %}
+                </span>
+              </label>
+            </div>
+            <div class="form-text small text-muted mt-1">
+              PaddleOCR-VL 1.5 et dots.ocr ne sont pas listés&nbsp;: au 2026-04-23
+              aucun tag Ollama GGUF compatible n'est disponible (PaddleOCR-VL
+              format Baidu natif non GGUF&nbsp;; dots.ocr en attente
+              d'intégration Ollama, issue #11653). Voir
+              <code>services/paddleocr_client.py</code> pour le détail.
+            </div>
+          </div>
+{% endcall %}
+
+
+          
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="gemma_import_few_shot_actif"
+                   name="gemma_import_few_shot_actif" value="1"
+                   {% if import_few_shot_actif == '1' %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="gemma_import_few_shot_actif">
+              Apprentissage progressif à partir de vos corrections d'import
+            </label>
+            <div class="form-text">
+              Quand activé, les <strong>{{ nb_corrections_import_capitalisees }}
+              correction(s)</strong> que vous avez faites manuellement après un
+              import sont réinjectées dans le prompt d'analyse pour guider Gemma
+              sur les prochains documents.
+              Nombre max d'exemples injectés : <code>{{ import_few_shot_n_max }}</code>.
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="gemma_modele_actif">
+                Modèle llama.cpp (si runtime llama.cpp embarqué)
+              </label>
+              <select name="gemma_modele_actif" id="gemma_modele_actif" class="form-select">
+                <option value="e2b" {% if modele == 'e2b' %}selected{% endif %}>
+                  Gemma 3 E2B — compact (~1,5 Go, recommandé sur portable)
+                </option>
+                <option value="4b" {% if modele == '4b' %}selected{% endif %}>
+                  Gemma 3 4B — plus précis (~3 Go, recommandé sur PC fixe)
+                </option>
+              </select>
+              <div class="form-text">
+                Utilisé uniquement pour le runtime <code>llama.cpp embarqué</code>.
+                Pour Ollama, c'est la détection automatique qui décide.
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="gemma_port">Port local (llama.cpp)</label>
+              <input type="number" name="gemma_port" id="gemma_port"
+                     class="form-control" min="1" max="65535" value="{{ port }}">
+              <div class="form-text">
+                <code>llama-server</code> est lié strictement à <code>127.0.0.1</code>,
+                jamais exposé sur le réseau.
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2 flex-wrap form-sticky-actions">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-check2 me-1"></i>Enregistrer
+            </button>
+            <a href="{{ url_for('parametres_gemma', action='tester') }}" class="btn btn-outline-secondary">
+              <i class="bi bi-plug me-1"></i>Tester la connexion
+            </a>
+            <a href="{{ url_for('parametres_gemma', action='rafraichir_ollama') }}" class="btn btn-outline-secondary">
+              <i class="bi bi-arrow-clockwise me-1"></i>Rafraîchir la détection Ollama
+            </a>
+            <a href="{{ url_for('parametres_hub') }}" class="btn btn-outline-secondary">
+              Retour au hub
+            </a>
+          </div>
+        </form>
+
+        {% if test_resultat is not none %}
+        <div class="alert alert-{{ 'success' if test_resultat.ok else 'danger' }} mt-3 mb-0">
+          <i class="bi bi-{{ 'check-circle' if test_resultat.ok else 'exclamation-triangle' }} me-1"></i>
+          {{ test_resultat.message }}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card shadow-sm mt-4">
+      <div class="card-header">
+        <strong>Installation rapide</strong>
+      </div>
+      <div class="card-body small">
+        <h6 class="mt-0">Option 1 — Ollama (recommandé si déjà installé)</h6>
+        <ol class="mb-3">
+          <li>Installer Ollama depuis <code>ollama.com/download</code> (si besoin).</li>
+          <li>Lancer dans un terminal&nbsp;: <code>ollama pull gemma4:e4b</code>
+            (ou <code>gemma4:e2b</code> pour un PC portable).</li>
+          <li>Revenir ici, cocher <strong>Activer Gemma</strong> et laisser le runtime sur <strong>Auto</strong>.</li>
+        </ol>
+
+        <h6>Option 2 — llama.cpp embarqué (hors Ollama)</h6>
+        <ol class="mb-2">
+          <li>Ouvrir PowerShell dans le dossier du logiciel.</li>
+          <li>Lancer&nbsp;: <code>powershell -ExecutionPolicy Bypass -File scripts\install_gemma.ps1</code></li>
+          <li>Accepter la licence Gemma (Google).</li>
+          <li>Revenir sur cette page et cocher <strong>Activer Gemma</strong>.</li>
+        </ol>
+        <p class="mb-0 text-muted">
+          Chemin attendu du script&nbsp;: <code>{{ chemin_install }}</code>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  
+  <div class="col-12 col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-activity fs-5 text-secondary"></i>
+        <strong>État du service</strong>
+      </div>
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-3">
+          <span class="badge bg-{{ statut_couleur }} fs-6">
+            <i class="bi bi-{% if statut_code == 'actif' %}check-circle{% elif statut_code == 'non_verifie' %}question-circle{% elif statut_code == 'inactif' %}dash-circle{% else %}x-circle{% endif %} me-1"></i>
+            {{ statut_label }}
+          </span>
+        </div>
+
+        <div class="small mb-3">
+          <div class="text-muted">Runtime effectivement résolu&nbsp;:</div>
+          <div class="fw-semibold">
+            {% if not diagnostic_effectue %}
+              Non vérifié — utilisez Tester la connexion ou Rafraîchir la détection.
+            {% elif runtime_effectif == 'ollama' %}
+              <i class="bi bi-cloud-check me-1 text-success"></i>
+              Ollama — <code>{{ modele_effectif }}</code>
+            {% elif runtime_effectif == 'llama_cpp_embarque' %}
+              <i class="bi bi-hdd-stack me-1 text-info"></i>
+              llama.cpp embarqué
+            {% else %}
+              <i class="bi bi-dash-circle me-1 text-muted"></i>
+              Aucun runtime disponible
+            {% endif %}
+          </div>
+        </div>
+
+        <ul class="list-group list-group-flush small">
+          <li class="list-group-item d-flex justify-content-between px-0">
+            <span>Ollama sur <code>{{ ollama_url }}</code></span>
+            <span class="badge bg-{{ 'success' if ollama_present else 'secondary' }}">
+              {{ 'non vérifié' if not diagnostic_effectue else ('détecté' if ollama_present else 'absent') }}
+            </span>
+          </li>
+          {% if modeles_ollama_disponibles %}
+          <li class="list-group-item px-0">
+            <div class="small text-muted">Modèles Ollama détectés&nbsp;:</div>
+            <div>
+              {% for m in modeles_ollama_disponibles %}
+              <span class="badge bg-light text-dark border me-1 mb-1">
+                {% if 'cloud' in m|lower %}
+                  <s class="text-muted">{{ m }}</s>
+                {% elif m == modele_ollama_choisi %}
+                  <strong class="text-success">{{ m }}</strong>
+                {% else %}
+                  {{ m }}
+                {% endif %}
+              </span>
+              {% endfor %}
+            </div>
+            <div class="form-text">
+              Les modèles <code>*-cloud</code> sont exclus pour respecter la contrainte 100&nbsp;% hors ligne.
+            </div>
+          </li>
+          {% endif %}
+          <li class="list-group-item d-flex justify-content-between px-0">
+            <span>Binaire <code>llama-server.exe</code></span>
+            <span class="badge bg-{{ 'success' if llama_present else 'secondary' }}">
+              {{ 'présent' if llama_present else 'absent' }}
+            </span>
+          </li>
+          <li class="list-group-item d-flex justify-content-between px-0">
+            <span>Modèle llama.cpp <code>{{ modele }}</code></span>
+            <span class="badge bg-{{ 'success' if modele_present else 'secondary' }}">
+              {{ 'présent' if modele_present else 'absent' }}
+            </span>
+          </li>
+          <li class="list-group-item d-flex justify-content-between px-0">
+            <span>Taille modèle llama.cpp</span>
+            <span class="text-muted">{{ taille_modele_mo }} Mo</span>
+          </li>
+          <li class="list-group-item d-flex justify-content-between px-0">
+            <span>Port llama.cpp</span>
+            <span class="text-muted">{{ port }}</span>
+          </li>
+        </ul>
+
+        {% if statut_code == 'inactif' and actif == '1' %}
+        <div class="alert alert-warning mt-3 mb-0 small">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          Gemma est activée mais le runtime llama.cpp ne répond pas encore.
+          Redémarrez le logiciel ou vérifiez qu'aucun autre processus n'occupe
+          le port <strong>{{ port }}</strong>.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

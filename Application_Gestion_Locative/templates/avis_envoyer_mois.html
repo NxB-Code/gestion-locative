@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+{% block title %}Envoyer les avis d'échéance du mois{% endblock %}
+{% block content %}
+<style>
+  @media (max-width: 767.98px) {
+    .avis-send-actions { flex-wrap: wrap; align-items: stretch !important; }
+    .avis-send-actions .btn { width: 100%; }
+    .avis-send-actions .text-muted { margin-left: 0 !important; }
+  }
+</style>
+
+<div style="max-width:900px">
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <a href="{{ nav_url('locatif.avis_liste') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Retour
+  </a>
+  <h4 class="mb-0">
+    <i class="bi bi-send me-2 text-primary"></i>
+    Envoi groupé des avis d'échéance
+  </h4>
+</div>
+
+
+
+{% if resultats %}
+<div class="card mb-4 border-success">
+  <div class="card-header bg-success text-white py-2">
+    <i class="bi bi-check-circle me-1"></i><strong>Résultats de l'envoi</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr><th>Locataire</th><th>Email</th><th>Résultat</th></tr>
+      </thead>
+      <tbody>
+        {% for r in resultats %}
+        <tr>
+          <td>{{ r.locataire }}</td>
+          <td class="small">{{ r.email }}</td>
+          <td>
+            {% if r.ok %}
+              <span class="badge bg-success"><i class="bi bi-check me-1"></i>Envoyé</span>
+            {% else %}
+              <span class="badge bg-danger" title="{{ r.ligne_retiree or r.erreur }}">
+                <i class="bi bi-x me-1"></i>Erreur
+              </span>
+              <span class="small text-danger ms-1">{{ r.ligne_retiree or r.erreur }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if not smtp_ok %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  {{ envoi_desactive_motif or "La configuration SMTP n'est pas complète." }}
+  {% if not envoi_desactive_motif %}<a href="{{ nav_url('parametres_smtp') }}" class="alert-link">Configurer les paramètres email →</a>{% endif %}
+</div>
+{% endif %}
+
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Mois</label>
+        <input type="month" name="mois" class="form-control" value="{{ mois }}">
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary">
+          <i class="bi bi-search me-1"></i>Charger
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<div class="card">
+  <div class="card-header d-flex align-items-center gap-2 py-2">
+    <strong><i class="bi bi-list-check me-1"></i>Locataires actifs — {{ mois }}</strong>
+    <span class="badge bg-primary ms-1">{{ candidates|length }}</span>
+    <span class="ms-auto text-muted small">Cochez les locataires à qui envoyer l'avis</span>
+  </div>
+  <div class="card-body p-0">
+    {% if candidates %}
+    <form method="post" data-carte-formulaire="avis_envoyer_mois-1-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="mois" value="{{ mois }}">
+      <div class="table-responsive ui-table-scroll">
+      <table class="table table-hover table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th width="40">
+              <input type="checkbox" id="selectAll" class="form-check-input"
+                     title="Tout sélectionner">
+            </th>
+            <th>Locataire</th>
+            <th>Bien</th>
+            <th>Loyer HC</th>
+            <th>Charges</th>
+            <th>Total</th>
+            <th>Email</th>
+            <th>Consentement</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in candidates %}
+          <tr class="{{ '' if c.get('email_contact') else 'table-secondary' }}">
+            <td>
+              <input type="checkbox" name="ids" value="{{ c.id_locataire }}"
+                     class="form-check-input chk-item"
+                     {% if not c.get('email_contact') or c.get('avant_reprise') or c.get('refus_tva') %}disabled{% endif %}>
+            </td>
+            <td>{{ c.identite_complete }}</td>
+            <td class="small text-muted">{{ (c.adresse_complete or '')[:40] }}</td>
+            {% if c.get('avant_reprise') %}
+            
+            <td class="small" colspan="3" data-avant-reprise="{{ c.avant_reprise }}">{{ c.message_reprise }}</td>
+            {% elif c.get('refus_tva') %}
+            
+            <td class="small" colspan="3" data-avis-bloque="1">{{ c.refus_tva }}{% set lien_refus = c.get('refus_lien') %}{% if lien_refus and lien_refus[0] %} <a href="{{ lien_refus[0] }}">{{ lien_refus[1] }}</a>{% endif %}</td>
+            {% else %}
+            <td class="small">{{ (c.loyer_hc or 0)|montant_fr }}</td>
+            <td class="small">{{ (c.charges or 0)|montant_fr }}</td>
+            <td class="fw-semibold">{{ (c.total or 0)|montant_fr }}{% if c.get('frais') and c.frais.restant %}<div class="small text-muted fw-normal" data-testid="dont-frais-avances">dont frais avancés : {{ c.frais.restant|montant_fr }}</div>{% endif %}</td>
+            {% endif %}
+            <td>
+              {% if c.get('email_contact') %}
+                <span class="small"><i class="bi bi-envelope me-1 text-success"></i>{{ c.email_contact }}</span>
+              {% else %}
+                <span class="small text-muted"><i class="bi bi-envelope-slash me-1"></i>Non renseigné</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if c.get('consentement_email') %}
+                <span class="badge bg-success">Oui</span>
+              {% else %}
+                <span class="badge bg-warning text-dark">Non</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+
+      <div class="ux-form-actions p-3 border-top d-flex gap-2 align-items-center avis-send-actions">
+        {% if smtp_ok %}
+        <button type="submit" class="btn btn-primary"
+                onclick="return confirm('Envoyer les avis d\'échéance aux locataires sélectionnés ?')">
+          <i class="bi bi-send me-2"></i>Envoyer les avis sélectionnés
+        </button>
+        {% else %}
+        <button type="button" class="btn btn-primary" disabled>
+          <i class="bi bi-send me-2"></i>{{ 'Envoi désactivé' if envoi_desactive_motif else 'Envoyer (SMTP non configuré)' }}
+        </button>
+        {% endif %}
+        <span class="text-muted small ms-2">
+          Seuls les locataires avec un email renseigné peuvent recevoir un envoi.
+        </span>
+      </div>
+    </form>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-inbox display-4 d-block mb-2"></i>
+      Aucun locataire actif trouvé.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+
+<div class="mt-3 alert alert-info small py-2">
+  <i class="bi bi-info-circle me-1"></i>
+  Les locataires ne sont jamais pré-cochés : sélectionnez seulement les avis à envoyer.
+  Le consentement se gère dans la fiche de chaque locataire.
+</div>
+
+</div>
+
+<script>
+document.getElementById('selectAll').addEventListener('change', function() {
+  document.querySelectorAll('.chk-item:not(:disabled)').forEach(cb => cb.checked = this.checked);
+});
+</script>
+{% endblock %}

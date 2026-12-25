@@ -1,0 +1,18 @@
+
+{% set ei = v.get('ecart_info') if v is mapping else none %}
+{% if ei and ei.en_ecart %}
+  {% set ecart_euros = (ei.ecart / 100)|round(2) %}
+  {% set attendu_euros = (ei.attendu / 100)|round(2) %}
+  {% set net_euros = (ei.net / 100)|round(2) %}
+  {% if ei.justifie %}
+    <span class="badge bg-warning text-dark" tabindex="0"
+          title="Brut − honoraires − retenues = {{ attendu_euros }} €, net = {{ net_euros }} €, écart = {{ ecart_euros }} €. Motif : {{ ei.motif }}">
+      <i class="bi bi-check-circle me-1"></i>Écart justifié
+    </span>
+  {% else %}
+    <span class="badge bg-danger" tabindex="0"
+          title="Brut − honoraires − retenues = {{ attendu_euros }} €, net = {{ net_euros }} €, écart = {{ ecart_euros }} €. Aucun motif renseigné.">
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>Écart
+    </span>
+  {% endif %}
+{% endif %}

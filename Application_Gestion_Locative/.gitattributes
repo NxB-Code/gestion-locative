@@ -1,0 +1,2 @@
+# ECH-2a : les copies figees du referentiel sont verifiees octet pour octet (empreinte SHA-256) : jamais de conversion de fin de ligne.
+tests/data/ech2a_referentiel/*.csv -text

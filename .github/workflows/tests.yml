@@ -1,0 +1,143 @@
+# Porte de tests du logiciel : scanner de fuites, puis la suite de tests en tâches parallèles
+# (16 tâches Linux + 1 tâche Windows pour les tests propres à Windows), puis le bilan.
+# Coût : la suite complète ne part que sur un envoi dans main, dans une branche de porte (porte/<lot>, la porte
+# d'un lot : main ne montre que la version stable) ou à la main (workflow_dispatch) ;
+# une proposition de fusion (Dependabot compris) ne lance que le scanner, pour ménager les minutes de calcul.
+name: Tests
+
+on:
+  push:
+    branches: [main, 'porte/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Europe/Paris
+  PYTHONDONTWRITEBYTECODE: "1"
+  UV_VERSION: "0.11.5"
+  PAQUETS_TESTS: "pytest-xdist==3.8.0 beautifulsoup4==4.14.3 playwright==1.59.0"
+
+jobs:
+  fuites:
+    name: Scanner de fuites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # Python par uv (versions gérées par uv) : setup-python n'avait pas 3.14.3 pour Ubuntu 26.04 (09/12/2026).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Scanner (motifs publics ; la liste privée des mots interdits reste sur le poste)
+        run: >-
+          uv run --no-project --python "$(tr -d '\r\n ' < Application_Gestion_Locative/.python-version)"
+          python -I outils_depot/scanner_fuites.py . --exceptions outils_depot/exceptions_publiques.txt --masquer
+
+  linux:
+    name: Linux ${{ matrix.part }}/16
+    needs: fuites
+    if: github.event_name != 'pull_request'
+    # Ubuntu 24.04 fixé : sur 26.04 (« ubuntu-latest » depuis fin 2026), Playwright n'installe pas Chromium.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # environnement Python HORS du dossier de l'application : les verrous qui parcourent le code de production
+      # (ex. « 2026 » isolé) ne doivent pas lire les milliers de fichiers des bibliothèques installées.
+      UV_PROJECT_ENVIRONMENT: /home/runner/venv-gestion-locative
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    defaults:
+      run:
+        working-directory: Application_Gestion_Locative
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Prérequis système (cairo pour pycairo, tesseract)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libcairo2-dev pkg-config tesseract-ocr tesseract-ocr-fra
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: Application_Gestion_Locative/uv.lock
+      - name: Dépendances (uv.lock) et outils de test
+        run: |
+          uv sync --locked
+          # « uv pip » ne suit pas UV_PROJECT_ENVIRONMENT (il cherche .venv) : l'environnement est nommé.
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" $PAQUETS_TESTS
+          uv run python -m playwright install --with-deps chromium
+      - name: Tests de la part ${{ matrix.part }}
+        run: |
+          # parts équilibrées par les durées mesurées (essai n°12 du 09/12/2026) ; un fichier neuf : estimé par sa taille.
+          uv run python ../outils_depot/lister_tests.py --app . --part ${{ matrix.part }} --parts 16 --durees ../outils_depot/durees_tests.json > part.txt
+          echo "Fichiers : $(wc -l < part.txt)"
+          uv run python -m pytest $(cat part.txt) -q -n 2 --dist loadfile -p no:cacheprovider --junitxml=../junit/linux-${{ matrix.part }}.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: junit-linux-${{ matrix.part }}
+          path: junit/
+
+  windows:
+    name: Windows (tests propres à Windows)
+    needs: fuites
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: Application_Gestion_Locative
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Fuseau horaire de Paris
+        run: tzutil /s "Romance Standard Time"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: Application_Gestion_Locative/uv.lock
+      - name: Dépendances (uv.lock) et outils de test
+        run: |
+          uv sync --locked
+          uv pip install $env:PAQUETS_TESTS.Split(' ')
+          uv run python -m playwright install chromium
+      - name: Tests propres à Windows
+        run: |
+          uv run python ../outils_depot/lister_tests.py --app . --windows > part.txt
+          $f = Get-Content part.txt
+          Write-Output "Fichiers : $($f.Count)"
+          uv run python -m pytest @f -q -n 2 --dist loadfile -p no:cacheprovider --junitxml=../junit/windows.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: junit-windows
+          path: junit/
+
+  bilan:
+    name: Bilan
+    needs: [linux, windows]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: junit
+          pattern: junit-*
+      - name: Bilan des tâches
+        run: python3 outils_depot/bilan_junit.py junit --sortie bilan.json --echecs echecs.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: bilan
+          path: |
+            bilan.json
+            echecs.txt

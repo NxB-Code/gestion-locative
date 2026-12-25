@@ -1,0 +1,546 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{% set docs_niv3 = documents_niveau3 or [] %}
+{% set count_total = docs_niv3|length %}
+
+{% set completude = completude_bien if contexte_entite == 'bien' else None %}
+
+<div class="card mb-3" id="accordion-documents-niveau3">
+  <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2"
+       role="button" data-bs-toggle="collapse" data-bs-target="#collapse-documents-niveau3"
+       aria-expanded="{{ 'true' if carte_interne else 'false' }}" aria-controls="collapse-documents-niveau3" style="cursor:pointer">
+    <span class="fw-semibold">
+      <i class="bi bi-folder-fill me-2"></i>Documents
+      <span class="badge bg-light text-dark fw-normal ms-2">
+        {{ count_total }}
+        {% if contexte_entite == 'bien' and count_total > 0 %}
+          — {{ nb_direct or 0 }} direct{% if (nb_direct or 0) > 1 %}s{% endif %},
+          {{ nb_multi or 0 }} multi-biens
+        {% endif %}
+      </span>
+      {% if completude and (completude.documents_attendus or 0) > 0 %}
+        
+        {% set niv = completude.niveau %}
+        {% set cls = 'bg-success' if niv == 'vert' else ('bg-warning text-dark' if niv == 'jaune' else 'bg-danger') %}
+        
+        {% set tooltip_txt = 'Complétude : ' ~ completude.documents_presents ~ ' / ' ~ completude.documents_attendus ~ ' documents obligatoires' %}
+        {% if completude.liste_manquants %}
+          {% set tooltip_txt = tooltip_txt ~ ' — Manquants : ' ~ (completude.liste_manquants|join(' ; ')) %}
+        {% endif %}
+        <span class="badge {{ cls }} ms-2 js-completude-bien"
+              data-bs-toggle="tooltip"
+              data-bs-placement="bottom"
+              title="{{ tooltip_txt }}">
+          <i class="bi bi-check2-circle me-1"></i>
+          Complétude : {{ completude.pourcentage }}%
+        </span>
+      {% endif %}
+    </span>
+    <i class="bi bi-chevron-down"></i>
+  </div>
+  <div id="collapse-documents-niveau3" class="collapse{% if carte_interne %} show{% endif %}">
+    <div class="card-body">
+      {% if carte_interne and completude %}<details class="fiche-section mb-3"><summary>Complétude documentaire</summary>{% endif %}
+
+      {% if completude and (completude.documents_attendus or 0) > 0 and completude.liste_manquants %}
+        
+        {% set niv2 = completude.niveau %}
+        {% set alert_cls = 'alert-success' if niv2 == 'vert' else ('alert-warning' if niv2 == 'jaune' else 'alert-danger') %}
+        <div class="alert {{ alert_cls }} mb-3" role="alert">
+          <strong>
+            <i class="bi bi-info-circle me-1"></i>
+            Complétude documentaire : {{ completude.pourcentage }}%
+            ({{ completude.documents_presents }} / {{ completude.documents_attendus }})
+          </strong>
+          <div class="mt-2 small">
+            <span class="fw-semibold">Documents manquants :</span>
+            <ul class="mb-0">
+              {% for m in completude.liste_manquants %}
+                <li>{{ m }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+
+        
+        {% if contexte_entite == 'bien' and completude.manquants_detail %}
+          <div class="card border-secondary mb-3 js-simulation-completude">
+            <div class="card-body py-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-semibold">
+                  <i class="bi bi-magic me-1"></i>
+                  Pour atteindre 100 % : {{ completude.manquants_detail|length }}
+                  document{% if completude.manquants_detail|length > 1 %}s{% endif %} à importer
+                </span>
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                {% for m in completude.manquants_detail %}
+                  <a href="{{ nav_url('documents.documents_importer_formulaire',
+                                       bien=id_entite,
+                                       type_document=m.type_document,
+                                       origine='bien',
+                                       id_entite=id_entite) }}"
+                     class="btn btn-outline-primary btn-sm js-btn-importer-manquant"
+                     data-type-document="{{ m.type_document }}"
+                     title="Importer {{ m.label }}">
+                    <i class="bi bi-cloud-upload me-1"></i>{{ m.label }}
+                  </a>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      {% elif completude and (completude.documents_attendus or 0) > 0 and not completude.liste_manquants %}
+        
+        <div class="alert alert-success mb-3" role="alert">
+          <i class="bi bi-check2-circle me-1"></i>
+          <strong>Dossier complet</strong> — tous les documents obligatoires
+          sont présents ({{ completude.documents_presents }}/{{ completude.documents_attendus }}).
+        </div>
+      {% endif %}
+
+      {% if carte_interne and completude %}</details>{% endif %}
+
+      
+      
+      
+      <div class="mb-3">
+        {% if contexte_entite == 'bien' %}
+          <a href="{{ nav_url('documents.documents_importer_formulaire',
+                               bien=id_entite,
+                               origine='bien',
+                               id_entite=id_entite) }}"
+             class="btn btn-primary btn-sm">
+            <i class="bi bi-cloud-upload me-1"></i>Importer nouveau document
+          </a>
+        {% elif contexte_entite == 'locataire' %}
+          <a href="{{ nav_url('documents.documents_importer_formulaire',
+                               locataire=id_entite,
+                               origine='locataire',
+                               id_entite=id_entite) }}"
+             class="btn btn-primary btn-sm">
+            <i class="bi bi-cloud-upload me-1"></i>Importer nouveau document
+          </a>
+        {% else %}
+          <a href="{{ nav_url('documents.documents_importer_formulaire') }}"
+             class="btn btn-primary btn-sm">
+            <i class="bi bi-cloud-upload me-1"></i>Importer nouveau document
+          </a>
+        {% endif %}
+        {% if lecture_ia %}<span class="text-muted small ms-2">
+          <i class="bi bi-stars"></i>
+          Analyse automatique via Gemma (metadonnees pre-remplies a verifier).
+        </span>{% endif %}
+        
+        <a href="{{ url_for('recherche_documents.recherche_documents', vue_fiche='lecture') }}"
+           class="btn btn-outline-secondary btn-sm ms-2"
+           title="Recherche dans le texte des documents">
+          <i class="bi bi-search me-1"></i>Rechercher dans les documents
+        </a>
+      </div>
+
+      {% if count_total == 0 %}
+        <div class="alert alert-light border text-muted mb-0" role="alert">
+          <i class="bi bi-info-circle me-1"></i>
+          Aucun document indexé n'est actuellement rattaché à
+          {% if contexte_entite == 'bien' %}ce bien{% else %}ce locataire{% endif %}.
+        </div>
+      {% else %}
+        
+        <div class="row g-2 mb-3" id="filtres-documents-niveau3-{{ id_entite }}">
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Type de document</label>
+            <select class="form-select form-select-sm js-filtre-type">
+              <option value="">— Tous —</option>
+              {% set types_vus = [] %}
+              {% for d in docs_niv3|sort(attribute='type_document') %}
+                {% if d['type_document'] and d['type_document'] not in types_vus %}
+                  {% set _ = types_vus.append(d['type_document']) %}
+                  <option value="{{ d['type_document'] }}">{{ d['type_document'] }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Année</label>
+            <select class="form-select form-select-sm js-filtre-annee">
+              <option value="">— Toutes —</option>
+              {% set annees_vues = [] %}
+              {% for d in docs_niv3 %}
+                {% if d.get('annee_document') and d['annee_document'] not in annees_vues %}
+                  {% set _ = annees_vues.append(d['annee_document']) %}
+                {% endif %}
+              {% endfor %}
+              {% for a in annees_vues|sort(reverse=True) %}
+                <option value="{{ a }}">{{ a }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Niveau</label>
+            <select class="form-select form-select-sm js-filtre-niveau">
+              <option value="">— Tous —</option>
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="indetermine">Indéterminé</option>
+            </select>
+          </div>
+          {% if contexte_entite == 'bien' %}
+          <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Type de lien</label>
+            <select class="form-select form-select-sm js-filtre-lien">
+              <option value="">— Tous —</option>
+              <option value="direct">Direct</option>
+              <option value="multi-biens">Multi-biens</option>
+            </select>
+          </div>
+          {% endif %}
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Recherche (nom)</label>
+            <input type="text" class="form-control form-control-sm js-filtre-nom"
+                   placeholder="Nom du fichier…">
+          </div>
+        </div>
+
+        
+        <div class="table-responsive ui-table-scroll"
+             data-testid="documents-niveau3-table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0"
+                 id="table-documents-niveau3-{{ id_entite }}">
+            <thead class="table-light">
+              <tr>
+                <th>Type</th>
+                <th>Année</th>
+                <th>Niveau</th>
+                <th>Fichier</th>
+                {% if contexte_entite == 'bien' %}<th>Lien</th>{% endif %}
+                <th>Score</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in docs_niv3 %}
+                {% set est_pdf = (d.get('nom_fichier') or '')|lower|trim %}
+                {% set titre_doc = d.get('nom_affiche') or d.get('nom_fichier') or '' %}
+                {% set est_pdf_flag = est_pdf.endswith('.pdf') %}
+                {% set est_image_flag = est_pdf.endswith('.jpg') or est_pdf.endswith('.jpeg')
+                                    or est_pdf.endswith('.png') or est_pdf.endswith('.gif')
+                                    or est_pdf.endswith('.webp') or est_pdf.endswith('.bmp') %}
+                <tr class="js-doc-niv3-row"
+                    data-type="{{ d['type_document'] or '' }}"
+                    data-annee="{{ d.get('annee_document') or '' }}"
+                    data-niveau="{{ d.get('niveau_exploitation') or '' }}"
+                    {% if contexte_entite == 'bien' %}
+                    data-lien="{{ d.get('type_lien') or '' }}"
+                    {% endif %}
+                    data-nom="{{ (titre_doc ~ ' ' ~ (d.get('nom_fichier') or ''))|lower }}">
+                  <td>
+                    <span class="small">{{ d['type_document'] or '—' }}</span>
+                    {% if d.get('type_document_sous_type') %}
+                      <div class="text-muted small">{{ d['type_document_sous_type'] }}</div>
+                    {% endif %}
+                  </td>
+                  <td class="small">{{ d.get('annee_document') or '—' }}</td>
+                  <td>
+                    {% set niv = d.get('niveau_exploitation') or '' %}
+                    {% if niv == 'A' %}
+                      <span class="badge bg-success">A</span>
+                    {% elif niv == 'B' %}
+                      <span class="badge bg-info text-dark">B</span>
+                    {% elif niv == 'C' %}
+                      <span class="badge bg-secondary">C</span>
+                    {% else %}
+                      <span class="badge bg-light text-dark border">—</span>
+                    {% endif %}
+                  </td>
+                  <td class="small">
+                    {% if d.get('chemin_fichier_absolu') %}
+                      <span class="text-dark text-break">{{ titre_doc or 'Fichier' }}</span>
+                    {% else %}
+                      <span class="text-muted text-break">{{ titre_doc or '—' }}</span>
+                    {% endif %}
+                  </td>
+                  {% if contexte_entite == 'bien' %}
+                  <td>
+                    {% set lien = d.get('type_lien') or '' %}
+                    {% if lien == 'direct' %}
+                      <span class="badge bg-primary">Direct</span>
+                    {% elif lien == 'multi-biens' %}
+                      <span class="badge bg-warning text-dark">Multi-biens</span>
+                    {% else %}
+                      <span class="badge bg-light text-dark border">—</span>
+                    {% endif %}
+                  </td>
+                  {% endif %}
+                  <td class="small">
+                    {% if d.get('score_classification') is not none and d.get('score_classification') != '' %}
+                      {{ d['score_classification'] }}
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-end">
+                    {% if d.get('chemin_fichier_absolu') and (est_pdf_flag or est_image_flag) %}
+                      <button type="button"
+                              class="btn btn-sm btn-outline-secondary js-doc-niv3-preview"
+                              data-bs-toggle="modal"
+                              data-bs-target="#documentPreviewModal"
+                              data-document-id="{{ d['id_document'] }}"
+                              data-document-name="{{ titre_doc or 'Document' }}"
+                              data-document-type="{{ d.get('type_document') or '' }}"
+                              data-document-url="{{ url_for('documents.documents_apercu_niveau3', id_document=d['id_document']) }}"
+                              data-preview-kind="{% if est_pdf_flag %}pdf{% else %}image{% endif %}"
+                              title="Aperçu du document">
+                        <i class="bi bi-eye"></i>
+                      </button>
+                    {% endif %}
+                    {% if d.get('chemin_fichier_absolu') %}
+                      <a class="btn btn-sm btn-outline-primary"
+                         href="{{ url_for('documents.documents_telecharger_niveau3', id_document=d['id_document']) }}"
+                         title="Télécharger">
+                        <i class="bi bi-download"></i>
+                      </a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+
+      
+      {% if contexte_entite == 'bien' and (documents_orphelins or []) %}
+        <hr class="my-3">
+        <h6 class="fw-semibold mb-2">
+          <i class="bi bi-link-45deg me-1"></i>
+          Documents orphelins à rattacher à un locataire
+        </h6>
+        <p class="text-muted small mb-2">
+          Ces documents sont liés au bien mais pas encore rattachés à un locataire.
+          Sélectionnez un locataire pour compléter le rattachement.
+        </p>
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Type</th>
+                <th>Année</th>
+                <th>Fichier</th>
+                <th>Rattacher au locataire…</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in documents_orphelins %}
+                <tr>
+                  <td class="small">{{ d['type_document'] or '—' }}</td>
+                  <td class="small">{{ d.get('annee_document') or '—' }}</td>
+                  <td class="small text-break">{{ d.get('nom_affiche') or d.get('nom_fichier') or '—' }}</td>
+                  <td>
+                    <form data-carte-formulaire="document:rattacher_locataire:{{ d['id_document'] }}" data-carte-etat-saisie="propre" method="post"
+                          action="{{ url_for('documents.documents_rattacher_locataire', id_document=d['id_document']) }}"
+                          class="d-flex gap-1">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="retour" value="{{ retour_url or '' }}">
+                      <select name="id_locataire" class="form-select form-select-sm" required>
+                        <option value="">— Choisir —</option>
+                        {% for loc in (locataires_du_bien or []) %}
+                          <option value="{{ loc['id_locataire'] }}">
+                            {{ loc.get('identite_complete') or loc['id_locataire'] }}
+                          </option>
+                        {% endfor %}
+                      </select>
+                      <button type="submit" class="btn btn-sm btn-outline-success"
+                              title="Rattacher">
+                        <i class="bi bi-check2"></i>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+
+    </div>
+  </div>
+</div>
+
+
+{% if not modal_apercu_niveau3_deja_inclus %}
+{% set modal_apercu_niveau3_deja_inclus = true %}
+<div class="modal fade" id="documentPreviewModal" tabindex="-1"
+     aria-labelledby="documentPreviewModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title mb-1" id="documentPreviewModalLabel">Aperçu du document</h5>
+          <div class="text-muted small" id="documentPreviewModalMeta">Sélectionnez un document à prévisualiser.</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body bg-light">
+        <div id="documentPreviewEmptyState" class="text-center text-muted py-5">
+          <i class="bi bi-file-earmark display-6 d-block mb-2"></i>
+          Aucun aperçu chargé.
+        </div>
+        <iframe id="documentPreviewFrame"
+                title="Aperçu du document"
+                class="w-100 border rounded bg-white d-none"
+                style="min-height: 70vh;"
+                loading="lazy"></iframe>
+        <img id="documentPreviewImage"
+             alt="Aperçu du document"
+             class="img-fluid d-none mx-auto rounded border bg-white p-2"
+             style="max-height: 70vh;">
+      </div>
+      <div class="modal-footer">
+        <a id="documentPreviewOpenLink" href="#" target="_blank" rel="noopener"
+           class="btn btn-outline-primary disabled" aria-disabled="true">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Ouvrir dans un nouvel onglet
+        </a>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script>
+/* ── Correction S-2 (reliquat AV-16, 2026-07-05) ──────────────────────────
+   Partial inclus dans le corps de biens_form.html / locataires_form.html,
+   donc rendu AVANT le chargement du bundle Bootstrap (fin de base.html).
+   Le filtrage client n'a pas besoin de Bootstrap et fonctionnerait tel
+   quel, mais l'init des tooltips et le pilotage du modal (ci-dessous)
+   utilisent `bootstrap.Tooltip` / evenements `*.bs.modal` : on attend donc
+   DOMContentLoaded (declenche apres l'execution synchrone du script du
+   bundle, lui-meme place avant la fin du body) pour que `window.bootstrap`
+   soit garanti disponible. ────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function() {
+
+/* ── Filtrage client du tableau (Phase A3.3a — DEC-023) ─────────────────── */
+(function() {
+  var table = document.getElementById('table-documents-niveau3-{{ id_entite }}');
+  var filtres = document.getElementById('filtres-documents-niveau3-{{ id_entite }}');
+  if (!table || !filtres) return;
+
+  var selType  = filtres.querySelector('.js-filtre-type');
+  var selAnnee = filtres.querySelector('.js-filtre-annee');
+  var selNiv   = filtres.querySelector('.js-filtre-niveau');
+  var selLien  = filtres.querySelector('.js-filtre-lien');
+  var inputNom = filtres.querySelector('.js-filtre-nom');
+
+  function appliquerFiltres() {
+    var ft = selType  ? selType.value  : '';
+    var fa = selAnnee ? selAnnee.value : '';
+    var fn = selNiv   ? selNiv.value   : '';
+    var fl = selLien  ? selLien.value  : '';
+    var fq = (inputNom ? inputNom.value : '').trim().toLowerCase();
+    var lignes = table.querySelectorAll('tbody tr.js-doc-niv3-row');
+    lignes.forEach(function(tr) {
+      var okT = !ft || tr.getAttribute('data-type')   === ft;
+      var okA = !fa || tr.getAttribute('data-annee')  === fa;
+      var okN = !fn || tr.getAttribute('data-niveau') === fn;
+      var okL = !fl || tr.getAttribute('data-lien')   === fl;
+      var okQ = !fq || (tr.getAttribute('data-nom') || '').indexOf(fq) !== -1;
+      tr.style.display = (okT && okA && okN && okL && okQ) ? '' : 'none';
+    });
+  }
+
+  [selType, selAnnee, selNiv, selLien].forEach(function(el) {
+    if (el) el.addEventListener('change', appliquerFiltres);
+  });
+  if (inputNom) inputNom.addEventListener('input', appliquerFiltres);
+})();
+
+/* ── Mission P5 B1 : init des tooltips Bootstrap (badge complétude) ──────── */
+(function() {
+  if (typeof bootstrap === 'undefined' || !bootstrap.Tooltip) return;
+  var tooltipTriggerList = document.querySelectorAll(
+    '[data-bs-toggle="tooltip"]:not([data-bs-tooltip-initialized])'
+  );
+  tooltipTriggerList.forEach(function(el) {
+    try {
+      new bootstrap.Tooltip(el);
+      el.setAttribute('data-bs-tooltip-initialized', 'true');
+    } catch (e) { /* ignore */ }
+  });
+})();
+
+/* ── Pilotage du modal d'aperçu (réutilisable sur toutes les pages) ─────── */
+(function() {
+  if (window.__documentPreviewModalInitialise__) return;
+  var modalElement = document.getElementById('documentPreviewModal');
+  if (!modalElement) return;
+  window.__documentPreviewModalInitialise__ = true;
+
+  var titleElement = document.getElementById('documentPreviewModalLabel');
+  var metaElement  = document.getElementById('documentPreviewModalMeta');
+  var emptyState   = document.getElementById('documentPreviewEmptyState');
+  var frameElement = document.getElementById('documentPreviewFrame');
+  var imageElement = document.getElementById('documentPreviewImage');
+  var openLinkElement = document.getElementById('documentPreviewOpenLink');
+
+  function resetPreview() {
+    titleElement.textContent = 'Aperçu du document';
+    metaElement.textContent = 'Sélectionnez un document à prévisualiser.';
+    emptyState.classList.remove('d-none');
+    frameElement.classList.add('d-none');
+    frameElement.removeAttribute('src');
+    imageElement.classList.add('d-none');
+    imageElement.removeAttribute('src');
+    openLinkElement.setAttribute('href', '#');
+    openLinkElement.classList.add('disabled');
+    openLinkElement.setAttribute('aria-disabled', 'true');
+  }
+
+  modalElement.addEventListener('show.bs.modal', function(event) {
+    resetPreview();
+    var trigger = event.relatedTarget;
+    if (!trigger) return;
+    var documentName = trigger.getAttribute('data-document-name') || 'Document';
+    var documentType = trigger.getAttribute('data-document-type') || '';
+    var documentUrl  = trigger.getAttribute('data-document-url') || '';
+    var previewKind  = trigger.getAttribute('data-preview-kind') || '';
+    titleElement.textContent = documentName;
+    metaElement.textContent = documentType;
+    if (!documentUrl) return;
+    openLinkElement.setAttribute('href', documentUrl);
+    openLinkElement.classList.remove('disabled');
+    openLinkElement.setAttribute('aria-disabled', 'false');
+    emptyState.classList.add('d-none');
+    if (previewKind === 'pdf') {
+      frameElement.src = documentUrl;
+      frameElement.classList.remove('d-none');
+      return;
+    }
+    if (previewKind === 'image') {
+      imageElement.src = documentUrl;
+      imageElement.classList.remove('d-none');
+      return;
+    }
+    emptyState.classList.remove('d-none');
+  });
+
+  modalElement.addEventListener('hidden.bs.modal', resetPreview);
+})();
+
+}); /* fin DOMContentLoaded — Correction S-2 */
+</script>

@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% block title %}Frais à demander au locataire — {{ dep['libelle'] or dep['id_depense'] }}{% endblock %}
+{% block page_title %}Frais à demander au locataire{% endblock %}
+{% block content %}
+{% set jour = (dep['date_depense'] or '')[:10] %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <div class="card mb-3">
+      <div class="card-body" data-testid="frais-depense">
+        <div class="fw-semibold">{{ dep['libelle'] or 'Dépense sans libellé' }}</div>
+        <div>{% if jour|length == 10 %}{{ jour[8:10] }}/{{ jour[5:7] }}/{{ jour[:4] }}{% else %}Date non renseignée{% endif %} · {{ dep['montant']|montant_fr }}</div>
+        <a href="{{ nav_url('depenses.depense_modifier', id_depense=dep['id_depense']) }}">Ouvrir la dépense</a>
+      </div>
+    </div>
+
+    {% if message and message != refus %}<div class="alert alert-warning" role="alert" data-testid="frais-message">{{ message }}</div>{% endif %}
+    {% if sans_facture and not refus %}<div class="alert alert-info" role="status" data-testid="frais-sans-facture">Aucune facture n'est jointe à cette dépense. Joignez-la : le locataire peut la demander.</div>{% endif %}
+
+    {% if frais %}
+    <div class="card mb-3">
+      <div class="card-body" data-testid="frais-demande">
+        <div class="fw-semibold">{{ frais['nature'] }}</div>
+        <div>Demandé à {{ nom_locataire }} avec le loyer de {{ mois_frais }}.</div>
+        {% if frais['date_paiement'] %}
+        {% set paye = frais['date_paiement'] %}
+        <div data-testid="frais-etat">Payé le {{ paye[8:10] }}/{{ paye[5:7] }}/{{ paye[:4] }} ({{ frais['moyen'] }}).</div>
+        {% if loyer_du_virement %}
+        <p class="mt-2 mb-0" data-testid="frais-virement-partage">{{ phrase_partage }} <a href="{{ nav_url('flux.flux_enregistrer_paiement', id_transaction=loyer_du_virement) }}">Voir ce loyer</a></p>
+        {% else %}
+        <form method="post" action="{{ url_for('frais_avances.frais_paiement_annuler', id_depense=dep['id_depense'], id_frais=frais['id']) }}"
+              class="ux-formulaire mt-2" onsubmit="return confirm('Annuler ce paiement ? Il restera au journal.')">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-outline-danger btn-sm">Annuler ce paiement</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <div data-testid="frais-etat">À payer.</div>
+        {% if verse_en_trop %}<div class="alert alert-warning mt-2 mb-0" data-testid="frais-verse-en-trop">Le compte du locataire porte déjà {{ verse_en_trop|montant_fr }} versés en trop. Si c'est ce paiement, corrigez d'abord le paiement du loyer.</div>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    {% if not frais['date_paiement'] %}
+    <div class="card mb-3">
+      <div class="card-body">
+        <form method="post" id="form-frais-paiement" class="ux-formulaire"
+              action="{{ url_for('frais_avances.frais_paiement', id_depense=dep['id_depense'], id_frais=frais['id']) }}">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <p class="small text-muted">Paiement d'une partie : pas encore possible. Notez-le quand tout est payé.</p>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="date_paiement">Date</label>
+              <input type="date" class="form-control" id="date_paiement" name="date_paiement" value="{{ valeurs['date_paiement'] }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="moyen">Moyen</label>
+              <select class="form-select" id="moyen" name="moyen">
+                {% for m in moyens %}<option value="{{ m }}" {% if m == valeurs['moyen'] %}selected{% endif %}>{{ m }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-12 form-text" data-testid="frais-aide-depot">Retenu sur le dépôt de garantie ? Ajoutez d'abord la somme aux « Autres retenues » du dépôt : noter ce paiement ne change pas la somme à rendre.</div>
+          </div>
+          <div class="mt-3"><button type="submit" class="btn btn-primary">Noter le paiement</button></div>
+        </form>
+      </div>
+    </div>
+    <form method="post" class="ux-formulaire" action="{{ url_for('frais_avances.frais_annuler', id_depense=dep['id_depense'], id_frais=frais['id']) }}"
+          onsubmit="return confirm('Annuler la demande ? La dépense retrouve sa catégorie.')">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary btn-sm">Annuler la demande</button>
+    </form>
+    {% endif %}
+
+    {% elif refus %}
+    <div class="alert alert-warning" role="alert" data-testid="frais-refus">{{ refus }}</div>
+
+    {% else %}
+    <div class="card">
+      <div class="card-body">
+        <form method="post" action="{{ url_for('frais_avances.frais_depense', id_depense=dep['id_depense']) }}" id="form-frais-demande" class="ux-formulaire"
+              data-carte-formulaire="frais_avances-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie }}">
+{% include '_navigation_champs.html' %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label" for="id_locataire">Locataire</label>
+              <select class="form-select" id="id_locataire" name="id_locataire">
+                {% if locataires|length != 1 %}<option value="">Choisir…</option>{% endif %}
+                {% for id, nom in locataires %}<option value="{{ id }}" {% if id == valeurs['id_locataire'] %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="mois">Avec le loyer de</label>
+              <select class="form-select" id="mois" name="mois">
+                {% for m, libelle in mois %}<option value="{{ m }}" {% if m == valeurs['mois'] %}selected{% endif %}>{{ libelle }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="nature">Nature</label>
+              <input type="text" class="form-control" id="nature" name="nature" value="{{ valeurs['nature'] }}" minlength="3" maxlength="80">
+              <div class="form-text">C'est ce que le locataire lira.</div>
+            </div>
+          </div>
+          <p class="mt-3" data-testid="frais-effet">Cette dépense ne sera plus déduite des loyers, et le remboursement ne sera pas compté comme un loyer.</p>
+          <button type="submit" class="btn btn-primary">Demander au locataire</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <p class="mt-3"><a href="{{ nav_url('depenses.depenses_liste') }}">Retour aux dépenses</a></p>
+  </div>
+</div>
+{% endblock %}

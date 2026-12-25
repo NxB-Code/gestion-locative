@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Erreur serveur — Gestion Locative</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/5.3.2/css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css') }}">
+  <style>
+    body { background: #f8f9fa; }
+  </style>
+</head>
+<body>
+<div class="d-flex flex-column align-items-center justify-content-center text-center"
+     style="min-height:100vh; padding:2rem">
+  <div style="font-size:5rem;line-height:1" class="mb-3">⚠️</div>
+  <h1 class="display-5 fw-bold mb-2">500 — Erreur interne</h1>
+  <p class="text-muted mb-4" style="max-width:460px">
+    Une erreur inattendue s'est produite côté serveur.<br>
+    Vos données sont sécurisées. Si le problème persiste, redémarrez l'application.
+  </p>
+  <div class="d-flex gap-2">
+    <a href="/" class="btn btn-primary">
+      <i class="bi bi-house me-1"></i>Tableau de bord
+    </a>
+    <a href="javascript:location.reload()" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-clockwise me-1"></i>Réessayer
+    </a>
+  </div>
+  <div class="mt-4 text-muted small">
+    <i class="bi bi-shield-check me-1"></i>
+    La base de données est sauvegardée automatiquement toutes les 24 h.
+  </div>
+</div>
+</body>
+</html>

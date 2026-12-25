@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}Emprunts — {{ societe.nom_societe }}{% endblock %}
+{% block page_title %}Emprunts — {{ bien.adresse_complete if bien else societe.nom_societe }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-4">
+  {% if bien %}
+  <a class="btn btn-sm btn-outline-secondary" href="{{ nav_url('biens.biens_modifier', id_bien=bien.id_bien, vue_fiche='lecture') }}">← Fiche du bien</a>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('emprunts.emprunts_liste', societe=societe.id_societe) }}">Tous les emprunts de la société</a>
+  {% else %}
+  <a class="btn btn-sm btn-outline-secondary" href="{{ nav_url('societes.societes_modifier', id_societe=societe.id_societe, vue_fiche='lecture') }}">← Fiche de la société</a>
+  {% endif %}
+  <span class="text-muted ms-2">{{ cartes|length }} emprunt(s)</span>
+</div>
+
+{% if erreur %}<div class="alert alert-danger" role="alert" data-testid="emprunt-erreur">{{ erreur }}</div>{% endif %}
+
+<div class="row g-3 mb-4" data-testid="emprunts-cartes">
+  {% for c in cartes %}
+  <div class="col-md-6 col-xl-4">
+    <a class="card h-100 shadow-sm text-decoration-none text-reset" href="{{ url_for('emprunts.emprunt_detail', id_emprunt=c.emprunt.id_emprunt) }}" data-testid="carte-emprunt">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <strong>{{ c.emprunt.libelle }}</strong>
+          <span class="badge rounded-pill {{ {'vert': 'text-bg-success', 'orange': 'text-bg-warning', 'gris': 'text-bg-secondary'}[c.etat.etat] }}" data-testid="pastille-emprunt" data-etat="{{ c.etat.etat }}">{{ c.etat.libelle }}</span>
+        </div>
+        <p class="mb-1 text-muted small">{{ c.emprunt.bien_libelle or 'Toute la société' }}{% if c.emprunt.preteur %} · {{ c.emprunt.preteur }}{% endif %}</p>
+        <p class="mb-1 fs-5">{{ c.emprunt.capital_emprunte|montant_fr }}</p>
+        <p class="mb-0 small">{{ c.nb_echeances }} échéance(s){% if c.periode %} · {{ c.periode }}{% endif %}</p>
+      </div>
+    </a>
+  </div>
+  {% else %}
+  <p class="text-muted">Aucun emprunt{% if bien %} pour ce bien{% endif %}. Créez-le ci-dessous, puis collez son tableau d'amortissement.</p>
+  {% endfor %}
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-header"><strong>Nouvel emprunt</strong></div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('emprunts.emprunts_creer') }}" class="row g-3">
+      {% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="societe" value="{{ societe.id_societe }}">
+      <input type="hidden" name="filtre_bien" value="{{ bien.id_bien if bien else '' }}">
+      <div class="col-md-4">
+        <label class="form-label" for="emprunt-libelle">Libellé</label>
+        <input class="form-control" id="emprunt-libelle" name="libelle" value="{{ formulaire.libelle }}" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="emprunt-preteur">Prêteur</label>
+        <input class="form-control" id="emprunt-preteur" name="preteur" value="{{ formulaire.preteur }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="emprunt-bien">Bien</label>
+        <select class="form-select" id="emprunt-bien" name="id_bien">
+          <option value="">Toute la société</option>
+          {% for b in biens %}<option value="{{ b.id_bien }}" {% if formulaire.id_bien == b.id_bien %}selected{% endif %}>{{ b.adresse_complete or b.id_bien }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="emprunt-capital">Capital emprunté (€)</label>
+        <input class="form-control" id="emprunt-capital" name="capital" inputmode="decimal" value="{{ formulaire.capital }}" required>
+      </div>
+      <div class="col-12"><button class="btn btn-primary" type="submit">Créer l'emprunt</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  {% set document = data.document %}
+  
+  {% set tva = data.doc_tva %}
+  {% set tva_montree = tva and tva.affichee %}
+  {% set texte_facture = data.texte_facture %}
+  <title>{{ 'Recu-Ann' if document and document.code in ('recu_partiel', 'recu_versement') else 'Quittance-Ann' }}_{{ loc['id_societe']|slug }}_{{ loc['id_locataire']|slug }}_{{ data.label|slug }}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:11pt; color:#1a1a1a; background:#fff; padding:2cm; }
+    .header { text-align:center; margin-bottom:2em; border-bottom:2px solid #1a2035; padding-bottom:1em; }
+    .header h1 { font-size:1.4em; text-transform:uppercase; letter-spacing:.1em; color:#1a2035; }
+    .header .num { font-size:.9em; color:#555; margin-top:.3em; }
+    .section { margin-bottom:1.5em; }
+    .section h3 { font-size:.85em; text-transform:uppercase; letter-spacing:.08em; color:#555; border-bottom:1px solid #ddd; padding-bottom:.3em; margin-bottom:.7em; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:.5em 2em; }
+    .field label { font-size:.78em; color:#888; display:block; }
+    .field span { font-weight:600; }
+    .table { width:100%; border-collapse:collapse; margin-top:.5em; }
+    .table th { background:#f4f6f9; padding:.5em; text-align:left; font-size:.8em; text-transform:uppercase; }
+    .table td { padding:.5em; border-bottom:1px solid #eee; }
+    .table .subtotal td { background:#f8fafc; font-style:italic; }
+    .table .total td { font-weight:700; background:#1a2035; color:#fff; }
+    .badge { display:inline-block; padding:.2em .6em; border-radius:3px; font-size:.78em; font-weight:600; }
+    .badge-success { background:#d1fae5; color:#065f46; }
+    .badge-warning { background:#fef3c7; color:#92400e; }
+    .mention { font-size:.72em; color:#888; margin-top:2em; border-top:1px solid #eee; padding-top:.8em; }
+    @media print {
+      body { padding:1cm; }
+      .no-print { display:none; }
+      @page { margin:1.5cm; }
+    }
+  </style>
+</head>
+<body>
+
+{% if not mode_pdf|default(false) %}
+<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  
+  {% if document and document.code != 'aucun' %}<a href="{{ url_for('quittance_annuelle_pdf', id_locataire=loc['id_locataire'], annee=data['annee']) }}"
+     style="padding:.5em 1.5em;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>{% endif %}
+  {% if document and document.code != 'aucun' %}<a href="{{ url_for('quittance_annuelle_pdf', id_locataire=loc['id_locataire'], annee=data['annee'], affichage=1) }}" target="_blank"
+     style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    🖨️ Imprimer
+  </a>{% else %}<button onclick="window.print()" style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>{% endif %}
+  <button onclick="window.close()" style="padding:.5em 1.5em;margin-left:1em;border:1px solid #ddd;border-radius:6px;cursor:pointer;">Fermer</button>
+</div>
+
+{% if tva and tva.signal_forfait %}<p class="no-print" id="signal-forfait" style="text-align:center;margin-bottom:1em">{{ tva.signal_forfait }}</p>{% endif %}
+{% endif %}
+
+<div class="header">
+  <h1>{% if document %}{{ document.titre }}{% else %}QUITTANCE DE LOYER ANNUELLE{% endif %}</h1>
+  <div class="num">Année {{ data.annee }}{% if data.mois_avec_flux %} — {{ intervalle_mois_texte(data.mois_avec_flux[0], data.mois_avec_flux[-1]) }}{% endif %}</div>
+  <div class="num">Émise le {{ today }}</div>
+</div>
+
+<div class="section">
+  <h3>Bailleur</h3>
+  <div class="grid">
+    <div class="field"><label>Société</label><span>{{ loc['nom_societe'] or '—' }}</span></div>
+    <div class="field"><label>Forme juridique</label><span>{{ loc['forme_juridique'] or '—' }}</span></div>
+    <div class="field"><label>Représentant</label><span>{{ loc['representant_legal'] or '—' }}</span></div>
+    <div class="field" style="grid-column:span 2"><label>Adresse</label><span>{{ loc['adresse_siege'] or '—' }}</span></div>
+    {% if loc['siret'] %}<div class="field"><label>SIRET</label><span>{{ loc['siret'] }}</span></div>{% endif %}
+  </div>
+</div>
+
+<div class="section">
+  <h3>Locataire</h3>
+  <div class="grid">
+    <div class="field"><label>Identité</label><span>{{ loc['identite_complete'] }}{% if loc['co_titulaire_nom'] %} et {{ loc['co_titulaire_nom'] }}{% endif %}</span></div>
+    <div class="field" style="grid-column:span 2"><label>Bien loué</label><span>{{ loc['adresse_complete'] }}</span></div>
+    <div class="field"><label>Type</label><span>{{ loc['type_lot'] }}</span></div>
+    <div class="field"><label>Régime</label><span>{{ loc['regime_location'] }}</span></div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Détail annuel — {{ data.label }}</h3>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Période</th>
+        <th style="text-align:right">Loyer HC</th>
+        <th style="text-align:right">Charges</th>
+        <th style="text-align:right">Total appelé</th>
+        <th style="text-align:right">Payé</th>
+        <th style="text-align:right">Reste dû</th>
+      </tr>
+    </thead>
+    <tbody>
+    
+    {% for l in data.lignes %}
+      <tr>
+        <td>{{ l.mois }}</td>
+        <td style="text-align:right">{{ l.loyer_hc|montant_fr }}</td>
+        <td style="text-align:right">{{ l.charges|montant_fr }}</td>
+        <td style="text-align:right">{{ l.appele_propre|montant_fr }}</td>
+        <td style="text-align:right">{{ l.impute|montant_fr }}</td>
+        <td style="text-align:right">{{ l.reste_loyer|montant_fr }}</td>
+      </tr>
+    {% endfor %}
+    {% if data.lignes|length == 0 %}
+      <tr><td colspan="6" style="text-align:center;color:#888">Aucun paiement enregistré pour cette année</td></tr>
+    {% endif %}
+    
+    {% for r in document.remises %}
+      <tr class="remise-accordee"><td colspan="3">Remise accordée le {{ r.date[8:10] }}/{{ r.date[5:7] }}/{{ r.date[:4] }}, déjà déduite du total appelé</td><td style="text-align:right">−{{ r.montant|montant_fr }}</td><td></td><td></td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="total">
+        <td><strong>TOTAL {{ data.label }}</strong></td>
+        <td style="text-align:right">{{ data.total.loyer_hc|montant_fr }}</td>
+        <td style="text-align:right">{{ data.total.charges|montant_fr }}</td>
+        <td style="text-align:right">{{ data.total.appele|montant_fr }}</td>
+        <td style="text-align:right">{{ data.total.paye|montant_fr }}</td>
+        <td style="text-align:right">{{ data.total.reste_loyer|montant_fr }}</td>
+      </tr>
+    </tfoot>
+  </table>
+  
+  {% if tva_montree %}
+  <table class="table" id="tva-annuelle">
+    {% for taux in tva.par_taux %}
+    <tr class="tva-ligne"><td>Loyer HT</td><td style="text-align:right">{{ taux[2]|montant_fr }}</td></tr>
+    <tr class="tva-ligne"><td>TVA {{ taux[1] }}</td><td style="text-align:right">{{ taux[3]|montant_fr }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% if tva and tva.phrase %}<p id="tva-non-calculee" style="margin-top:.4em; color:#92400e;">{{ tva.phrase }}</p>{% endif %}
+  {% if document.versement_ouverture > 0 %}
+  <p id="versement-arriere" style="margin-top:.4em; font-size:.85em; color:#92400e;">
+    Versement imputé sur l'arriéré antérieur : {{ document.versement_ouverture|montant_fr }}
+  </p>
+  {% endif %}
+  {% if document.mention_imputation %}
+  <p id="imputation-1342-10" style="margin-top:.4em; font-size:.85em; color:#92400e;">
+    {{ document.mention_imputation }}
+  </p>
+  {% endif %}
+  {% for r in document.remboursements %}
+  <p class="remboursement-non-couvert" style="margin-top:.4em; font-size:.85em; color:#92400e;">
+    Remboursement du {{ r.date }} non couvert : {{ r.montant|montant_fr }} restant dû (hors loyer et charges).
+  </p>
+  {% endfor %}
+  {% if document.solde_compte != 0 %}
+  <p id="solde-compte" style="margin-top:.4em; font-size:.9em; color:#1a1a1a;">
+    Solde de votre compte au {{ today }} : {{ document.solde_compte|abs|montant_fr }} {{ 'restant dû' if document.solde_compte > 0 else 'en votre faveur' }}.
+  </p>
+  {% endif %}
+
+  <p style="margin-top:.8em">
+    Statut : <span class="badge {% if data.total.statut in ('Soldé', 'Trop-perçu') %}badge-success{% else %}badge-warning{% endif %}">{{ data.total.statut }}</span>
+  </p>
+</div>
+
+<div class="section" style="margin-top:2em">
+  {% if data.mois_labels %}
+  <p id="certification-mois">Le bailleur (ou son représentant) certifie avoir reçu les sommes mentionnées ci-dessus pour les mois {{ liaison_premier_mois(data.mois_labels[0]) }}<strong>{{ data.mois_labels | join(', ') | lower }}</strong>.</p>
+  {% endif %}
+  
+  {% if data.get('mois_sans_paiement') %}
+  <p id="mois-sans-paiement" style="margin-top:.5em;color:#92400e">Non réglé : {{ data.mois_sans_paiement | join(', ') | lower }}.</p>
+  {% endif %}
+  {% if data.get('mois_sans_loyer') %}
+  <p id="mois-sans-loyer" style="margin-top:.5em;color:#92400e">Ce document ne porte pas sur : {{ data.mois_sans_loyer | join(', ') | lower }}.</p>
+  {% endif %}
+  {% if document and document.code == 'recu_versement' %}
+  <p style="margin-top:.5em;color:#92400e">Ce document est un reçu de versement : le versement a été imputé sur l'arriéré antérieur ; il ne vaut pas quittance.</p>
+  {% elif document and document.code == 'recu_partiel' %}
+  <p style="margin-top:.5em;color:#92400e">Ce document est un reçu de paiement partiel : il ne vaut pas quittance pour les mois qui ne sont pas intégralement acquittés.</p>
+  {% endif %}
+</div>
+
+
+{% if loc.get('surface_m2') or loc.get('dpe_classe') or loc.get('zone_tendue') or loc.get('irl_date_revision') %}
+<div style="margin-top:1em; font-size:.75em; color:#555; border-top:1px solid #eee; padding-top:.5em;">
+  {% if loc.get('surface_m2') %}
+  <p>Surface habitable (loi Boutin) : {{ loc['surface_m2'] }} m²</p>
+  {% endif %}
+  {% if loc.get('dpe_classe') %}
+  <p>Classe DPE : {{ loc['dpe_classe'] }}</p>
+  {% endif %}
+  {% if loc.get('zone_tendue') %}
+  <p>Zone tendue : oui</p>
+  {% endif %}
+  {% if loc.get('irl_date_revision') %}
+  <p>IRL appliqué : {{ loc['irl_valeur'] }}{% if loc.get('irl_trimestre') %} ({{ loc['irl_trimestre'] }}){% endif %} — révision du {{ loc['irl_date_revision'] }}</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="mention">
+  {% if document and document.code == 'recu_versement' %}
+  Reçu de versement — Ce document atteste le versement reçu, imputé sur l'arriéré antérieur ; il ne vaut pas quittance.
+  {% elif document and document.code == 'recu_partiel' %}
+  Reçu de paiements partiels — Ce document atteste uniquement les sommes reçues et ne vaut pas quittance pour les mois qui ne sont pas intégralement acquittés.
+  {% elif loc['type_lot'] == 'Local commercial' %}
+  Bail commercial — Quittance délivrée gratuitement.
+  {% elif loc['type_lot']|lot_hors_loi_1989 %}
+  Quittance délivrée gratuitement.
+  {% else %}
+  Conformément à l'article 21 de la loi n°89-462 du 6 juillet 1989 — Quittance annuelle délivrée gratuitement sur demande.
+  {% endif %}
+  
+  {% if loc['type_lot'] == 'Local commercial' %}{{ data.pied_pas_facture }}{% if texte_facture %} {{ texte_facture }}{% endif %}{% endif %}
+  Document généré automatiquement le {{ today }}.
+</div>
+
+
+{% if qr_base64 and not texte_facture %}
+<div style="margin-top:2em; padding-top:1em; border-top:1px solid #ddd; display:flex; align-items:center; gap:1em;">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité"
+       style="width:80px; height:80px;" />
+  <div style="font-size:.7em; color:#888; line-height:1.4;">
+    <strong>Document authentifié</strong><br>
+    Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+    Code de vérification : {{ code_verification or 'non disponible' }}<br>
+    ID : QAnn-{{ loc['id_locataire'] }}-{{ data['annee'] }} — {{ today }}
+  </div>
+</div>
+{% endif %}
+</body>
+</html>

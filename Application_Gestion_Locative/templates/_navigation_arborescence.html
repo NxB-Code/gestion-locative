@@ -1,0 +1,40 @@
+
+<nav class="arbo-nav no-print" aria-label="Navigation principale" data-testid="navigation-arborescence">
+  {% for groupe in navigation_groupes|default([]) %}
+    {% if groupe.id == 'a_faire' %}
+      <a class="arbo-primary arbo-a-faire" data-nav-primary="a_faire" href="{{ groupe.liens[0].url }}">
+        À faire
+      </a>
+    {% else %}
+      <details class="arbo-menu" data-nav-primary="{{ groupe.id }}">
+        <summary class="arbo-primary">{{ groupe.titre }}</summary>
+        <div class="arbo-menu-panel">
+          {% if groupe.id == 'creer' %}<p class="arbo-menu-help">Commencez par la société et le bien. Les formulaires restent modifiables avant enregistrement.</p>{% endif %}
+          {% if groupe.id == 'carte' %}
+            <a class="arbo-destination" href="{{ url_for('parametres.portefeuille_visuel') }}">Portefeuille visuel</a>
+            <details class="arbo-favoris"><summary>Mes favoris</summary><ul id="arbo-fav-list" class="nav flex-column"></ul></details>
+          {% endif %}
+          {% for lien in groupe.liens %}
+            <div class="arbo-menu-row">
+              <a class="arbo-destination{% if lien.actif %} active{% endif %}" href="{{ lien.url }}" data-navid="{{ lien.id }}" data-navlabel="{{ lien.libelle }}" data-navicon="bi-bookmark"{% if lien.actif %} aria-current="page"{% endif %}>
+                {{ lien.libelle }}{% if lien.precision %}<small>{{ lien.precision }}</small>{% endif %}
+              </a>
+              <button type="button" class="arbo-fav-toggle" data-fav-id="{{ lien.id }}" aria-label="Favori : {{ lien.libelle }}" aria-pressed="false" onclick="navToggleFav('{{ lien.id }}', event)">★</button>
+            </div>
+          {% endfor %}
+          {% if groupe.id == 'operations' %}{{ nav_couverture_badge('locatif') }}{% endif %}
+          {% if groupe.id == 'analyses' %}{{ nav_couverture_badge('bancaire') }}{% endif %}
+          {% if groupe.id == 'reglages' %}
+            <p class="arbo-menu-help">Tous les outils restent accessibles en affichage Essentiel comme en Complet.</p>
+            <details class="arbo-aide"><summary>Où retrouver les anciens écrans ?</summary><p>Les fiches et les tiers sont dans Carte, les saisies dans Créer et les mouvements dans Opérations. Comptabilité, fiscalité et l’ancien accueil sont dans Analyses. Les paramètres, archives et sauvegardes restent dans Réglages.</p></details>
+            <form method="post" action="{{ url_for('dashboard.navigation_presentation') }}" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="presentation" value="classique">
+              <button type="submit" class="btn btn-sm btn-outline-secondary w-100">Revenir à la navigation classique</button>
+            </form>
+          {% endif %}
+        </div>
+      </details>
+    {% endif %}
+  {% endfor %}
+</nav>

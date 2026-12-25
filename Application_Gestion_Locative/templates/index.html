@@ -1,0 +1,735 @@
+{% extends 'base.html' %}
+{% block title %}Aujourd'hui - Gestion Locative{% endblock %}
+{% block page_title %}Aujourd'hui{% endblock %}
+{% block breadcrumb %}{% endblock %}
+
+{% block content %}
+{% from '_montants_flux.html' import infobulle_statut %}
+{% set badge_priorite_today = {
+  'P0': 'ui-status-red',
+  'P1': 'ui-status-yellow',
+  'P2': 'ui-status-gray',
+} %}
+{% set badge_couverture_today = {
+  'prouve': 'ui-status-green',
+  'a_verifier': 'ui-status-yellow',
+  'manquant': 'ui-status-red',
+  'logiciel reference': 'ui-status-green',
+  'controle manuel ponctuel': 'ui-status-yellow',
+  'double suivi': 'ui-status-yellow',
+  'a verifier': 'ui-status-gray',
+  'a arbitrer': 'ui-status-red',
+  'hors scope': 'ui-status-red',
+} %}
+{% set label_couverture_today = {
+  'prouve': 'Suivi automatique',
+  'a_verifier': 'A verifier',
+  'manquant': 'Manquant',
+  'logiciel reference': 'Suivi automatique',
+  'controle manuel ponctuel': 'Verification manuelle ponctuelle',
+  'double suivi': 'Verification manuelle ponctuelle',
+  'a verifier': 'A verifier',
+  'a arbitrer': 'A decider',
+  'hors scope': 'Non suivi par le logiciel',
+} %}
+{% set afficher_suivi_locatif = couverture_locatif_active|default(mode_suivi_ui_locatif, true) %}
+<style>
+  .today-command {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    color:var(--gl-text);
+    padding:1rem;
+  }
+  .today-command-title {
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:1rem;
+    flex-wrap:wrap;
+  }
+  .today-pill-row {
+    display:flex;
+    flex-wrap:wrap;
+    gap:.5rem;
+  }
+  .today-primary-flow {
+    display:flex;
+    align-items:stretch;
+    gap:.75rem;
+    flex-wrap:wrap;
+  }
+  .today-primary-action {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:1rem;
+    flex:1 1 22rem;
+    min-width:0;
+    border:1px solid #0d6efd;
+    border-radius:8px;
+    background:#0d6efd;
+    color:#fff;
+    padding:.8rem .9rem;
+    text-decoration:none;
+    overflow-wrap:anywhere;
+  }
+  .today-primary-action:hover {
+    color:#fff;
+    background:#0b5ed7;
+    border-color:#0a58ca;
+  }
+  .today-primary-action .today-primary-count {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:2.2rem;
+    min-height:2rem;
+    border-radius:999px;
+    background:rgba(255,255,255,.18);
+    font-weight:700;
+  }
+  .today-quick-links {
+    display:flex;
+    flex:0 1 24rem;
+    align-items:center;
+    gap:.45rem;
+    flex-wrap:wrap;
+    min-width:0;
+  }
+  .today-pill {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    padding:.5rem .65rem;
+    background:var(--gl-surface-2);
+    color:var(--gl-text-soft);
+    min-width:8rem;
+  }
+  .today-pill strong {
+    display:block;
+    font-size:1.15rem;
+    line-height:1;
+    color:var(--gl-text);
+  }
+  .today-panel {
+    border:1px solid var(--gl-border);
+    border-radius:8px;
+    background:var(--gl-surface);
+    color:var(--gl-text);
+    height:100%;
+  }
+  .today-panel-header {
+    padding:.75rem .85rem;
+    border-bottom:1px solid var(--gl-border-soft);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:.75rem;
+    flex-wrap:wrap;
+  }
+  .today-panel-body {
+    padding:.85rem;
+  }
+  .today-action-item,
+  .today-deadline-item {
+    border:1px solid var(--gl-border-soft);
+    border-radius:8px;
+    padding:.65rem .75rem;
+    background:var(--gl-surface-2);
+    color:var(--gl-text);
+    overflow-wrap:anywhere;
+  }
+  .today-action-item + .today-action-item,
+  .today-deadline-item + .today-deadline-item {
+    margin-top:.5rem;
+  }
+  .today-secondary-title {
+    font-size:.78rem;
+    text-transform:uppercase;
+    color:var(--gl-text-muted);
+    letter-spacing:.04em;
+    font-weight:700;
+  }
+  .secondary-kpi-row .stat-card,
+  .primary-kpi-row .stat-card {
+    min-height:8.5rem;
+  }
+  .mode-clean-assets-table.is-non-locatif tbody td:nth-child(2) {
+    display:none;
+  }
+  @media (max-width: 767.98px) {
+    .today-command,
+    .today-panel-body {
+      padding:.75rem;
+    }
+    .today-pill {
+      flex:1 1 9rem;
+      min-width:0;
+    }
+    .today-command-title .btn,
+    .today-panel-header .btn {
+      width:100%;
+      justify-content:center;
+    }
+    .today-primary-action {
+      flex-basis:100%;
+    }
+    .today-quick-links {
+      flex-basis:100%;
+    }
+  }
+</style>
+
+<section class="today-command mb-3" data-dashboard-section="aujourdhui">
+  <div class="today-command-title">
+    <div>
+      <div class="today-secondary-title">Pilotage quotidien</div>
+      <h1 class="h4 mb-1 d-flex flex-wrap align-items-center gap-2">
+        Aujourd'hui
+        <span class="usage-tier-badge usage-tier-current">
+          <i class="bi bi-check2-circle"></i>Usage courant
+        </span>
+      </h1>
+      <p class="text-muted mb-0">
+        Vos chiffres du jour et ce qu'il reste à faire.
+      </p>
+      {% if mode_suivi_ui_filtre_entite %}
+        {% set _badge = mode_suivi_badge %}
+        {% set mode_suivi_badge_mode = _badge.mode %}
+        {% set mode_suivi_badge_label = _badge.label %}
+        {% set mode_suivi_badge_source = _badge.source %}
+        {% set mode_suivi_badge_title = _badge.title %}
+        {% set mode_suivi_badge_testid = 'accueil-mode-suivi-badge' %}
+        {% set mode_suivi_badge_extra_class = 'd-inline-flex align-items-center mt-2' %}
+        {% include '_mode_suivi_badge.html' %}
+        {% if couverture_locatif_statut|default('couvert') in ('partiel', 'hors_perimetre') %}
+          <div class="small text-muted mt-1" data-testid="accueil-couverture-locatif-message">
+            {{ couverture_locatif_message }}
+          </div>
+          {% if couverture_locatif_statut|default('couvert') == 'partiel' %}
+            <div class="small text-muted mt-1" data-testid="accueil-couverture-locatif-limite-message">
+              Indicateurs globaux societe entiere ; listes locatives et detail par bien limites aux biens couverts.
+            </div>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+    <a href="{{ nav_url('dashboard.a_traiter', id_societe=id_societe) if id_societe else url_for('dashboard.a_traiter') }}"
+       class="btn btn-primary d-inline-flex align-items-center gap-2">
+      <i class="bi bi-list-check"></i>
+      Ouvrir À traiter
+    </a>
+  </div>
+  <form method="get" action="{{ url_for('dashboard.aujourdhui') }}" class="mt-3 d-flex align-items-center flex-wrap gap-2" data-testid="filtre-accueil-historique">
+    <label for="filtre-societe" class="form-label fw-bold mb-0">Filtrer par société</label>
+    <select id="filtre-societe" name="id_societe" class="form-select form-select-sm" style="max-width:420px"
+            onchange="this.form.requestSubmit()">
+      <option value="">Toutes les sociétés</option>
+      {% for s in societes %}
+      <option value="{{ s.id_societe }}"
+              {% if id_societe == s.id_societe|string %}selected{% endif %}>
+        {{ s.nom_societe }} ({{ s.forme_juridique or '-' }} - {{ s.regime_fiscal or 'non renseigne' }})
+      </option>
+      {% endfor %}
+    </select>
+    {% if id_societe %}
+    <a href="{{ nav_url('dashboard.aujourdhui') }}" class="btn btn-outline-secondary btn-sm" data-testid="effacer-filtre-accueil">Toutes les sociétés</a>
+    {% endif %}
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Filtrer</button>
+  </form>
+  <div class="today-primary-flow mt-3" data-ux-section="primary-daily-action">
+    
+    <div class="today-quick-links" aria-label="Raccourcis quotidiens">
+      <a href="{{ nav_url('documents.documents_liste') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-file-earmark-check me-1"></i>Documents
+      </a>
+      <a href="{{ nav_url('biens.biens_liste') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-houses me-1"></i>Biens
+      </a>
+      {% if afficher_suivi_locatif %}
+      <a href="{{ nav_url('locataires.locataires_liste') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-people me-1"></i>Locataires
+      </a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="today-pill-row mt-3" data-ux-section="secondary-kpi">
+    <div class="today-pill">
+      <span class="text-muted small">File À traiter</span>
+      <strong>{{ actions_aujourdhui.regroupements.total }}</strong>
+      <span class="small text-muted">action{{ 's' if actions_aujourdhui.regroupements.total != 1 }}</span>
+    </div>
+    <div class="today-pill">
+      <span class="text-muted small">Priorité haute</span>
+      <strong>{{ actions_aujourdhui.regroupements.nb_p0 + actions_aujourdhui.regroupements.nb_p1 }}</strong>
+      <span class="small text-muted">Urgent / À vérifier bientôt</span>
+    </div>
+    
+    <a href="{{ nav_url('dashboard.a_traiter', id_societe=id_societe) if id_societe else url_for('dashboard.a_traiter') }}"
+       class="today-pill text-decoration-none" data-testid="accueil-a-faire-total">
+      <span class="text-muted small">À faire</span>
+      <strong>{{ taches_a_faire_total }}</strong>
+      <span class="small text-muted">tâche{{ 's' if taches_a_faire_total != 1 }} (alertes + échéances)</span>
+    </a>
+    <div class="today-pill">
+      <span class="text-muted small">Couverture {{ annee_reference }}</span>
+      <strong>{{ couverture_reelle_resume.totaux.manquant }}</strong>
+      <span class="small text-muted">manquant{{ 's' if couverture_reelle_resume.totaux.manquant != 1 }}</span>
+    </div>
+  </div>
+</section>
+
+
+<div class="row g-3 mb-3 primary-kpi-row">
+  <div class="col-md-4">
+    <a href="{{ nav_url('biens.biens_liste') }}" class="text-decoration-none d-block kpi-link">
+      <div class="stat-card" style="background:linear-gradient(135deg,#667eea,#764ba2)">
+        <div class="number">{{ stats.nb_biens }}</div>
+        <div class="label"><i class="bi bi-houses me-1"></i>Biens au total</div>
+        {% if afficher_suivi_locatif %}
+        <small style="opacity:.7">{{ stats.nb_loues }} loués <i class="bi bi-arrow-right-short"></i></small>
+        {% else %}
+        <small style="opacity:.7">{{ mode_suivi_ui_label }} <i class="bi bi-arrow-right-short"></i></small>
+        {% endif %}
+      </div>
+    </a>
+  </div>
+  {% if afficher_suivi_locatif %}
+  <div class="col-md-4">
+    <a href="{{ nav_url('flux.flux_liste') }}" class="text-decoration-none d-block kpi-link">
+      <div class="stat-card" style="background:linear-gradient(135deg,#f093fb,#f5576c)">
+        <div class="number">{{ stats.appele_mois|montant_fr }}</div>
+        <div class="label"><i class="bi bi-cash me-1"></i>Appelé ce mois</div>
+        <small style="opacity:.7">Encaissé : {{ stats.encaisse_mois|montant_fr }}
+        {% if stats.get('loyers_garantis_total', 0) > 0 %} + {{ stats.loyers_garantis_total|montant_fr }} garanti{% endif %}
+        <i class="bi bi-arrow-right-short"></i></small>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{{ nav_url('locatif.relances_liste') }}" class="text-decoration-none d-block kpi-link">
+      <div class="stat-card" style="background:{% if stats.impaye_mois > 0 %}linear-gradient(135deg,#ff6b6b,#ee0979){% else %}linear-gradient(135deg,#4facfe,#00f2fe){% endif %}">
+        <div class="number">{{ stats.impaye_mois|montant_fr }}</div>
+        <div class="label"><i class="bi bi-exclamation-circle me-1"></i>Solde impayé <i class="bi bi-arrow-right-short"></i></div>
+      </div>
+    </a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-12">
+    <section class="today-panel today-action-panel">
+      <div class="today-panel-header">
+        <div>
+          <div class="today-secondary-title">File opérationnelle</div>
+          <h2 class="h6 mb-0">Vue d’ensemble du portefeuille</h2>
+        </div>
+        <a href="{{ nav_url('dashboard.a_traiter', id_societe=id_societe) if id_societe else url_for('dashboard.a_traiter') }}"
+           class="btn btn-sm btn-primary" data-testid="aujourdhui-file-link">
+          Voir toute la file ({{ actions_aujourdhui.regroupements.total }})
+        </a>
+      </div>
+      {% if actions_aujourdhui.erreur %}
+      <div class="today-panel-body">
+          
+          <div class="alert alert-danger small mb-0 d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-octagon-fill mt-1"></i>
+            <div>
+              <strong>Impossible de calculer vos actions du jour (erreur technique).</strong>
+              Réessayez ou ouvrez la page dédiée. Si le problème persiste, consultez le
+              journal des erreurs (Paramètres &gt; Traçabilité).
+            </div>
+          </div>
+      </div>
+      {% endif %}
+      
+    </section>
+  </div>
+
+</div>
+
+
+
+{% if afficher_suivi_locatif %}
+<div class="d-flex align-items-center justify-content-between mb-2">
+  <div class="today-secondary-title">Indicateurs secondaires</div>
+</div>
+<div class="row g-3 mb-4 secondary-kpi-row">
+  <div class="col-md-3">
+    <a href="{{ nav_url('locataires.locataires_liste') }}" class="text-decoration-none d-block kpi-link">
+      <div class="stat-card" style="background:linear-gradient(135deg,#11998e,#38ef7d)">
+        <div class="number">{{ stats.nb_locataires }}</div>
+        <div class="label"><i class="bi bi-people me-1"></i>Locataires actifs <i class="bi bi-arrow-right-short"></i></div>
+      </div>
+    </a>
+  </div>
+</div>
+{% endif %}
+
+
+{% if afficher_suivi_locatif %}
+<div class="row g-3 mb-3">
+  <div class="col-md-8">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-bar-chart-line me-2"></i> Revenus sur 12 mois
+      </div>
+      <div class="card-body" style="height:260px;">
+        <canvas id="chartRevenus"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-pie-chart me-2"></i> Occupation des biens
+      </div>
+      <div class="card-body d-flex flex-column align-items-center justify-content-center" style="height:260px;">
+        <canvas id="chartOccupation" style="max-height:180px;"></canvas>
+        <div class="mt-2 text-center small text-muted">
+          <span class="badge bg-success me-1">{{ stats.nb_loues }}</span> Loué(s)
+          &nbsp;
+          <span class="badge bg-secondary me-1">{{ stats.nb_biens - stats.nb_loues - stats.nb_famille|default(0) }}</span> Vacant(s)
+          {% if stats.nb_famille|default(0) %}<br><span class="badge bg-info me-1" data-testid="accueil-biens-famille">{{ stats.nb_famille }}</span> Occupé(s) par un membre de la famille{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-graph-up me-2"></i> Taux de recouvrement mensuel
+        <span class="ms-auto small text-muted">Encaissé / Projection</span>
+      </div>
+      <div class="card-body" style="height:220px;">
+        <canvas id="chartTauxRecouvrement"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-buildings me-2"></i> Encaissements par bien (12 mois)
+      </div>
+      <div class="card-body" style="height:220px;">
+        <canvas id="chartBiens"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  
+  {% if afficher_suivi_locatif %}
+  <div class="col-md-7 order-1">
+    <div class="card">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-cash-stack me-2"></i> Dernières transactions
+        <a href="{{ nav_url('flux.flux_liste') }}" class="ms-auto btn btn-sm btn-outline-secondary">Tout voir</a>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive ui-table-scroll">
+        <table class="table table-hover mb-0 mode-clean-assets-table {% if not afficher_suivi_locatif %}is-non-locatif{% endif %}">
+          <thead>
+            <tr><th>Mois</th><th>Locataire</th><th>Appelé</th><th>Encaissé</th><th>Statut</th></tr>
+          </thead>
+          <tbody>
+          {% for f in flux_recents %}
+            <tr>
+              <td>{{ f['mois_facturation'] }}</td>
+              <td>{{ f['identite_complete'] or '—' }}</td>
+              
+              <td>{{ f['appel_propre']|montant_fr }}</td>
+              <td>{{ f['encaisse_rattache']|montant_fr }}</td>
+              <td>
+                {% set _statut_flux = f['vignette_flux'] %}
+                <span class="badge {% if _statut_flux in ('Soldé', 'Trop-perçu') %}bg-success{% elif _statut_flux=='Partiel' %}bg-warning text-dark{% else %}bg-danger{% endif %}"{% if infobulle_statut(f) %} title="{{ infobulle_statut(f) }}"{% endif %}>
+                  {{ _statut_flux }}
+                </span>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-3">Aucune transaction</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  
+  {% endif %}
+
+  <div class="{% if afficher_suivi_locatif %}col-md-5{% else %}col-12{% endif %} order-2">
+    <div class="card h-100">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-houses me-2"></i> Biens
+        <a href="{{ nav_url('biens.biens_liste') }}" class="ms-auto btn btn-sm btn-outline-secondary">Tout voir</a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Adresse</th>
+              {% if afficher_suivi_locatif %}<th>Loyer HC</th>{% endif %}
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for b in biens_recents %}
+            <tr>
+              <td>
+                <a href="{{ nav_url('biens.bien_historique', id_bien=b['id_bien']) }}"
+                   class="text-decoration-none text-dark" title="Historique">
+                  {{ b['adresse_complete'][:38] if b['adresse_complete'] else '—' }}
+                </a>
+              </td>
+              {% if afficher_suivi_locatif %}
+              <td>{{ b['loyer_hc_base']|montant_fr }}</td>
+              {% endif %}
+              <td><span class="badge {% if b['statut_bien']=='Loué' %}bg-success{% else %}bg-secondary{% endif %}">{{ b['statut_bien'] }}</span></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="{{ 3 if afficher_suivi_locatif else 2 }}" class="text-center text-muted py-3">Aucun bien</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <section class="today-panel">
+      <div class="today-panel-header">
+        <h2 class="h6 mb-0"><i class="bi bi-shield-check me-1 text-success"></i>Suivi &amp; diagnostic</h2>
+        <a href="{{ nav_url('parametres.couverture_reelle') }}" class="btn btn-sm btn-outline-secondary">Ouvrir</a>
+      </div>
+      <div class="today-panel-body small">
+        <div class="mb-2">
+          {% set statut_couverture = couverture_reelle_resume.statut_confiance or couverture_reelle_resume.statut_global %}
+          <span class="badge {{ badge_couverture_today.get(statut_couverture, 'bg-secondary') }}">
+            {{ label_couverture_today.get(statut_couverture, statut_couverture) }}
+          </span>
+          <span class="text-muted ms-1">lecture seule</span>
+        </div>
+        {% if couverture_reelle_resume.indisponible %}
+          
+          <div class="alert alert-danger small mb-0 py-2 px-2 d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-octagon-fill mt-1"></i>
+            <div>
+              <strong>Résumé indisponible (erreur technique).</strong>
+              Consultez le diagnostic dédié ou réessayez.
+            </div>
+          </div>
+        {% else %}
+          {% for module in couverture_reelle_resume.modules_focus %}
+            <div class="d-flex justify-content-between gap-2 border-top pt-2 mt-2">
+              <span>{{ module.titre }}</span>
+              {% set module_statut = module.statut_confiance or module.statut_dominant %}
+              <span class="badge {{ badge_couverture_today.get(module_statut, 'bg-secondary') }}">
+                {{ label_couverture_today.get(module_statut, module_statut) }}
+              </span>
+            </div>
+          {% else %}
+            <div class="text-muted">Aucun module à afficher pour ce périmètre.</div>
+          {% endfor %}
+        {% endif %}
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-6">
+    <section class="today-panel">
+      <div class="today-panel-header">
+        <h2 class="h6 mb-0"><i class="bi bi-robot me-1"></i>Ce que le logiciel a fait</h2>
+        
+        <a href="{{ nav_url('parametres.journal_actions_auto_page') }}" class="btn btn-sm btn-outline-secondary">Ouvrir</a>
+      </div>
+    </section>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+{% set afficher_suivi_locatif_scripts = couverture_locatif_active|default(mode_suivi_ui_locatif, true) %}
+{% if afficher_suivi_locatif_scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script>
+(function(){
+  /* ── Données serveur ──────────────────────────────────────────────── */
+  const rawLabels   = {{ chart_labels        | tojson }};
+  const appele      = {{ chart_appele        | tojson }};
+  const encaisse    = {{ chart_encaisse      | tojson }};
+  const occup       = {{ chart_occup         | tojson }};
+  const biensLabels = {{ chart_biens_labels  | tojson }};
+  const biensData   = {{ chart_biens_data    | tojson }};
+
+  /* ── Helpers ─────────────────────────────────────────────────────── */
+  const moisFr = ['Jan.','Fév.','Mar.','Avr.','Mai','Juin',
+                   'Juil.','Août','Sep.','Oct.','Nov.','Déc.'];
+  const fmtMois = m => {
+    const [y, mo] = m.split('-');
+    return moisFr[parseInt(mo,10)-1] + ' ' + String(y).slice(2);
+  };
+  const labels = rawLabels.map(fmtMois);
+
+  const fmtEur = v => {
+    if (v >= 1000) return (v/1000).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' k€';
+    return v.toLocaleString('fr-FR',{minimumFractionDigits:0,maximumFractionDigits:0}) + ' €';
+  };
+
+  const chartDefaults = {
+    responsive: true,
+    maintainAspectRatio: false,
+  };
+
+  /* ── 1. Bar chart : revenus 12 mois ──────────────────────────────── */
+  new Chart(document.getElementById('chartRevenus'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Projection', data: appele,   backgroundColor: 'rgba(107,114,128,.65)', borderRadius: 4, order: 2 },
+        { label: 'Encaissé',  data: encaisse, backgroundColor: 'rgba(16,185,129,.75)',  borderRadius: 4, order: 1 }
+      ]
+    },
+    options: {
+      ...chartDefaults,
+      plugins: {
+        legend: { position: 'top' },
+        tooltip: { callbacks: { label: c => c.dataset.label + ' : ' + fmtEur(c.parsed.y) } }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: {
+          beginAtZero: true,
+          suggestedMax: Math.max(...appele, ...encaisse, 0) > 0 ? undefined : 100,
+          ticks: { callback: fmtEur, precision: 0 }
+        }
+      }
+    }
+  });
+
+  /* ── 2. Donut : occupation des biens ─────────────────────────────── */
+  new Chart(document.getElementById('chartOccupation'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Loué(s)', 'Vacant(s)'{% if stats.nb_famille|default(0) %}, 'Famille'{% endif %}],
+      datasets: [{
+        data: occup,
+        backgroundColor: ['rgba(16,185,129,.80)', 'rgba(148,163,184,.55)'{% if stats.nb_famille|default(0) %}, 'rgba(13,202,240,.65)'{% endif %}],
+        borderColor:     ['rgba(16,185,129,1)',    'rgba(148,163,184,.8)'{% if stats.nb_famille|default(0) %}, 'rgba(13,202,240,1)'{% endif %}],
+        borderWidth: 2,
+        hoverOffset: 6
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      cutout: '65%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 14, font: { size: 12 } } },
+        tooltip: { callbacks: { label: c => c.label + ' : ' + c.parsed + ' bien(s)' } }
+      }
+    }
+  });
+
+  /* ── 3. Line : taux de recouvrement mensuel (%) ──────────────────── */
+  const taux = appele.map((a, i) => a > 0 ? Math.round(encaisse[i] / a * 100) : null);
+  new Chart(document.getElementById('chartTauxRecouvrement'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Taux de recouvrement (%)',
+        data: taux,
+        borderColor:     'rgba(245,158,11,1)',
+        backgroundColor: 'rgba(245,158,11,.12)',
+        pointBackgroundColor: taux.map(v => v === null ? 'transparent' : v >= 95 ? 'rgba(16,185,129,1)' : v >= 80 ? 'rgba(245,158,11,1)' : 'rgba(239,68,68,1)'),
+        pointRadius: 5,
+        tension: 0.35,
+        fill: true
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => 'Recouvrement : ' + (c.parsed.y ?? '—') + ' %' } },
+        annotation: {}
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: {
+          beginAtZero: false,
+          min: 0, max: 110,
+          ticks: { callback: v => v + ' %' },
+          grid: { color: ctx => ctx.tick.value === 100 ? 'rgba(16,185,129,.4)' : 'rgba(0,0,0,.06)' }
+        }
+      }
+    }
+  });
+
+  /* ── 4. Horizontal bar : encaissements par bien ──────────────────── */
+  const palette = [
+    'rgba(99,102,241,.75)','rgba(16,185,129,.75)','rgba(245,158,11,.75)',
+    'rgba(239,68,68,.75)', 'rgba(59,130,246,.75)', 'rgba(168,85,247,.75)',
+    'rgba(236,72,153,.75)','rgba(20,184,166,.75)'
+  ];
+  new Chart(document.getElementById('chartBiens'), {
+    type: 'bar',
+    data: {
+      labels: biensLabels,
+      datasets: [{
+        label: 'Encaissé (12 mois)',
+        data: biensData,
+        backgroundColor: biensLabels.map((_, i) => palette[i % palette.length]),
+        borderRadius: 4
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      indexAxis: 'y',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => (items[0] && biensLabels[items[0].dataIndex]) || '',
+            label: c => 'Encaissé : ' + fmtEur(c.parsed.x)
+          }
+        }
+      },
+      scales: {
+        x: {
+          beginAtZero: true,
+          suggestedMax: Math.max(...biensData, 0) > 0 ? undefined : 100,
+          ticks: { callback: fmtEur, precision: 0 }
+        },
+        y: {
+          grid: { display: false },
+          ticks: {
+            font: { size: 11 },
+            callback: function(value) {
+              const label = this.getLabelForValue(value);
+              return label.length > 24 ? label.slice(0, 24) + '…' : label;
+            }
+          }
+        }
+      }
+    }
+  });
+
+})();
+</script>
+{% endif %}
+
+{% endblock %}

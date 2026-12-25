@@ -1,0 +1,24 @@
+case;libelle;colonne;mode;comptes_inclus;comptes_exclus;sens;formule;valeur_forcee;regle;degre;source;variante
+1;Loyers encaissés;N;forcee;706,74;;credit-debit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI : immeuble d'habitation prêté toute l'année);
+2;Dépenses à la charge des locataires;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+3;Recettes brutes diverses;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+4;Recettes d'un bien non affecté à l'habitation et prêté;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+5;Total des recettes;N;forcee;706,74;;credit-debit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+6;Frais d'administration et de gestion;N;forcee;6222,6226,6227;;debit-credit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+7;Autres frais de gestion : forfait de 20 euros par local;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+8;Primes d'assurance;N;forcee;616;;debit-credit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+9;Dépenses de réparation, d'entretien et d'amélioration;N;forcee;615;;debit-credit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+10;Charges récupérables non récupérées au départ du locataire;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+11;Indemnités d'éviction, frais de relogement;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+12;Impositions;N;forcee;63512;;debit-credit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+13;Provisions pour dépenses de copropriété;N;forcee;614;;debit-credit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+14;Régularisation des provisions de l'année précédente;N;complement;;;;;;R-016;probable;2072-S-A1 n 5352 millesime 2026 ligne 14 (régularisation confirmée : elle reste due, BOI-RFPI-BASE-20-70 par. 50 et 90);
+15;Déduction spécifique;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+16;Total des frais et charges déductibles;N;formule;;;;6+7+8+9+10+11+12+13-14+15;;R-012;certain;2072-S-A1 n 5352 millesime 2026 ligne 16 (art. 15 II CGI : les charges de l'année prêtée sont à 0, la ligne 14 reste);
+17;Intérêts des emprunts;N;forcee;661;;debit-credit;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+18;Revenu ou déficit de l'immeuble;N;formule;;;;5-16-17;;R-012;certain;2072-S-A1 n 5352 millesime 2026 ligne 18;
+19;Ligne 19 (selon la notice);N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+20;Rémunérations et avantages en nature des associés;N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+21;Revenu ou déficit après déductions;N;formule;;;;18+19-20;;R-012;certain;2072-S-A1 n 5352 millesime 2026 ligne 21;
+22;Ligne 22 (selon la notice);N;forcee;;;;;0;R-012;certain;2072-S-A1 n 5352 millesime 2026 (art. 15 II CGI);
+23;Revenu net ou déficit à répartir;N;formule;;;;21+22;;R-012;certain;2072-S-A1 n 5352 millesime 2026 ligne 23;

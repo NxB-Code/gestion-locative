@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Comptabilité — Alertes & contrôles{% endblock %}
+{% block page_title %}Comptabilité — Alertes & contrôles{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item">
+  <a href="{{ nav_url('comptabilite.dashboard') }}" class="text-decoration-none">Comptabilité</a>
+</li>
+<li class="breadcrumb-item active" aria-current="page">Alertes & contrôles</li>
+{% endblock %}
+{% block content %}
+
+
+
+{% include '_comptabilite_a_verifier_contenu.html' %}
+
+{% endblock %}

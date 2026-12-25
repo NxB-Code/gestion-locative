@@ -1,0 +1,362 @@
+{% extends 'base.html' %}
+{% block title %}Paramètres — Administration & suivi{% endblock %}
+{% block page_title %}Paramètres — Administration & suivi{% endblock %}
+{% block content %}
+{% from '_sections_globales.html' import section_globale with context %}
+
+<div class="alert alert-warning d-flex align-items-start gap-2 mb-4">
+  <i class="bi bi-shield-exclamation mt-1"></i>
+  <div>
+    <span class="usage-tier-badge usage-tier-out me-1">
+      <i class="bi bi-shield-exclamation"></i>Hors usage courant
+    </span>
+    <strong>Administration locale.</strong>
+    Ces outils sont prevus pour un usage sur le poste du bailleur. Ne pas exposer
+    ce serveur sur un reseau public ou distant sans protection externe.
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <div class="col-12 col-lg-6">{% call section_globale('Pilotage du suivi') %}
+
+    <div class="card h-100 shadow-sm border-primary">
+      <div class="card-header d-flex align-items-center gap-2 bg-primary bg-opacity-10">
+        <i class="bi bi-sliders2 fs-5 text-primary"></i>
+        <strong>Pilotage du suivi</strong>
+        <span class="badge bg-light text-dark border ms-auto">lecture seule</span>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Vue lecture seule pour comprendre quel périmètre est suivi par société et par bien.
+        </p>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-signpost-split me-2 text-secondary"></i>
+              <strong>Périmètre de suivi</strong>
+              <div class="text-muted small">Modes de suivi, héritage société → bien et liens vers les fiches à modifier</div>
+            </div>
+            <a href="{{ url_for('parametres.perimetre_suivi') }}" class="btn btn-sm btn-outline-primary ms-3">
+              Ouvrir
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+  
+  <div class="col-12 col-lg-6">{% call section_globale('Email &amp; notifications') %}
+
+    <div class="card h-100 shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-envelope fs-5 text-primary"></i>
+        <strong>Email &amp; notifications</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          {% if envoi_desactive_motif %}Le logiciel n'envoie aucun courriel : téléchargez les documents et envoyez-les vous-même.{% else %}Configuration du serveur SMTP, quittances automatiques, alertes de baux et modèles d'email personnalisables.{% endif %}
+        </p>
+        <ul class="list-group list-group-flush">
+          
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-layout-text-window me-2 text-secondary"></i>
+              <strong>Affichage de l'application</strong>
+              <div class="text-muted small">Niveau d'affichage Essentiel/Complet et densité de la carte</div>
+            </div>
+            <a href="{{ url_for('parametres_smtp') }}" class="btn btn-sm btn-outline-primary ms-3">
+              Ouvrir
+            </a>
+          </li>
+          {% if not envoi_desactive_motif %}
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-gear me-2 text-secondary"></i>
+              <strong>Configuration SMTP</strong>
+              <div class="text-muted small">Serveur d'envoi, quittances automatiques, alertes baux et réglages d'affichage</div>
+            </div>
+            <a href="{{ url_for('parametres_smtp') }}" class="btn btn-sm btn-outline-primary ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-envelope-gear me-2 text-secondary"></i>
+              <strong>Modèles d'email</strong>
+              <div class="text-muted small">Personnalisation des modèles envoyés aux locataires</div>
+            </div>
+            <a href="{{ url_for('modeles_email_liste') }}" class="btn btn-sm btn-outline-primary ms-3">
+              Ouvrir
+            </a>
+          </li>
+          {% endif %}
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-robot me-2 text-secondary"></i>
+              <strong>Automatisation par type d'acte</strong>
+              <div class="text-muted small">Automatique / Préparer et me demander, acte par acte</div>
+            </div>
+            <a href="{{ url_for('parametres.parametres_automatisation') }}" class="btn btn-sm btn-outline-primary ms-3">
+              Ouvrir
+            </a>
+          </li>
+          {% if lecture_ia %}
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-cloud-upload me-2 text-secondary"></i>
+              <strong>Import automatique par type de document</strong>
+              <div class="text-muted small">Automatique / Préparer et me demander pour l'import IA de documents, et journal des imports automatiques</div>
+            </div>
+            <a href="{{ url_for('parametres.parametres_import_auto') }}" class="btn btn-sm btn-outline-primary ms-3">
+              Ouvrir
+            </a>
+          </li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+  
+  <div class="col-12 col-lg-6">{% call section_globale('Intégrations externes') %}
+
+    <div class="card h-100 shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-plug fs-5 text-success"></i>
+        <strong>Intégrations externes</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Parcours principal pour les textes juridiques locaux ; la connexion PISTE reste
+          disponible en option legacy pour les usages historiques.
+        </p>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-balance-scale me-2 text-secondary"></i>
+              <strong>API PISTE (legacy)</strong>
+              <div class="text-muted small">Accès historique aux données juridiques, à conserver seulement si nécessaire</div>
+            </div>
+            <a href="{{ url_for('parametres_api_legifrance') }}" class="btn btn-sm btn-outline-success ms-3">
+              Ouvrir
+            </a>
+          </li>
+          {% if lecture_ia %}
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-file-earmark-text me-2 text-secondary"></i>
+              <strong>Analyse OCR</strong>
+              <div class="text-muted small">Extraction de données depuis des documents numérisés</div>
+            </div>
+            <a href="{{ url_for('ocr_analyser') }}" class="btn btn-sm btn-outline-success ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-robot me-2 text-secondary"></i>
+              <strong>IA locale (extraction de documents)</strong>
+              <div class="text-muted small">Extraction locale des documents avec le modèle configuré (qwen3-vl:4b-instruct par défaut), replis automatiques</div>
+            </div>
+            <a href="{{ url_for('parametres_gemma') }}" class="btn btn-sm btn-outline-success ms-3">
+              Ouvrir
+            </a>
+          </li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+  
+  <div class="col-12 col-lg-6">{% call section_globale('Données &amp; maintenance') %}
+
+    <div class="card h-100 shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-database fs-5 text-warning"></i>
+        <strong>Données &amp; maintenance</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Import et export de données, sauvegardes de la base et gestion des entités archivées.
+        </p>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-cloud-arrow-up me-2 text-secondary"></i>
+              <strong>Importation</strong>
+              <div class="text-muted small">Chargement de données depuis un fichier Excel</div>
+            </div>
+            <a href="{{ url_for('import_excel') }}" class="btn btn-sm btn-outline-warning ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-arrow-left-right me-2 text-secondary"></i>
+              <strong>Correspondances QIF</strong>
+              <div class="text-muted small">Associe chaque compte détecté dans un export QIF à une société</div>
+            </div>
+            <a href="{{ url_for('parametres.qif_mapping') }}" class="btn btn-sm btn-outline-warning ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-file-earmark-spreadsheet me-2 text-secondary"></i>
+              <strong>Export Excel</strong>
+              <div class="text-muted small">Export de données du logiciel vers tableur</div>
+            </div>
+            <a href="{{ url_for('export_page') }}" class="btn btn-sm btn-outline-warning ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-cloud-download me-2 text-secondary"></i>
+              <strong>Sauvegardes</strong>
+              <div class="text-muted small">Sauvegarde manuelle, destination configurable, historique et restauration</div>
+            </div>
+            <a href="{{ url_for('backup') }}" class="btn btn-sm btn-outline-warning ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-archive me-2 text-secondary"></i>
+              <strong>Archives</strong>
+              <div class="text-muted small">Entités archivées et restauration</div>
+            </div>
+            <a href="{{ url_for('archives_liste') }}" class="btn btn-sm btn-outline-warning ms-3">
+              Ouvrir
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+  
+  <div class="col-12 col-lg-6">{% call section_globale('Traçabilité') %}
+
+    <div class="card h-100 shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-journal-text fs-5 text-info"></i>
+        <strong>Traçabilité</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Suivi des actions effectuées dans le logiciel.
+        </p>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-journal-text me-2 text-secondary"></i>
+              <strong>Journal d'audit</strong>
+              <div class="text-muted small">Historique de toutes les opérations enregistrées</div>
+            </div>
+            <a href="{{ url_for('journal_audit_page') }}" class="btn btn-sm btn-outline-info ms-3">
+              Ouvrir
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+  
+  <div class="col-12 col-lg-6">{% call section_globale('Référentiels juridiques') %}
+
+    <div class="card h-100 shadow-sm">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-journal-bookmark fs-5 text-danger"></i>
+        <strong>Référentiels juridiques</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Parcours principal local pour consulter les textes de loi et références réglementaires.
+        </p>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-journal-bookmark me-2 text-secondary"></i>
+              <strong>Textes juridiques</strong>
+              <div class="text-muted small">Registre local prioritaire, avec consultation publique Legifrance en appui</div>
+            </div>
+            <a href="{{ url_for('textes_juridiques_liste') }}" class="btn btn-sm btn-outline-danger ms-3">
+              Ouvrir
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+  
+  <div class="col-12 col-lg-6">{% call section_globale('Diagnostics de bascule') %}
+
+    <div class="card h-100 shadow-sm border-success">
+      <div class="card-header d-flex align-items-center gap-2 bg-success bg-opacity-10">
+        <i class="bi bi-clipboard-check fs-5 text-success"></i>
+        <strong>Diagnostics de bascule</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Diagnostic lecture seule pour vérifier, par société et par bien, ce qui est saisi
+          et ce qui manque avant de basculer du suivi manuel vers le logiciel.
+        </p>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-speedometer2 me-2 text-secondary"></i>
+              <strong>Suivi &amp; diagnostic</strong>
+              <div class="text-muted small">Compteurs prouve / a verifier / manquant par module, sans ecriture en base</div>
+            </div>
+            <a href="{{ url_for('couverture_reelle') }}" class="btn btn-sm btn-outline-success ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-clipboard-check me-2 text-secondary"></i>
+              <strong>Contrôle avant bascule</strong>
+              <div class="text-muted small">Synthèse rouge / orange / vert avec actions concrètes — aucune écriture en base</div>
+            </div>
+            <a href="{{ url_for('controle_bascule') }}" class="btn btn-sm btn-outline-success ms-3">
+              Ouvrir
+            </a>
+          </li>
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <div>
+              <i class="bi bi-pencil-square me-2 text-secondary"></i>
+              <strong>Saisie guidée</strong>
+              <div class="text-muted small">Parcours clic-vers-formulaire : chaque alerte pointe directement vers l'écran de saisie</div>
+            </div>
+            <a href="{{ url_for('saisie_guidee') }}" class="btn btn-sm btn-success ms-3">
+              Lancer
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+{% endcall %}
+</div>
+
+</div>
+
+{% endblock %}

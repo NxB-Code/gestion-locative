@@ -1,0 +1,176 @@
+
+
+{% macro fmt_eur(centimes) -%}
+  {%- if centimes is none -%}0,00 €
+  {%- else -%}{{ '{:,.2f}'.format((centimes|int) / 100).replace(',', ' ').replace('.', ',').replace('-', '−') }} €
+  {%- endif -%}
+{%- endmacro %}
+
+
+<details class="gl-info-page">
+  <summary title="Comment lire cet écran" aria-label="Comment lire cet écran"><i class="bi bi-info-circle" aria-hidden="true"></i></summary>
+  <div class="gl-info-panneau">
+    <span class="usage-tier-badge usage-tier-advanced me-1">
+      <i class="bi bi-eye"></i>Avance / consultation ponctuelle
+    </span>
+    <strong>Vue globale comptable.</strong>
+    Utilisez <a href="{{ url_for('comptabilite.hub_comptabilite', onglet='a-verifier') }}">Points à vérifier</a>
+    pour vérifier les mouvements, les vues par entité ou par bien pour relire le détail,
+    et les catégories comptables comme référentiel en lecture.
+  </div>
+</details>
+
+
+<div class="ui-filter-card gl-annee" data-outils-fixe data-ux-section="primary-daily-action">
+  <form method="get" action="{{ action_form or url_for('comptabilite.hub_comptabilite') }}" class="ui-filter-form gl-annee-form">
+    <input type="hidden" name="onglet" value="vue-ensemble">
+    <select name="annee" class="form-select form-select-sm" aria-label="Année">
+      {% for a in annees %}
+        <option value="{{ a }}" {% if a == annee %}selected{% endif %}>{{ a }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="visually-hidden-focusable">Afficher l'année</button>
+  </form>
+</div>
+
+
+{% set s_solde = data.totaux.solde_centimes %}
+<div class="gl-kpis">
+  <div class="card gl-kpi">
+    <div class="gl-kpi-libelle">Revenus {{ data.annee }}</div>
+    <div class="gl-kpi-valeur text-success ui-amount gl-montant-global" data-testid="compta-montant-revenus">{{ fmt_eur(data.totaux.total_revenus_centimes) }}</div>
+  </div>
+  <div class="card gl-kpi">
+    <div class="gl-kpi-libelle">Dépenses</div>
+    <div class="gl-kpi-valeur text-danger ui-amount gl-montant-global" data-testid="compta-montant-depenses">{{ fmt_eur(data.totaux.total_depenses_centimes) }}</div>
+  </div>
+  <div class="card gl-kpi">
+    <div class="gl-kpi-libelle">Solde</div>
+    <div class="gl-kpi-valeur ui-amount gl-montant-global {% if s_solde >= 0 %}text-success{% else %}text-danger{% endif %}" data-testid="compta-montant-solde">{{ fmt_eur(s_solde) }}</div>
+  </div>
+  <div class="card gl-kpi gl-compteurs" data-testid="compta-compteurs">
+    {% set _lien_verif = url_for('comptabilite.hub_comptabilite', onglet='a-verifier', annee=data.annee) %}
+    {% set _nb_flux = data.indicateurs_globaux.nb_flux_non_rapproches %}
+    {% set _nb_alertes = data.indicateurs_globaux.nb_alertes_total %}
+    {% set _nb_regul = data.indicateurs_globaux.nb_regul_a_rapprocher %}
+    <a href="{{ _lien_verif }}" class="gl-compteur">
+      <span>Paiements à vérifier</span>
+      {% if _nb_flux > 0 %}<span class="gl-pastille gl-pastille-attention">{{ _nb_flux }}</span>{% else %}<span class="gl-compteur-ok">0 ✓</span>{% endif %}
+    </a>
+    <a href="{{ _lien_verif }}" class="gl-compteur">
+      <span>Alertes</span>
+      {% if _nb_alertes > 0 %}<span class="gl-pastille gl-pastille-erreur">{{ _nb_alertes }}</span>{% else %}<span class="gl-compteur-ok">0 ✓</span>{% endif %}
+    </a>
+    <a href="{{ _lien_verif }}" class="gl-compteur">
+      <span>Régularisations à vérifier</span>
+      {% if _nb_regul > 0 %}<span class="gl-pastille gl-pastille-attention">{{ _nb_regul }}</span>{% else %}<span class="gl-compteur-ok">0 ✓</span>{% endif %}
+    </a>
+  </div>
+</div>
+
+
+<div class="card mb-3 ui-table-card">
+  <div class="card-header gl-carte-entete">
+    <strong>Entités</strong>
+    <span class="ui-filter-summary ui-status-gray gl-carte-soustitre" data-testid="compta-dashboard-filtres-actifs">{{ data.entites|length }} entité{{ 's' if data.entites|length > 1 }} · {{ data.entites|sum(attribute='nb_biens') }} bien{{ 's' if data.entites|sum(attribute='nb_biens') > 1 }}</span>
+  </div>
+  <div class="card-body p-2">
+    {% if data.entites %}
+      
+      {% set echelle = namespace(max=0) %}
+      {% for e in data.entites %}{% set echelle.max = [echelle.max, e.total_revenus_centimes or 0, e.total_depenses_centimes or 0]|max %}{% endfor %}
+      <div class="table-responsive ui-table-scroll" data-testid="compta-dashboard-table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 sortable gl-montants-arrondis">
+          <thead class="table-light">
+            <tr>
+              <th data-col="0">Société</th>
+              <th data-col="1">Forme</th>
+              <th data-col="2" class="text-center">Biens</th>
+              <th data-col="3" class="text-end">Revenus</th>
+              <th data-col="4" class="text-end">Dépenses</th>
+              <th data-col="5" class="text-end">Solde</th>
+              <th>Répartition</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in data.entites %}
+              {% set part_rev = (([e.total_revenus_centimes or 0, 0]|max) * 100 / echelle.max)|round(1) if echelle.max > 0 else 0 %}
+              {% set part_dep = (([e.total_depenses_centimes or 0, 0]|max) * 100 / echelle.max)|round(1) if echelle.max > 0 else 0 %}
+              <tr>
+                <td><strong>{{ e.nom }}</strong></td>
+                <td class="gl-forme">{{ e.forme or '—' }}</td>
+                <td class="text-center">{{ e.nb_biens }}</td>
+                <td class="text-end ui-amount" data-val="{{ e.total_revenus_centimes }}">{{ fmt_eur(e.total_revenus_centimes) }}</td>
+                <td class="text-end ui-amount" data-val="{{ e.total_depenses_centimes }}">{{ fmt_eur(e.total_depenses_centimes) }}</td>
+                <td class="text-end fw-bold ui-amount {% if e.solde_centimes < 0 %}text-danger{% else %}text-success{% endif %}"
+                    data-val="{{ e.solde_centimes }}">
+                  {{ fmt_eur(e.solde_centimes) }}
+                </td>
+                <td class="gl-repartition" title="Revenus {{ fmt_eur(e.total_revenus_centimes) }} · Dépenses {{ fmt_eur(e.total_depenses_centimes) }}">
+                  <div class="gl-barre gl-barre-revenus" aria-hidden="true"><i style="width:{{ part_rev }}%"></i></div>
+                  <div class="gl-barre gl-barre-depenses" aria-hidden="true"><i style="width:{{ part_dep }}%"></i></div>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a href="{{ url_for('comptabilite.hub_comptabilite', onglet='par-entite', id_societe=e.id_societe, annee=data.annee) }}"
+                       class="gl-lien-detail"
+                       title="Voir détail comptable de {{ e.nom }}"
+                       aria-label="Détail de {{ e.nom }}">Détail <span aria-hidden="true">→</span></a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          
+          {% set s_total = data.totaux.solde_centimes %}
+          <tfoot>
+            <tr class="gl-ligne-total" data-testid="compta-dashboard-total">
+              <td>Total</td>
+              <td></td>
+              <td class="text-center">{{ data.entites|sum(attribute='nb_biens') }}</td>
+              <td class="text-end ui-amount">{{ fmt_eur(data.totaux.total_revenus_centimes) }}</td>
+              <td class="text-end ui-amount">{{ fmt_eur(data.totaux.total_depenses_centimes) }}</td>
+              <td class="text-end ui-amount {% if s_total < 0 %}text-danger{% else %}text-success{% endif %}">{{ fmt_eur(s_total) }}</td>
+              <td></td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    {% else %}
+      <div class="alert alert-light border mb-0 small">
+        Aucune société active pour {{ data.annee }}. Vérifier les sociétés archivées ou le périmètre de l'exercice.
+      </div>
+    {% endif %}
+    
+    <nav class="gl-acces-rapides" data-testid="compta-acces-rapides" aria-label="Autres écrans de la comptabilité">
+      <a href="{{ url_for('comptabilite.socle_comptes_exercices') }}">Comptes et exercices</a>
+      <a href="{{ url_for('comptabilite.rapprochements_liste') }}">Rapprochements</a>
+      <a href="{{ url_for('comptabilite.categories_comptables_lecture') }}">Catégories comptables</a>
+    </nav>
+  </div>
+</div>
+
+<script>
+/* INT-1 : l'année et le ⓘ montent sur la ligne du titre ; le bloc de l'année est marqué data-outils-fixe
+   pour que le script « outils de page » de base.html n'en fasse pas un bouton « Filtres ». Sans JavaScript,
+   les deux restent lisibles à leur place. */
+(function () {
+  var outils = document.querySelector('[data-outils-page]');
+  var annee = document.querySelector('.gl-annee[data-outils-fixe]');
+  var info = document.querySelector('details.gl-info-page');
+  var titre = document.querySelector('.gl-entete-page > h1');
+  var choix = annee && annee.querySelector('select');
+  if (choix) choix.addEventListener('change', function () { choix.form.submit(); });
+  if (outils && annee) { outils.appendChild(annee); outils.hidden = false; }
+  if (titre && info) titre.insertAdjacentElement('afterend', info);
+  if (info) {
+    document.addEventListener('click', function (e) { if (!info.contains(e.target)) info.open = false; });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (info.contains(document.activeElement)) info.querySelector('summary').focus(); info.open = false; } });
+    var avant = false;
+    window.addEventListener('beforeprint', function () { avant = !info.open; info.open = true; });
+    window.addEventListener('afterprint', function () { if (avant) info.open = false; avant = false; });
+  }
+})();
+</script>

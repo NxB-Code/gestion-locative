@@ -1,0 +1,21 @@
+
+{% macro bloc_questions(titre_geste, questions) %}
+  <p class="mb-3" data-testid="depense-titre-geste">Vous allez {{ titre_geste }} : une question se pose d'abord sur la déclaration déjà faite.</p>
+  {% if caller is defined %}{{ caller() }}{% endif %}
+  {% for q in questions %}
+  <div class="card mb-3" data-testid="depense-question" data-declaration="{{ q.cle }}">
+    <div class="card-body">
+      <h2 class="h6">{{ q.intitule }}</h2>
+      <input type="hidden" name="jeton__{{ q.cle }}" value="{{ q.jeton }}">
+      <p class="small text-muted mb-2">{{ q.depot }}. <span data-testid="depense-geste">{{ q.phrase }}</span></p>
+      <p class="mb-2" data-testid="depense-question-texte"><strong>{{ q.question }}</strong></p>
+      {% for code, libelle in q.choix %}
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="reponse__{{ q.cle }}" id="rep-{{ loop.index }}-{{ q.cle }}" value="{{ code }}" required {% if q.reponse == code %}checked{% endif %}>
+        <label class="form-check-label" for="rep-{{ loop.index }}-{{ q.cle }}">{{ libelle }}</label>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+{% endmacro %}

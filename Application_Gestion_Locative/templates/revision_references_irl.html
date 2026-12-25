@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Références de révision IRL{% endblock %}
+{% block content %}
+<h2>Références IRL — {{ loc.identite_complete }}</h2>
+<p>Recopiez les clauses du bail et la date de demande réellement adressée au locataire. Une donnée inconnue reste vide. L’application ne transmet pas la demande.</p>
+<p>Le bouclier historique est déjà intégré aux valeurs INSEE. Le calcul utilise le même trimestre de deux années consécutives, sans rattraper les années abandonnées.</p>
+<form method="post" class="card card-body gap-2">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Clause de révision
+<select name="clause" class="form-select"><option value="">Inconnue</option><option value="1" {% if contrat.clause == 1 %}selected{% endif %}>Présente</option><option value="0" {% if contrat.clause == 0 %}selected{% endif %}>Absente</option></select></label>
+<label>Territoire du logement<select name="territoire" class="form-select"><option value="">À vérifier</option>{% for k,v in territoires.items() %}<option value="{{ k }}" {% if contrat.territoire == k %}selected{% endif %}>{{ v[1] }} — INSEE {{ v[0] }}</option>{% endfor %}</select></label>
+<label>Trimestre contractuel<select name="trimestre" class="form-select"><option value="">À vérifier</option>{% for q in ['T1','T2','T3','T4'] %}<option {% if contrat.trimestre == q %}selected{% endif %}>{{ q }}</option>{% endfor %}</select></label>
+<label>Première échéance annuelle prévue au bail<input type="date" name="premiere_echeance" value="{{ contrat.premiere_echeance or '' }}" class="form-control"></label>
+<label>Année du nouvel indice pour cette première échéance<input type="number" name="premiere_annee_indice" value="{{ contrat.premiere_annee_indice or '' }}" class="form-control"></label>
+<small>Exemple : bail référencé T2-2023, première révision le 01/09/2024 → nouvel indice T2-2024, saisir 2024. Les années suivantes sont calculées automatiquement.</small>
+<label>{{ libelle_date_regime }}<input type="date" name="date_contrat_regime" value="{{ contrat.date_contrat_regime or '' }}" class="form-control"></label>
+<small>La signature peut précéder l’entrée dans les lieux. Si un renouvellement plus récent est déjà enregistré sur la fiche, actualisez cette date et la pièce de référence avant de réviser.</small>
+<fieldset class="border rounded p-2 my-2"><legend class="fs-6">Dates du bail enregistrées sur la fiche du locataire</legend>
+<label>{{ libelle_renouvellement }}<input type="date" name="date_dernier_renouvellement" value="{{ loc.date_dernier_renouvellement or '' }}" class="form-control"></label>
+<label>{{ libelle_expiration }}<input type="date" name="date_expiration_bail" value="{{ loc.date_expiration_bail or '' }}" class="form-control"></label>
+<small>Corrigez ici une reconduction mal enregistrée : elle doit tomber entre l’entrée dans les lieux et aujourd’hui, et l’expiration doit la suivre. La correction est inscrite au journal (avant / après).</small>
+</fieldset>
+<label>Date de demande effectivement adressée au locataire<input type="date" name="date_demande" value="{{ contrat.date_demande or '' }}" class="form-control"></label>
+<label>Référence du justificatif de notification<input name="source_notification" value="{{ contrat.source_notification or '' }}" class="form-control" placeholder="Courrier daté, preuve d’envoi ou document du dossier"></label>
+<small>La date de demande et son justificatif sont nécessaires au calcul automatique. Si la demande concerne une échéance ancienne, contrôlez la notification et les montants déjà appliqués : une saisie tardive ne prouve pas une forclusion. Les loyers déjà appelés ne sont pas réécrits.</small>
+<label>Référence de la pièce contractuelle et de sa clause<input name="source_contrat" value="{{ contrat.source_contrat or '' }}" class="form-control"></label>
+<button class="btn btn-primary">Enregistrer les références</button>
+</form>
+<details class="mt-4"><summary>Compléter un indice territorial vérifié sur l’INSEE</summary>
+<p>Les indices saisis dans l’ancienne table restent consultables. Pour le calcul habitation, renseignez ici la série territoriale et sa source ; vérifiez la valeur et la date de publication.</p>
+<form method="post" class="card card-body gap-2">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="operation" value="indice">
+<label>Territoire<select name="territoire" class="form-select" required><option value="">Choisir</option>{% for k,v in territoires.items() %}<option value="{{ k }}">{{ v[1] }} — {{ v[0] }}</option>{% endfor %}</select></label>
+<label>Trimestre<select name="trimestre" class="form-select" required>{% for q in ['T1','T2','T3','T4'] %}<option>{{ q }}</option>{% endfor %}</select></label>
+<label>Année<input type="number" name="annee" min="2000" required class="form-control"></label>
+<label>Valeur<input type="number" name="valeur" min="0.01" step="0.01" required class="form-control"></label>
+<label>Publication INSEE<input type="date" name="publie_le" required class="form-control"></label>
+<label>Lien de la publication INSEE<input type="url" name="source" required class="form-control"></label>
+<label><input type="checkbox" name="verifie" value="1" required> J’ai vérifié le territoire, le trimestre, la valeur et la publication auprès de l’INSEE.</label>
+<button class="btn btn-outline-primary">Enregistrer l’indice vérifié</button>
+</form></details>
+{% endblock %}

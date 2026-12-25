@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% block title %}Références de la révision{% endblock %}
+{% block page_title %}Références de la révision : garage, parking ou cave loué seul{% endblock %}
+{% block content %}
+{% set nom_trimestre = {'T1': '1er trimestre', 'T2': '2e trimestre', 'T3': '3e trimestre', 'T4': '4e trimestre'} %}
+{% macro jour(iso) %}{{ iso[8:10] }}/{{ iso[5:7] }}/{{ iso[:4] }}{% endmacro %}
+{% macro cible(champ) %}{% if champ_refuse == champ %}autofocus aria-invalid="true"{% endif %}{% endmacro %}
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  <a href="{{ url_for('locatif.revision_liste') }}" class="btn btn-outline-secondary btn-sm">Retour aux révisions</a>
+  <span class="fw-semibold">{{ loc.identite_complete }}</span>
+  {% if clauses and not nouvelles %}<a href="{{ url_for('locatif.revision_references_garage', id_locataire=loc.id_locataire, nouvelles=1) }}"
+     class="btn btn-outline-primary btn-sm ms-auto" data-testid="nouvelles-references">Nouvelles références à partir du…</a>{% endif %}
+</div>
+
+{% if clauses %}
+<div class="card mb-3"><div class="card-body p-0">
+  <table class="table table-sm mb-0" data-testid="jeux-de-references">
+    <thead><tr><th>À partir du</th><th>Indice</th><th>Base</th><th>Révision chaque</th><th class="text-end">Loyer de départ</th><th class="text-end">Charges de départ</th></tr></thead>
+    <tbody>{% for c in clauses %}
+      <tr><td>{{ jour(c.a_partir_du) }}</td><td>{{ c.indice }}</td>
+        <td>{{ nom_trimestre[c.trimestre] }} {{ c.base_annee }} : {{ indice_affiche(c.indice, c.base_valeur) }}</td>
+        <td>{{ '%02d'|format(c.jour_indexation) }}/{{ '%02d'|format(c.mois_indexation) }}</td>
+        <td class="text-end">{{ c.loyer_base|montant_fr }}</td>
+        <td class="text-end">{{ c.forfait_base|montant_fr }}{% if not c.forfait_revise and c.forfait_base %} (non révisé){% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div></div>
+{% endif %}
+
+{% if refus %}<div class="alert alert-danger" role="alert" data-testid="refus-references">{{ refus }}</div>{% endif %}
+{% if proposition %}<div class="alert alert-info" data-aide-fixe data-testid="proposition-trimestre">{{ proposition }}</div>{% endif %}
+
+<form method="post" class="card card-body gap-3 ux-formulaire" data-testid="formulaire-references-garage">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% if nouvelles %}<input type="hidden" name="nouvelles" value="1">{% elif jeu %}<input type="hidden" name="jeu" value="{{ jeu }}">{% endif %}
+
+<label class="form-check">
+  <input type="checkbox" name="loue_seul" value="1" class="form-check-input" {% if champs.loue_seul == '1' %}checked{% endif %} {{ cible('loue_seul') }}>
+  <span class="form-check-label">Ce lot est loué seul, sans logement du même bailleur</span>
+</label>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Le garage ou la place est-il dans un bâtiment ?</legend>
+  <label class="form-check form-check-inline"><input type="radio" name="dans_batiment" value="1" class="form-check-input" {% if champs.dans_batiment == '1' %}checked{% endif %} {{ cible('dans_batiment') }}><span class="form-check-label">oui</span></label>
+  <label class="form-check form-check-inline"><input type="radio" name="dans_batiment" value="0" class="form-check-input" {% if champs.dans_batiment == '0' %}checked{% endif %}><span class="form-check-label">non</span></label>
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Quel indice le contrat nomme-t-il ?</legend>
+  {% for cle, libelle in reponses %}
+  <label class="form-check"><input type="radio" name="indice" value="{{ cle }}" class="form-check-input" {% if champs.indice == cle %}checked{% endif %} {% if loop.first %}{{ cible('indice') }}{% endif %}>
+    <span class="form-check-label">{{ libelle }}</span></label>
+  {% endfor %}
+  {% if 'IRL' in indices %}
+  <label class="d-block mt-2">Territoire (IRL seulement)
+    <select name="territoire" class="form-select" {{ cible('territoire') }}>
+      <option value="">À choisir</option>
+      {% for cle, t in territoires.items() %}<option value="{{ cle }}" {% if champs.territoire == cle %}selected{% endif %}>{{ t[1] }}</option>{% endfor %}
+    </select></label>
+  {% endif %}
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Trimestre de l’indice</legend>
+  <label class="form-check form-check-inline"><input type="radio" name="trimestre_ecrit" value="1" class="form-check-input" {% if champs.trimestre_ecrit == '1' %}checked{% endif %} {{ cible('trimestre_ecrit') }}><span class="form-check-label">écrit au contrat</span></label>
+  <label class="form-check form-check-inline"><input type="radio" name="trimestre_ecrit" value="0" class="form-check-input" {% if champs.trimestre_ecrit == '0' %}checked{% endif %}><span class="form-check-label">absent du contrat</span></label>
+  <div class="row g-3 mt-1">
+    <label class="col-md-4">Trimestre
+      <select name="trimestre" class="form-select" {{ cible('trimestre') }}>
+        <option value="">À choisir</option>
+        {% for q, nom in nom_trimestre.items() %}<option value="{{ q }}" {% if champs.trimestre == q %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+      </select></label>
+    <label class="col-md-4">Année de l’indice de base
+      <input name="base_annee" inputmode="numeric" value="{{ champs.base_annee }}" class="form-control" {{ cible('base_annee') }}></label>
+    <label class="col-md-4">Valeur de base
+      <input name="base_valeur" inputmode="decimal" value="{{ champs.base_valeur }}" class="form-control" {{ cible('base_valeur') }}>
+      <span class="form-text">{% if valeur_proposee %}Valeur proposée depuis la série vérifiée.{% else %}Laissée vide, elle est proposée depuis la série vérifiée.{% endif %}</span></label>
+  </div>
+</fieldset>
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Révision</legend>
+  <p class="small" data-testid="regle-de-revision">La révision joue à la hausse et à la baisse, chaque année. Une clause qui joue tous les trois ans n’est pas calculée par le logiciel. Si le contrat demande une lettre pour réviser, la révision part de cette lettre.</p>
+  <div class="row g-3">
+    <label class="col-md-4">À partir du{% if nouvelles or (clauses|length > 1) %} (date d’effet de l’avenant ou du nouveau contrat signé){% endif %}
+      <input type="date" name="a_partir_du" value="{{ champs.a_partir_du }}" class="form-control" {{ cible('a_partir_du') }}>
+      <span class="form-text" data-testid="aide-a-partir-du">Date du contrat, ou du dernier écrit qui a fixé un nouveau loyer. Loyer déjà révisé : l’anniversaire de la dernière révision.</span></label>
+    <label class="col-md-4">Jour de la révision
+      <input name="jour_indexation" inputmode="numeric" value="{{ champs.jour_indexation }}" class="form-control" {{ cible('jour_indexation') }}></label>
+    <label class="col-md-4">Mois de la révision
+      <input name="mois_indexation" inputmode="numeric" value="{{ champs.mois_indexation }}" class="form-control" {{ cible('mois_indexation') }}></label>
+  </div>
+</fieldset>
+
+{% if nouvelles or (clauses|length > 1) %}
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Comment le loyer de départ a-t-il été fixé ?</legend>
+  <p class="small" data-testid="accord-du-locataire">L’indice ou le trimestre ne change qu’avec l’accord du locataire. Indiquez la date de l’avenant ou du nouveau contrat signé ; sans lui, le contrat reste inchangé.</p>
+  {% for cle, libelle in departs.items() %}
+  <label class="form-check"><input type="radio" name="depart" value="{{ cle }}" class="form-check-input" {% if champs.depart == cle %}checked{% endif %} {% if loop.first %}{{ cible('depart') }}{% endif %}>
+    <span class="form-check-label">{{ libelle }}</span></label>
+  {% endfor %}
+  <div class="form-text">Révisé une dernière fois avec l’ancien indice : le loyer de départ est calculé, les montants ci-dessous ne servent pas.</div>
+  <div class="form-text" data-testid="mois-d-avant">Loyer convenu : créez d’abord les mois d’avant cette date. Un mois créé après prendrait le nouveau loyer.</div>
+</fieldset>
+{% endif %}
+
+<fieldset class="border rounded p-3">
+  <legend class="fs-6">Montants par mois</legend>
+  <div class="row g-3">
+    <label class="col-md-4">Loyer par mois
+      <input name="loyer_base" inputmode="decimal" value="{{ champs.loyer_base }}" class="form-control" {{ cible('loyer_base') }}>
+      <span class="form-text">Le loyer à la date ci-dessus.</span></label>
+    {% if charges_fiche %}
+    <label class="col-md-4">{{ 'Provision pour charges' if provision else 'Forfait de charges' }} par mois
+      <input name="forfait_base" inputmode="decimal" value="{{ champs.forfait_base }}" class="form-control" {{ cible('forfait_base') }}></label>
+    {% endif %}
+  </div>
+  {% if charges_fiche %}
+  <div class="mt-2">Le contrat révise-t-il aussi {{ 'la provision' if provision else 'le forfait' }} ?
+    <label class="form-check form-check-inline ms-2"><input type="radio" name="forfait_revise" value="1" class="form-check-input" {% if champs.forfait_revise == '1' %}checked{% endif %} {{ cible('forfait_revise') }}><span class="form-check-label">oui</span></label>
+    <label class="form-check form-check-inline"><input type="radio" name="forfait_revise" value="0" class="form-check-input" {% if champs.forfait_revise == '0' %}checked{% endif %}><span class="form-check-label">non</span></label>
+  </div>
+  {% else %}
+  <p class="mt-2 mb-0" data-testid="sans-forfait">Loyer toutes charges comprises : la fiche ne porte aucune charge, il n’y a pas de forfait à réviser.</p>
+  {% endif %}
+  <label class="d-block mt-2">Article ou référence du contrat (facultatif)
+    <input name="reference_contrat" value="{{ champs.reference_contrat }}" class="form-control" {{ cible('reference_contrat') }}></label>
+</fieldset>
+
+{% if apercu %}
+<section class="border rounded p-3" data-testid="apercu-garage">
+  <h2 class="fs-6">Avant d’enregistrer</h2>
+  <p class="mb-2">Première révision de ces références : <strong>{{ premiere.strftime('%d/%m/%Y') }}</strong>.</p>
+  {% if apercu.echeances and not apercu.refus %}
+  <table class="table table-sm mb-2">
+    <thead><tr><th>Échéance</th><th>Indices</th><th class="text-end">Loyer</th><th class="text-end">Charges</th><th class="text-end">Total par mois</th></tr></thead>
+    <tbody>{% for e in apercu.echeances %}
+      {% if e.statut == 'calculee' %}
+      <tr><td>{{ jour(e.date_effet) }}</td>
+        <td>{{ e.indice }} {{ nom_trimestre[e.trimestre] }} : {{ indice_affiche(e.indice, e.valeur_avant) }} ({{ e.annee_avant }}) puis {{ indice_affiche(e.indice, e.valeur_apres) }} ({{ e.annee_apres }})</td>
+        <td class="text-end">{{ e.loyer_avant|montant_fr }} → {{ e.loyer_apres|montant_fr }}</td>
+        <td class="text-end">{{ e.forfait_avant|montant_fr }} → {{ e.forfait_apres|montant_fr }}</td>
+        <td class="text-end">{{ (e.loyer_apres + e.forfait_apres)|montant_fr }}</td></tr>
+      {% endif %}
+    {% endfor %}</tbody>
+  </table>
+  {% elif not apercu.refus %}<p class="mb-2">Aucune échéance n’est encore arrivée.</p>{% endif %}
+  <p class="small" data-testid="sommes-passees">Le loyer est recalculé année par année depuis le dernier loyer fixé par écrit. Les sommes des mois passés ne sont pas ajoutées : le délai pour les réclamer dépend du cas.</p>
+  {% if apercu.motif %}<div class="text-danger small">{{ apercu.motif }}</div>{% endif %}
+  {% if apercu.refus %}<div class="text-danger small">{{ apercu.refus }}</div>{% endif %}
+  {% if apercu.mois_appeles %}<div class="text-warning small" data-testid="mois-appeles">{{ apercu.mois_appeles }}</div>{% endif %}
+</section>
+{% endif %}
+
+<div class="d-flex gap-2">
+  <button type="submit" name="operation" value="apercu" class="btn btn-outline-primary">Voir le calcul</button>
+  {% if apercu %}<button type="submit" name="operation" value="enregistrer" class="btn btn-primary">Enregistrer les références</button>{% endif %}
+</div>
+</form>
+{% endblock %}

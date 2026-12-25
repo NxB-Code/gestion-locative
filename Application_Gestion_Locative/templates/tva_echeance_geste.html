@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}{{ libelle }}{% endblock %}
+{% block page_title %}{{ libelle }}{% endblock %}
+{% block content %}
+
+<div style="max-width:760px">
+  {% if message %}<div class="alert alert-warning" role="alert">{{ message }}</div>{% endif %}
+  <p><strong>{{ nom }}</strong> : {{ mois }}</p>
+  <table class="table table-sm">
+    <thead><tr><th></th><th>Aujourd'hui</th><th>Après</th></tr></thead>
+    <tbody>
+      {% for intitule, avant, apres in lignes %}<tr><th scope="row">{{ intitule }}</th><td>{{ avant }}</td><td>{{ apres }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p>{{ documents_remis }}</p>
+  <form method="post" action="{{ action_url }}" class="d-flex gap-2 align-items-center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="jeton" value="{{ jeton }}">
+    <button type="submit" class="btn btn-primary">{{ libelle }}</button>
+    <a href="{{ retour_url }}" class="btn btn-outline-secondary">Annuler</a>
+  </form>
+</div>
+{% endblock %}

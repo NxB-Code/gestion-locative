@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% block title %}Dossier legal minimum{% endblock %}
+{% block page_title %}Dossier legal minimum{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('locataires_liste') }}">Locataires</a></li>
+<li class="breadcrumb-item"><a href="{{ url_for('locataires_modifier', id_locataire=dossier.locataire.id_locataire) }}">Fiche locataire</a></li>
+<li class="breadcrumb-item active">Dossier legal</li>
+{% endblock %}
+{% block content %}
+<div style="max-width:1100px">
+  <div class="d-flex align-items-start justify-content-between gap-3 mb-3 flex-wrap">
+    <div>
+      <div class="fw-semibold">{{ dossier.locataire.identite_complete or dossier.locataire.id_locataire }}</div>
+      <div class="text-muted small">Locataire {{ dossier.locataire.id_locataire }}{% if dossier.bien %} - Bien {{ dossier.bien.id_bien }}{% endif %}</div>
+      {% if dossier.bien %}
+        <div class="fw-semibold">{{ dossier.bien.adresse_complete or 'Adresse non renseignee' }}</div>
+      {% else %}
+        <div class="text-warning fw-semibold">Aucun bien affecte</div>
+      {% endif %}
+      <div class="small text-muted">Evaluation au {{ dossier.date_evaluation }}</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('locataires_modifier', id_locataire=dossier.locataire.id_locataire) }}">
+        <i class="bi bi-arrow-left me-1"></i>Fiche locataire
+      </a>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-3">
+      <div class="card h-100">
+        <div class="card-body py-3">
+          <div class="text-muted small">Couverture</div>
+          <div class="fs-4 fw-bold">{{ dossier.score.pourcentage }}%</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100">
+        <div class="card-body py-3">
+          <div class="text-muted small">Presents</div>
+          <div class="fs-4 fw-bold text-success">{{ dossier.score.ok }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100">
+        <div class="card-body py-3">
+          <div class="text-muted small">Incertains</div>
+          <div class="fs-4 fw-bold text-warning">{{ dossier.score.incertains }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100">
+        <div class="card-body py-3">
+          <div class="text-muted small">Manquants</div>
+          <div class="fs-4 fw-bold text-danger">{{ dossier.score.manquants }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2 flex-wrap mb-3 small">
+    <span class="badge bg-danger"><i class="bi bi-exclamation-circle me-1"></i>Manquant</span>
+    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Present</span>
+    <span class="badge bg-warning text-dark"><i class="bi bi-search me-1"></i>Incertain</span>
+    <span class="badge bg-secondary"><i class="bi bi-slash-circle me-1"></i>Non evaluable</span>
+  </div>
+
+  <div class="table-responsive ui-table-scroll card">
+    <table class="table table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th style="width:22%">Point de controle</th>
+          <th style="width:15%">Statut</th>
+          <th>Justification</th>
+          <th style="width:25%">Sources</th>
+          <th style="width:18%">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in dossier['items'] %}
+          {% set cls = item.classe_preuve ~ (' text-dark' if item.classe_preuve == 'warning' else '') %}
+          {% set statut_label = item.libelle_statut_preuve %}
+          <tr>
+            <td class="fw-semibold">{{ item.libelle }}</td>
+            <td><span class="badge bg-{{ cls }}">{{ statut_label }}</span></td>
+            <td>
+              {{ item.justification }}
+              {% if item.raison_preuve %}
+                <div class="small text-muted">Preuve : {{ item.raison_preuve }}</div>
+              {% endif %}
+              {% if item.details.surface_m2 %}
+                <div class="small text-muted">Surface : {{ item.details.surface_m2 }} m2</div>
+              {% endif %}
+              {% if item.details.zone_tendue is defined %}
+                <div class="small text-muted">Zone tendue : {{ 'oui' if item.details.zone_tendue else 'non' }}</div>
+              {% endif %}
+              {% if item.details.loyer_compare %}
+                <div class="small text-muted">
+                  Loyer compare : {{ item.details.loyer_compare|montant_fr }} -
+                  plafond : {{ item.details.loyer_max_legal|montant_fr }}
+                  {% if item.details.depassement %}- depassement : {{ item.details.depassement|montant_fr }}{% endif %}
+                </div>
+              {% endif %}
+              {% if item.details.date_fin %}
+                <div class="small text-muted">Echeance : {{ item.details.date_fin }}</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.sources %}
+                {% for s in item.sources %}
+                  <div class="small">
+                    <span class="text-muted">{{ s['origine'] }}</span>
+                    {% if s['type'] %}<span class="badge bg-light text-dark">{{ s['type'] }}</span>{% endif %}
+                    {% set sid = s['id']|string %}
+                    {% if s['id'] and s['type'] != 'bail' and sid[:3] != 'DL-' %}
+                      <a href="{{ url_for('documents_modifier', id_document=s['id'], retour=request.path) }}"
+                         class="text-decoration-none">{{ s['nom'] }}</a>
+                      <a href="{{ url_for('documents_modifier', id_document=s['id'], retour=request.path) }}"
+                         class="btn btn-sm btn-outline-primary ms-2 py-0">
+                        Qualifier
+                      </a>
+                    {% else %}
+                      <span>{{ s['nom'] }}</span>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              {% else %}
+                <span class="text-muted small">Aucune source</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.actions %}
+                <div class="d-flex flex-column gap-1">
+                  {% for action in item.actions %}
+                    <a class="btn btn-sm btn-outline-{{ action.style }} text-start"
+                       href="{{ action.url }}">
+                      <i class="bi {{ action.icon }} me-1"></i>{{ action.label }}
+                    </a>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <span class="text-muted small">Aucune action</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

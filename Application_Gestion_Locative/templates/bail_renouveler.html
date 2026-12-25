@@ -1,0 +1,332 @@
+{% extends 'base.html' %}
+{% block title %}Renouveler le bail — {{ locataire['identite_complete'] }}{% endblock %}
+{% block page_title %}Renouveler le bail{% endblock %}
+{% block content %}
+
+<div class="mb-3">
+  {% if not (carte_interne and fiche_contexte) %}<a href="{{ nav_url('locataires.locataires_modifier', id_locataire=locataire['id_locataire']) }}"
+     class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la fiche locataire
+  </a>{% endif %}
+</div>
+
+
+{% if bail_actuel %}
+<div class="card mb-4 border-primary">
+  <div class="card-header bg-primary text-white py-2">
+    <i class="bi bi-file-text me-2"></i>
+    <strong>Bail en cours — v{{ bail_actuel['version'] }}</strong>
+    <span class="ms-3 fw-normal small">
+      {{ bail_actuel['date_debut'] or '—' }}
+      {% if bail_actuel['date_fin'] %} → {{ bail_actuel['date_fin'] }}{% endif %}
+    </span>
+  </div>
+  <div class="card-body py-2">
+    <div class="row g-2">
+      <div class="col-md-3">
+        <span class="text-muted small">Loyer HC</span><br>
+        <strong>{{ (bail_actuel['loyer_hc_bail'] or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Charges</span><br>
+        <strong>{{ (bail_actuel['charges_bail'] or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Dépôt de garantie</span><br>
+        <strong>{{ (bail_actuel['depot_garantie_bail'] or 0)|montant_fr }}</strong>
+      </div>
+      <div class="col-md-3">
+        <span class="text-muted small">Régime</span><br>
+        <strong>{{ bail_actuel['regime_location'] or '—' }}</strong>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% with id_loc_bail=locataire['id_locataire'], retour_bail='renouveler' %}{% include '_bail_reconstitue.html' %}{% endwith %}
+
+{% if irl_ctx %}
+  {% if irl_ctx.loyer_indexe_suggere_cents %}
+  <div class="alert alert-info py-2 small" id="bandeauIrl" style="max-width:800px">
+    <div class="d-flex align-items-start">
+      <i class="bi bi-graph-up-arrow me-2 fs-5"></i>
+      <div class="flex-grow-1">
+        <strong>Loyer indexé suggéré (IRL)</strong>
+        <div class="mt-1">
+          Loyer actuel : <strong>{{ (irl_ctx.loyer_actuel_cents or 0)|montant_fr }}/mois</strong>
+          &nbsp;·&nbsp;
+          IRL {{ irl_ctx.trimestre_ref_utilise }}
+          ({{ "%.2f"|format(irl_ctx.irl_ref) }})
+          → IRL {{ irl_ctx.trimestre_cible_utilise }}
+          ({{ "%.2f"|format(irl_ctx.irl_cible) }})
+          &nbsp;·&nbsp;
+          variation
+          <strong>{{ "%+.2f"|format(irl_ctx.variation_pct) }} %</strong>
+        </div>
+        <div class="mt-1">
+          Loyer indexé suggéré :
+          <strong>{{ irl_ctx.loyer_indexe_suggere_cents|montant_fr }}/mois</strong>
+          <button type="button" class="btn btn-sm btn-outline-primary ms-2"
+                  id="boutonAppliquerLoyerIndexe"
+                  data-loyer-indexe="{{ '%.2f'|format(irl_ctx.loyer_indexe_suggere_cents|cents_to_euros) }}">
+            <i class="bi bi-check2 me-1"></i>Appliquer ce loyer
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% elif irl_ctx.message %}
+  <div class="alert alert-secondary py-2 small" id="bandeauIrlIndisponible" style="max-width:800px">
+    <i class="bi bi-info-circle me-2"></i>{{ irl_ctx.message }}
+    {% if irl_ctx.commercial %}<a href="{{ irl_ctx.lien_references_commerciales }}" class="ms-1">Références du bail commercial</a>{% endif %}
+  </div>
+  {% endif %}
+{% endif %}
+
+
+{% if encadrement_ctx %}
+<div class="alert alert-warning py-2 small" id="bandeauEncadrementZoneTendue" style="max-width:800px">
+  <div class="d-flex align-items-start">
+    <i class="bi bi-shield-exclamation me-2 fs-5"></i>
+    <div class="flex-grow-1">
+      <strong>Encadrement des loyers — zone tendue</strong>
+      {% if false %}
+      <span class="text-muted ms-1" data-bs-toggle="tooltip"
+            title="Encadrement des loyers actif (loi 3DS, arrêté préfectoral annuel).">
+        <i class="bi bi-question-circle"></i>
+      </span>
+      {% endif %}
+      <div class="mt-1">
+        Loyer de référence :
+        <strong>{{ (encadrement_ctx.loyer_reference_cents or 0)|montant_fr }}/mois</strong>
+        {% if encadrement_ctx.surface_m2 and encadrement_ctx.surface_m2 > 0 %}
+        <span class="text-muted">
+          (≈ {{ ((encadrement_ctx.loyer_reference_cents or 0) / encadrement_ctx.surface_m2)|montant_fr }}/m²
+          sur {{ "%.0f"|format(encadrement_ctx.surface_m2) }} m²)
+        </span>
+        {% endif %}
+        &nbsp;·&nbsp;
+        Plafond majoré :
+        <strong>{{ (encadrement_ctx.loyer_reference_majore_cents or 0)|montant_fr }}/mois</strong>
+        {% if encadrement_ctx.complement_loyer_cents and encadrement_ctx.complement_loyer_cents > 0 %}
+        &nbsp;·&nbsp;
+        Complément autorisé :
+        <strong>{{ encadrement_ctx.complement_loyer_cents|montant_fr }}</strong>
+        {% endif %}
+      </div>
+      <div class="form-text">
+        Saisir un loyer supérieur au plafond majoré ne bloque pas le renouvellement
+        mais déclenche un avertissement. Vérifiez la justification d'un éventuel
+        complément de loyer.
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+
+<div class="card mb-4" style="max-width:800px">
+  <div class="card-header fw-semibold py-2">
+    <i class="bi bi-arrow-repeat me-2"></i>Nouveau bail (renouvellement)
+  </div>
+  <div class="card-body">
+    {% set carte_cle = 'bail_renouveler:1:' ~ ((request.view_args or {}).values()|join(':')) %}
+<form method="post" data-nav-formulaire="{{ carte_cle if carte_cle is defined else fiche_cle }}" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if bail_actuel and bail_actuel['id_bail'] %}
+      <input type="hidden" name="id_bail_precedent" value="{{ bail_actuel['id_bail'] }}">
+      {% endif %}
+
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Motif du renouvellement *</label>
+          <select name="motif_renouvellement" class="form-select" required>
+            <option value="">— Choisir —</option>
+            {% for m in ['Renouvellement tacite','Renouvellement express','Avenant',
+                         'Révision loyer','Changement régime','Autre'] %}
+            <option>{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Date de début *</label>
+          <input type="date" name="date_debut" class="form-control" required
+                 value="{{ bail_actuel['date_fin'] if bail_actuel and bail_actuel['date_fin'] else '' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Date de fin</label>
+          <input type="date" name="date_fin" class="form-control">
+          <div class="form-text">Laisser vide si indéterminée</div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Loyer HC (€) *
+            
+            {% set _pb = badge_loyer_provenance|default({'libelle': 'Reprise non prouvée', 'classe': 'bg-light text-dark border'}) %}
+            <span class="badge {{ _pb.classe }} ms-1" id="badgeProvenanceLoyer"
+                  data-provenance-initiale="{{ _pb.libelle }}"
+                  data-classe-initiale="{{ _pb.classe }}">{{ _pb.libelle }}</span>
+          </label>
+          <input type="number" name="loyer_hc_bail" id="champLoyerHcBail" class="form-control" step="0.01" min="0" required
+                 value="{{ '%.2f'|format(loyer_appele|cents_to_euros) if loyer_appele else '' }}"
+                 placeholder="0.00"
+                 {% if encadrement_ctx %}data-plafond-majore="{{ '%.2f'|format((encadrement_ctx.loyer_reference_majore_cents or 0)|cents_to_euros + (encadrement_ctx.complement_loyer_cents or 0)|cents_to_euros) }}"{% endif %}>
+          <span id="badgeDepassementEncadrement" class="badge bg-danger d-none mt-1">
+            <i class="bi bi-exclamation-triangle me-1"></i>Loyer supérieur au plafond légal
+          </span>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Charges (€)</label>
+          <input type="number" name="charges_bail" class="form-control" step="0.01" min="0"
+                 value="{{ '%.2f'|format(charges_appelees|cents_to_euros) if charges_appelees else '' }}"
+                 placeholder="0.00">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Dépôt de garantie (€)</label>
+          <input type="number" name="depot_garantie_bail" class="form-control" step="0.01" min="0"
+                 value="{{ '%.2f'|format(bail_actuel['depot_garantie_bail']|cents_to_euros) if bail_actuel and bail_actuel['depot_garantie_bail'] else '' }}"
+                 placeholder="0.00">
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Régime de location</label>
+          <select name="regime_location" class="form-select">
+            {% for r in ['','Vide','Meublé','Commercial 3-6-9','Précaire'] %}
+            <option value="{{ r }}"
+              {% if bail_actuel and bail_actuel['regime_location'] == r %}selected{% endif %}>
+              {{ r or '— Identique au bail précédent —' }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Notes</label>
+          <input type="text" name="notes" class="form-control"
+                 placeholder="Remarques, références avenant…">
+        </div>
+      </div>
+
+      <div class="alert alert-warning mt-3 py-2 small">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Cette action <strong>archive le bail actuel</strong> et crée un nouveau bail chaîné.
+        L'action est tracée dans l'historique.
+      </div>
+
+      <div class="ux-form-actions d-flex gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-arrow-repeat me-1"></i>Renouveler le bail
+        </button>
+        <a href="{{ nav_url('locataires.locataires_modifier', id_locataire=locataire['id_locataire']) }}"
+           class="btn btn-outline-secondary">Annuler</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+{% set historique = get_historique_baux(locataire['id_locataire']) %}
+{% if historique %}
+<div class="card" style="max-width:800px">
+  <div class="card-header fw-semibold py-2">
+    <i class="bi bi-clock-history me-2"></i>Chaîne des baux
+  </div>
+  <div class="table-responsive ui-table-scroll">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Version</th>
+          <th>Début</th>
+          <th>Fin</th>
+          <th>Loyer HC</th>
+          <th>Charges</th>
+          <th>DG</th>
+          <th>Régime</th>
+          <th>Motif</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in historique %}
+        <tr {% if b['statut'] == 'Actif' %}class="table-primary"{% endif %}>
+          <td><span class="badge bg-secondary">v{{ b['version'] }}</span></td>
+          <td>{{ b['date_debut'] or '—' }}</td>
+          <td>{{ b['date_fin'] or '<em class="text-muted">indéterminée</em>'|safe }}</td>
+          <td class="fw-semibold">{{ (b['loyer_hc_bail'] or 0)|montant_fr }}</td>
+          <td>{{ (b['charges_bail'] or 0)|montant_fr }}</td>
+          <td>{{ (b['depot_garantie_bail'] or 0)|montant_fr }}</td>
+          <td>{{ b['regime_location'] or '—' }}</td>
+          <td class="small text-muted">{{ b['motif_renouvellement'] or '—' }}</td>
+          <td>
+            {% if b['statut'] == 'Actif' %}
+              <span class="badge bg-success">Actif</span>
+            {% elif b['statut'] == 'Signé' %}
+              <span class="badge bg-info text-dark">Signé</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ b['statut'] or '—' }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+
+<script>
+(function () {
+  var champ = document.getElementById('champLoyerHcBail');
+  var bouton = document.getElementById('boutonAppliquerLoyerIndexe');
+  var badge = document.getElementById('badgeDepassementEncadrement');
+
+  function rafraichirBadgeDepassement() {
+    if (!champ || !badge) return;
+    var plafond = parseFloat(champ.getAttribute('data-plafond-majore') || '0');
+    if (!plafond || plafond <= 0) {
+      badge.classList.add('d-none');
+      return;
+    }
+    var valeur = parseFloat(champ.value || '0');
+    if (valeur > plafond) {
+      badge.classList.remove('d-none');
+    } else {
+      badge.classList.add('d-none');
+    }
+  }
+
+  // R18 : bascule du badge de provenance du loyer vers « Saisie manuelle »
+  // dès que le bailleur modifie ou saisit librement le champ. Le clic sur
+  // « Appliquer ce loyer » restaure la provenance « Calcul / indexation ».
+  var badgeProvenance = document.getElementById('badgeProvenanceLoyer');
+  function definirBadgeProvenance(libelle, classe) {
+    if (!badgeProvenance) return;
+    badgeProvenance.textContent = libelle;
+    badgeProvenance.className = 'badge ' + classe + ' ms-1';
+  }
+
+  if (bouton && champ) {
+    bouton.addEventListener('click', function () {
+      var v = bouton.getAttribute('data-loyer-indexe');
+      if (v) {
+        champ.value = v;
+        rafraichirBadgeDepassement();
+        // Valeur issue du calcul IRL → provenance calcul/indexation.
+        definirBadgeProvenance('Calcul / indexation', 'bg-primary');
+      }
+    });
+  }
+  if (champ) {
+    champ.addEventListener('input', rafraichirBadgeDepassement);
+    // Saisie/édition manuelle du montant → provenance saisie manuelle.
+    champ.addEventListener('input', function () {
+      definirBadgeProvenance('Saisie manuelle', 'bg-secondary');
+    });
+    rafraichirBadgeDepassement();
+  }
+})();
+</script>
+
+{% endblock %}

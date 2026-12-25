@@ -1,0 +1,53 @@
+
+{% set tp_liste = tp_pieces or [] %}
+{% set tp_action = url_for('depenses.piece_operation_deposer', type_entite=tp_type, id_entite=tp_id) %}
+<span class="trombone-pieces d-inline-block" data-testid="trombone-pieces" data-operation="{{ tp_type }}:{{ tp_id }}">
+{% if not tp_liste %}
+  <form method="post" action="{{ tp_action }}" enctype="multipart/form-data" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="retour" value="{{ request.full_path }}">
+    <label class="btn btn-sm btn-outline-secondary mb-0" title="Joindre la pièce" aria-label="Joindre la pièce">
+      <i class="bi bi-paperclip"></i>
+      <input type="file" name="fichier" class="d-none" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls,.txt"
+             onchange="if (this.files.length) this.form.submit()">
+    </label>
+  </form>
+{% else %}
+  <div class="dropdown d-inline-block">
+    <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
+            data-bs-auto-close="outside" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false"
+            title="Pièces jointes ({{ tp_liste|length }})" aria-label="Pièces jointes ({{ tp_liste|length }})">
+      <i class="bi bi-paperclip"></i> {{ tp_liste|length }}
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end p-2" style="min-width:18rem">
+      {% for p in tp_liste %}
+      <li class="d-flex align-items-center gap-2 py-1">
+        <a class="flex-grow-1 text-truncate" target="_blank" rel="noopener"
+           href="{% if p.famille == 'flux' %}{{ url_for('flux.telecharger_document_flux', id_document=p.id_document) }}{% else %}{{ url_for('depenses.piece_operation_lire', id_document=p.id_document) }}{% endif %}">{{ p.nom }}</a>
+        {% if p.origine %}<span class="badge text-bg-light border">{{ p.origine }}</span>{% endif %}
+        {% if p.retirable %}
+        <form method="post" action="{{ url_for('depenses.piece_operation_retirer', id_document=p.id_document) }}" class="d-inline"
+              onsubmit="return confirm('Retirer cette pièce de la liste ? Le fichier est conservé.')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="retour" value="{{ request.full_path }}">
+          <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Retirer la pièce" aria-label="Retirer la pièce"><i class="bi bi-x-lg"></i></button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+      <li><hr class="dropdown-divider"></li>
+      <li>
+        <form method="post" action="{{ tp_action }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="retour" value="{{ request.full_path }}">
+          <label class="btn btn-sm btn-outline-secondary mb-0 w-100">
+            <i class="bi bi-plus-lg"></i> Joindre une autre pièce
+            <input type="file" name="fichier" class="d-none" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls,.txt"
+                   onchange="if (this.files.length) this.form.submit()">
+          </label>
+        </form>
+      </li>
+    </ul>
+  </div>
+{% endif %}
+</span>

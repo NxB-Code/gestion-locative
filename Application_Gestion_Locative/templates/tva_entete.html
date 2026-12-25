@@ -1,0 +1,33 @@
+
+{% set onglets = (('controle', 'Contrôle'), ('ca3', 'CA3 déposées'), ('comptabilisee', 'TVA comptabilisée'), ('prelevements', 'Prélèvements'), ('omissions', 'Recettes oubliées'), ('tiers', "Factures au nom d'un tiers")) %}
+
+{% set ex = {'exercice': ctx.exercice.id_exercice} if ctx.exercice else {} %}
+<div class="mb-3" data-testid="tva-entete">
+  <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="Société" data-testid="tva-choix-societe">
+    {% for s in ctx.societes %}
+    <a class="btn btn-sm {{ 'btn-primary' if s.id_societe == ctx.id_societe else 'btn-outline-secondary' }}"
+       href="{{ url_for('tva_controle.' ~ page, societe=s.id_societe) }}"{% if s.id_societe == ctx.id_societe %} aria-current="page"{% endif %}>{{ s.nom_societe }}</a>
+    {% endfor %}
+  </div>
+  {% if avec_exercice and ctx.exercices|length > 1 %}
+  <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="Exercice" data-testid="tva-choix-exercice">
+    {% for e in ctx.exercices %}
+    <a class="btn btn-sm {{ 'btn-info' if ctx.exercice and e.id_exercice == ctx.exercice.id_exercice else 'btn-outline-secondary' }}"
+       href="{{ url_for('tva_controle.' ~ page, societe=ctx.id_societe, exercice=e.id_exercice) }}">{{ date_fr(e.date_debut) }} au {{ date_fr(e.date_fin) }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <ul class="nav nav-tabs" data-testid="tva-onglets">
+    {% for cle, libelle in onglets %}
+    <li class="nav-item"><a class="nav-link{{ ' active' if cle == page else '' }}" href="{{ url_for('tva_controle.' ~ cle, societe=ctx.id_societe, **ex) }}">{{ libelle }}</a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% if ctx.societe_refusee %}
+<div class="alert alert-warning" role="status" data-testid="tva-societe-refusee"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Cette société est archivée ou introuvable : choisissez une société de la liste.</div>
+{% endif %}
+{% if erreur %}
+<div class="alert alert-danger" role="alert" data-testid="tva-erreur"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>{{ erreur }}
+  {% if lien_issue %}<a class="alert-link ms-2" href="{{ lien_issue[0] }}" data-testid="tva-issue">{{ lien_issue[1] }}</a>{% endif %}
+</div>
+{% endif %}

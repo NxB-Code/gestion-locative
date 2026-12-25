@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}Résultat à vérifier{% endblock %}
+{% block content %}
+<div class="alert alert-warning" role="alert">
+  <h1 class="h5">Résultat à vérifier</h1>
+  <p>L'enregistrement a rencontré une erreur. Certaines données peuvent déjà avoir été enregistrées.</p>
+  <p>Consultez les données enregistrées avant toute nouvelle soumission. Corrigez la ligne existante si nécessaire ; ne recréez pas une ligne déjà présente.</p>
+  <a class="btn btn-outline-primary" href="{{ verification_url }}">Vérifier les données enregistrées</a>
+</div>
+{% endblock %}

@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}CA3 déposées{% endblock %}
+{% block page_title %}CA3 déposées{% endblock %}
+{% block breadcrumb_items %}
+<li class="breadcrumb-item"><a href="{{ url_for('tva_controle.controle', societe=ctx.id_societe, **({'exercice': ctx.exercice.id_exercice} if ctx.exercice else {})) }}" class="text-decoration-none">Contrôle de la TVA</a></li>
+<li class="breadcrumb-item active" aria-current="page">CA3 déposées</li>
+{% endblock %}
+{% block content %}
+{% set page = 'ca3' %}
+{% set avec_exercice = false %}
+{% set ex = {'exercice': ctx.exercice.id_exercice} if ctx.exercice else {} %}
+<div data-testid="tva-ca3" style="max-width:900px">
+  {% include 'tva_entete.html' %}
+  <p class="text-muted small">Recopiez la CA3 déposée d'après la pièce : montants en euros entiers, comme sur le formulaire. Le logiciel contrôle ; il ne dépose rien.</p>
+  {% if ctx.id_societe %}
+  <form method="post" action="{{ url_for('tva_controle.ca3') }}" class="card card-body mb-4" id="formulaire-ca3" data-testid="formulaire-ca3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+    <input type="hidden" name="rectifie_id" value="{{ rectifie_id }}">
+    {% if rectifie_id %}<div class="alert alert-info py-2" data-testid="ca3-rectification">Rectification de la CA3 n° {{ rectifie_id }} : la nouvelle ligne fera foi, l'ancienne restera dans l'historique.</div>{% endif %}
+    {% if periodicite %}<div class="small text-muted mb-2">Périodicité de la société : {{ periodicite }}.</div>{% endif %}
+    <div class="row g-2 mb-2">
+      <div class="col-md-3"><label class="form-label" for="ca3-debut">Début de période</label>
+        <input class="form-control" type="date" id="ca3-debut" name="periode_debut" value="{{ champs.periode_debut }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="ca3-fin">Fin de période</label>
+        <input class="form-control" type="date" id="ca3-fin" name="periode_fin" value="{{ champs.periode_fin }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="ca3-depot">Date de dépôt</label>
+        <input class="form-control" type="date" id="ca3-depot" name="date_depot" value="{{ champs.date_depot }}" required></div>
+      <div class="col-md-3"><label class="form-label" for="ca3-reference">Référence</label>
+        <input class="form-control" type="text" id="ca3-reference" name="reference" value="{{ champs.reference }}" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div class="row g-2 mb-3">
+      {% for cle in ('tva_collectee', 'tva_deductible', 'credit_impute', 'net_a_payer', 'credit_a_reporter') %}
+      <div class="col-md"><label class="form-label" for="ca3-{{ cle }}">{{ libelles_champs[cle] }} (€)</label>
+        <input class="form-control text-end" type="text" inputmode="numeric" id="ca3-{{ cle }}" name="{{ cle }}" value="{{ champs[cle] }}" autocomplete="off" required></div>
+      {% endfor %}
+    </div>
+    <p class="small text-muted mb-1">Crédit de TVA, remboursement et transfert (recopiez les lignes 25, 26 et AA de la pièce) :</p>
+    <div class="row g-2 mb-3" data-testid="ca3-groupe-credit">
+      {% for cle in ('l25', 'l26', 'laa') %}
+      <div class="col-md-4"><label class="form-label" for="ca3-{{ cle }}">{{ libelles_lignes[cle] }} (€)</label>
+        <input class="form-control text-end" type="text" inputmode="numeric" id="ca3-{{ cle }}" name="{{ cle }}" value="{{ champs[cle] }}" autocomplete="off" required></div>
+      {% endfor %}
+    </div>
+    <p class="small text-muted mb-1">Lignes hors période : elles entrent dans la ligne 16 (15, 5B) ou la ligne 23 (21, 2C) sans appartenir à la période de la CA3 (saisissez 0 s'il n'y a rien) :</p>
+    <div class="row g-2 mb-3" data-testid="ca3-groupe-hors-periode">
+      {% for cle in ('l15', 'l5b', 'l21', 'l2c') %}
+      <div class="col-md-3"><label class="form-label" for="ca3-{{ cle }}">{{ libelles_lignes[cle] }} (€)</label>
+        <input class="form-control text-end" type="text" inputmode="numeric" id="ca3-{{ cle }}" name="{{ cle }}" value="{{ champs[cle] }}" autocomplete="off" required></div>
+      {% endfor %}
+    </div>
+    <div><button type="submit" class="btn btn-success">{{ 'Enregistrer la rectification' if rectifie_id else 'Enregistrer la CA3' }}</button></div>
+  </form>
+
+  <h2 class="h5">CA3 saisies</h2>
+  {% if not lignes %}
+  <div class="alert alert-info" role="status">Aucune CA3 saisie pour cette société.</div>
+  {% else %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" data-testid="liste-ca3">
+        <thead><tr><th>Période</th><th class="text-end">Collectée</th><th class="text-end">Déductible</th><th class="text-end">Crédit imputé</th><th class="text-end">TVA nette due</th><th class="text-end">Crédit à reporter</th><th>Autres lignes</th><th>Dépôt</th><th>Référence</th><th></th></tr></thead>
+        <tbody>
+          {% for l in lignes %}
+          <tr id="ligne-ca3-{{ l.id }}" data-testid="ligne-ca3" data-id="{{ l.id }}" data-en-vigueur="{{ '1' if l.id in ids_en_vigueur else '0' }}"{% if l.id not in ids_en_vigueur %} class="text-muted"{% endif %}>
+            <td>{{ date_fr(l.periode_debut) }} au {{ date_fr(l.periode_fin) }}
+              {% for message in ids_incoherents.get(l.id, []) %}<div class="small text-warning" data-testid="ca3-incoherente">{{ message }}</div>{% endfor %}</td>
+            <td class="text-end">{{ l.tva_collectee_euros }} €</td>
+            <td class="text-end">{{ l.tva_deductible_euros }} €</td>
+            <td class="text-end">{{ l.credit_impute_euros }} €</td>
+            <td class="text-end">{{ l.net_a_payer_euros }} €</td>
+            <td class="text-end">{{ l.credit_a_reporter_euros }} €</td>
+            <td class="small" data-testid="ca3-autres-lignes">
+              {%- if l.l25_euros is none -%}<span class="text-muted" data-etat="non_saisies">non saisies</span>
+              {%- else -%}{% for cle, nom in lignes_ca3 %}{% if not loop.first %} · {% endif %}l. {{ cle[1:]|upper }} : {% if l[cle ~ '_euros'] is none %}—{% else %}{{ l[cle ~ '_euros'] }} €{% endif %}{% endfor %}{%- endif -%}
+            </td>
+            <td>{{ date_fr(l.date_depot) }}</td>
+            <td>{{ l.reference }}</td>
+            <td class="text-end">
+              {% if l.annule_id %}<span class="small" data-testid="ca3-annulation">annulation du n° {{ l.annule_id }} : {{ l.motif_annulation }}</span>
+              {% elif l.id in ids_annules %}<span class="small">annulée</span>
+              {% elif l.id in ids_en_vigueur %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('tva_controle.ca3', societe=ctx.id_societe, rectifie=l.id, **ex) }}">Rectifier</a>
+              <form method="post" action="{{ url_for('tva_controle.ca3') }}" class="d-flex flex-wrap gap-1 justify-content-end mt-1" data-testid="formulaire-annulation-ca3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="societe" value="{{ ctx.id_societe }}">{% if ctx.exercice %}<input type="hidden" name="exercice" value="{{ ctx.exercice.id_exercice }}">{% endif %}
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="id_ligne" value="{{ l.id }}">
+                <input class="form-control form-control-sm w-auto" type="text" name="motif" maxlength="200" value="{{ annulation.motif if annulation.id == l.id|string else '' }}" placeholder="Motif de l'annulation" aria-label="Motif de l'annulation" autocomplete="off" required>
+                <button type="submit" class="btn btn-sm btn-outline-danger">Annuler cette saisie</button>
+              </form>
+              {% else %}<span class="small">rectifiée</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

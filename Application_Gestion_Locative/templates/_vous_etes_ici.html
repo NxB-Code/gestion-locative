@@ -1,0 +1,40 @@
+
+{% if vous_etes_ici and vous_etes_ici.segments %}
+<style>
+  .vei-bandeau {
+    display:flex; flex-wrap:wrap; align-items:center;
+    justify-content:space-between; gap:.4rem .75rem;
+    background:var(--gl-surface-2); border:1px solid var(--gl-border);
+    border-radius:8px; padding:.5rem .9rem; margin-bottom:1rem;
+    font-size:.85rem;
+  }
+  .vei-fil { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; }
+  .vei-icone, .vei-label, .vei-sep { color:var(--gl-text-muted); }
+  .vei-segment { color:var(--gl-link); text-decoration:none; }
+  .vei-segment:hover { text-decoration:underline; }
+  .vei-texte { color:var(--gl-text-soft); }
+  .vei-courant { font-weight:600; color:var(--gl-text); }
+  .vei-carte { white-space:nowrap; }
+</style>
+<div class="vei-bandeau" data-testid="vous-etes-ici">
+  <div class="vei-fil">
+    <i class="bi bi-sitemap vei-icone" aria-hidden="true"></i>
+    <span class="vei-label">Vous êtes ici :</span>
+    {% for segment in vous_etes_ici.segments %}
+      {% if not loop.first %}<span class="vei-sep">›</span>{% endif %}
+      {% if loop.last %}
+        <span class="vei-courant">{{ segment.libelle }}</span>
+      {% elif segment.url %}
+        <a class="vei-segment" href="{{ segment.url }}">{{ segment.libelle }}</a>
+      {% else %}
+        <span class="vei-texte">{{ segment.libelle }}</span>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% if vous_etes_ici.url_carte %}
+  <a class="btn btn-outline-secondary btn-sm vei-carte" href="{{ vous_etes_ici.url_carte }}">
+    <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Voir dans la carte
+  </a>
+  {% endif %}
+</div>
+{% endif %}

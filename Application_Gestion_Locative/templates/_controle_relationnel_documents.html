@@ -1,0 +1,206 @@
+{% set controle = controle_relationnel_documents or {} %}
+{% if controle and controle.locataire %}
+<div class="card mb-4" id="controle-relationnel-documents">
+  <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between py-2"
+       role="button" data-bs-toggle="collapse" data-bs-target="#collapse-controle-relationnel-documents"
+       aria-expanded="false" aria-controls="collapse-controle-relationnel-documents" style="cursor:pointer">
+    <span class="fw-semibold">
+      <i class="bi bi-diagram-3 me-2"></i>Controle relationnel documents
+      <span class="badge bg-light text-dark fw-normal ms-2">
+        {{ controle.stats.documents or 0 }} doc{% if (controle.stats.documents or 0) > 1 %}s{% endif %}
+      </span>
+      {% if (controle.stats.incoherences or 0) > 0 %}
+        <span class="badge bg-warning text-dark ms-1">{{ controle.stats.incoherences }} a verifier</span>
+      {% endif %}
+    </span>
+    <i class="bi bi-chevron-down"></i>
+  </div>
+  <div id="collapse-controle-relationnel-documents" class="collapse">
+    <div class="card-body">
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <div class="small text-muted">Locataire</div>
+          <div class="fw-semibold">{{ controle.locataire.id_locataire }}</div>
+        </div>
+        <div class="col-md-6">
+          <div class="small text-muted">Bien courant</div>
+          {% if controle.bien %}
+            <a href="{{ url_for('biens_modifier', id_bien=controle.bien.id_bien) }}" class="fw-semibold">
+              {{ controle.bien.id_bien }}
+            </a>
+            <div class="small text-muted">{{ controle.bien.adresse_complete or '' }}</div>
+          {% else %}
+            <span class="text-muted">Aucun bien affecte</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <h6 class="fw-semibold mb-2">
+        <i class="bi bi-file-earmark-text me-1"></i>Bail metier
+      </h6>
+      <div class="table-responsive ui-table-scroll mb-3">
+        <table class="table table-sm table-bordered align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Bail</th>
+              <th>Statut</th>
+              <th>Fichier</th>
+              <th>Document rapproche</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if controle.bail_metier.baux %}
+              {% for bail in controle.bail_metier.baux %}
+                {% set ns = namespace(match=None) %}
+                {% for c in controle.bail_metier.correspondances %}
+                  {% if c.id_bail == bail.id_bail %}
+                    {% set ns.match = c %}
+                  {% endif %}
+                {% endfor %}
+                <tr>
+                  <td class="small">#{{ bail.id_bail }} v{{ bail.version }}</td>
+                  <td class="small">{{ bail.statut or '-' }}</td>
+                  <td class="small">{{ bail.chemin_fichier or '-' }}</td>
+                  <td class="small">
+                    {% if ns.match %}
+                      <a href="{{ url_for('documents.documents_modifier', id_document=ns.match.id_document, retour=retour_url or request.path) }}">
+                        {{ ns.match.id_document }}
+                      </a>
+                    {% else %}
+                      <span class="text-muted">Aucun rapprochement</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="4" class="text-muted small">Aucune ligne baux pour ce locataire.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+
+      {% for groupe in controle.groupes %}
+        <div class="d-flex align-items-center justify-content-between mt-3 mb-2">
+          <h6 class="fw-semibold mb-0">{{ groupe.titre }}</h6>
+          <span class="badge bg-light text-dark border">{{ groupe.count }}</span>
+        </div>
+        {% if groupe['items'] %}
+          <div class="table-responsive ui-table-scroll">
+            <table class="table table-sm table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>Type</th>
+                  <th>Fichier</th>
+                  <th>Lecture</th>
+                  <th>Etiquettes</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for d in groupe['items'] %}
+                  <tr>
+                    <td class="small">{{ d.type_document or '-' }}</td>
+                    <td class="small">{{ (d.nom_affiche or d.nom_fichier or d.id_document or '-')[:70] }}</td>
+                    <td class="small text-muted">{{ d.justification_relation }}</td>
+                    <td>
+                      {% for tag in d.tags_relation or [] %}
+                        {% set cls = 'bg-info text-dark' if tag == 'deductible' else ('bg-warning text-dark' if tag == 'legacy' else ('bg-light text-dark border' if tag == 'orphelin' else 'bg-secondary')) %}
+                        <span class="badge {{ cls }}">{{ tag }}</span>
+                      {% endfor %}
+                    </td>
+                    <td class="text-end">
+                      {% if not (d.id_document|string).startswith('DL-') %}
+                        <a class="btn btn-sm btn-outline-primary"
+                           href="{{ url_for('documents.documents_modifier', id_document=d.id_document, retour=retour_url or request.path) }}"
+                           title="Modifier le document">
+                          <i class="bi bi-pencil"></i>
+                        </a>
+                      {% endif %}
+                      {% if 'rattacher_locataire' in (d.actions_relation or []) %}
+                        <form method="post"
+                              action="{{ url_for('documents.documents_rattacher_locataire', id_document=d.id_document) }}"
+                              class="d-inline">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <input type="hidden" name="retour" value="{{ retour_url or request.path }}">
+                          <input type="hidden" name="id_locataire" value="{{ controle.locataire.id_locataire }}">
+                          <button type="submit" class="btn btn-sm btn-outline-success"
+                                  title="Rattacher au locataire">
+                            <i class="bi bi-person-plus"></i>
+                          </button>
+                        </form>
+                      {% endif %}
+                      {% if 'rattacher_bien_via_document' in (d.actions_relation or []) and not (d.id_document|string).startswith('DL-') %}
+                        <a class="btn btn-sm btn-outline-secondary"
+                           href="{{ url_for('documents.documents_modifier', id_document=d.id_document, retour=retour_url or request.path) }}"
+                           title="Rattacher au bien via la fiche document">
+                          <i class="bi bi-house-add"></i>
+                        </a>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="alert alert-light border text-muted small py-2 mb-2">Aucun document dans ce groupe.</div>
+        {% endif %}
+      {% endfor %}
+
+      <h6 class="fw-semibold mt-3 mb-2">
+        <i class="bi bi-exclamation-triangle me-1"></i>Incoherences et points a verifier
+      </h6>
+      {% if controle.incoherences %}
+        <div class="table-responsive ui-table-scroll">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Point</th>
+                <th>Detail</th>
+                <th>Reference</th>
+                <th class="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in controle.incoherences %}
+                <tr>
+                  <td class="small">{{ item.message }}</td>
+                  <td class="small text-muted">{{ item.detail }}</td>
+                  <td class="small">
+                    {% if item.id_document %}
+                      {{ item.id_document }}
+                    {% elif item.id_bail %}
+                      Bail #{{ item.id_bail }}
+                    {% else %}
+                      -
+                    {% endif %}
+                  </td>
+                  <td class="text-end">
+                    {% if item.id_document and not (item.id_document|string).startswith('DL-') %}
+                      <a class="btn btn-sm btn-outline-primary"
+                         href="{{ url_for('documents.documents_modifier', id_document=item.id_document, retour=retour_url or request.path) }}"
+                         title="Ouvrir le document">
+                        <i class="bi bi-pencil"></i>
+                      </a>
+                    {% else %}
+                      <a class="btn btn-sm btn-outline-secondary"
+                         href="{{ url_for('locataires_modifier', id_locataire=controle.locataire.id_locataire) }}"
+                         title="Ouvrir la fiche locataire">
+                        <i class="bi bi-person"></i>
+                      </a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="alert alert-success py-2 mb-0">
+          <i class="bi bi-check2-circle me-1"></i>Aucune incoherence ciblee detectee.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
